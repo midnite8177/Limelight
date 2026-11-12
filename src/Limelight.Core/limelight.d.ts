@@ -64,7 +64,13 @@ interface AnimationTarget extends Animated {
   fill?: string;
 }
 
-interface ShapeOptions extends Animated {
+/** The options that each node accepts. */
+interface NodeOptions extends Animated {
+  /** "live" shows the node only in the live presentation, for example the text that names the key of a choice. "video" shows it only in the linear MP4. With no value, the node shows in the two. */
+  only?: "live" | "video";
+}
+
+interface ShapeOptions extends NodeOptions {
   /** A hex color such as "#ff8800". The default is white. "none" gives no fill, for a node that has only an outline. */
   fill?: string;
   /** The radius of the corners of a rectangle, in pixels. */
@@ -76,7 +82,7 @@ interface ShapeOptions extends Animated {
 }
 
 /** A line from (x1, y1) to (x2, y2). The x and the y of an animation move its start, and the full line moves with it. */
-interface LineOptions extends Animated {
+interface LineOptions extends NodeOptions {
   x1?: number;
   y1?: number;
   x2?: number;
@@ -89,7 +95,7 @@ interface LineOptions extends Animated {
   arrow?: boolean;
 }
 
-interface TextOptions extends Animated {
+interface TextOptions extends NodeOptions {
   /** The font size in pixels. The default is 48. */
   size?: number;
   /** A hex color. The default is white. */
@@ -109,7 +115,7 @@ interface TextOptions extends Animated {
 }
 
 /** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */
-interface ImageOptions extends Animated {
+interface ImageOptions extends NodeOptions {
 }
 
 interface VideoOptions extends ImageOptions {
@@ -161,7 +167,7 @@ interface Group extends SceneNode {
   line(options?: LineOptions): SceneNode;
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
-  group(options?: Animated): Group;
+  group(options?: NodeOptions): Group;
 }
 
 /** The object that the body of a scene gets. Each call adds to the timeline at the cursor. */
@@ -172,7 +178,7 @@ interface Scene {
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */
   line(options?: LineOptions): SceneNode;
   /** Adds a group of nodes that move and turn as one. */
-  group(options?: Animated): Group;
+  group(options?: NodeOptions): Group;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
   /** Adds a video that starts its playback at the cursor. The path is relative to the script. */

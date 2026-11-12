@@ -431,6 +431,13 @@ public sealed class SceneRecorder
             Ambient = ScriptHost.Flag(options, "ambient", false),
             Size = ScriptHost.Number(options, "size", 48),
             Fill = fill,
+            Only = ScriptHost.Text(options, "only", "") switch
+            {
+                "" => NodeOnly.Both,
+                "live" => NodeOnly.Live,
+                "video" => NodeOnly.Video,
+                var other => throw new ScriptException($"The only \"{other}\" is not valid. Use live or video."),
+            },
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
             StrokeWidth = ScriptHost.Number(options, kind == NodeKind.Line ? "thickness" : "strokeWidth", kind == NodeKind.Line || stroke.Length > 0 ? 4 : 0),

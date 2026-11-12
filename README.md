@@ -85,6 +85,7 @@ scene("intro", s => {
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
 - A node can also change `z`, `rotationX` and `rotationY`. A positive `z` is nearer to the viewer, thus the node is larger. `rotationX` turns the node around its horizontal axis, and `rotationY` around its vertical axis. `presentation({ perspective: 1400 })` sets the distance from the viewer to the frame. A small distance gives a strong perspective.
 - `s.group(options)` adds a group. The position and the rotation of its nodes are relative to the group, thus the nodes move and turn as one. If one of its nodes has a `z`, a `rotationX` or a `rotationY`, a group draws its nodes from the farthest to the nearest. If not, the nodes keep the sequence of the script. Six nodes in a group make a cube, and each face can be a video. A group has the same functions as a scene to add nodes: `g.rect()`, `g.video()`, `g.group()`.
+- Each node accepts `only: "live"`, which shows the node only in the live presentation, and `only: "video"`, which shows it only in the MP4. Use `only: "live"` for text that names a key.
 - `s.caption(text, seconds)` starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. `s.caption("")` stops the current caption.
 - `s.choice({ 1: "details", 2: "summary" })` sets a choice mark. The playback stops there until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit.
 - `s.goTo("menu")` sets a jump mark, which sends the playback to the start of a scene. Put it at the end of a scene. A scene with no `goTo` continues with the scene that follows. Audio that sounds before and after a choice or a jump continues with no break.
@@ -125,7 +126,7 @@ listScene("why", "Why templates", ["The first point.", "The second point."]);
 These commands need no window, and each one runs the script again.
 
 1. Run `inspect` to read the scenes, the marks and the duration.
-2. Run `sheet` and look at the PNG. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
+2. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
 3. Run `frame --at` to look at one time at full size.
 4. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
 

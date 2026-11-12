@@ -26,7 +26,12 @@ public static class Manifest
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End, fadeIn = s.FadeIn > 0 ? s.FadeIn : (double?)null, fadeOut = s.FadeOut > 0 ? s.FadeOut : (double?)null }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
         captions = timeline.Captions.Count > 0 ? timeline.Captions : null,
-        audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),
+        audio = timeline.Audio.Select(a => new
+        {
+            source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume,
+            fadeIn = a.FadeIn > 0 ? a.FadeIn : (double?)null,
+            fadeOut = a.FadeOut > 0 ? a.FadeOut : (double?)null,
+        }),
     }, Options);
 
     /// <summary>The scene at a time and the property values of each of its nodes at that time.</summary>
@@ -45,6 +50,7 @@ public static class Manifest
                 index,
                 node.Kind,
                 ambient = node.Ambient ? true : (bool?)null,
+                only = node.Only == NodeOnly.Both ? (NodeOnly?)null : node.Only,
                 text = node.Kind == NodeKind.Text ? node.Text : null,
                 font = node.Font.Length > 0 ? Path.GetFileName(node.Font) : null,
                 bold = node.Bold ? true : (bool?)null,

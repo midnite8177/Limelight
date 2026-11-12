@@ -5,7 +5,7 @@ namespace Limelight.Core;
 /// <summary>Writes one PNG that shows frames from the full timeline, each with a label below it.</summary>
 public static class ContactSheet
 {
-    private const int CellWidth = 480, LabelHeight = 28, Gap = 8;
+    private const int LabelHeight = 28, Gap = 8;
 
     /// <summary>The times of a sheet: the middle of each of <paramref name="count"/> equal parts, and each mark.</summary>
     public static IReadOnlyList<double> Times(Timeline timeline, int count)
@@ -22,18 +22,25 @@ public static class ContactSheet
             .Distinct().Order().ToArray();
     }
 
-    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4, bool captions = false)
+    /// <param name="timeline">The timeline.</param>
+    /// <param name="times">The time of each frame of the sheet.</param>
+    /// <param name="path">The PNG file to write.</param>
+    /// <param name="columns">The number of frames in one row.</param>
+    /// <param name="captions">True to draw the captions into the frames.</param>
+    /// <param name="cellWidth">The width of each frame on the sheet, in pixels.</param>
+    /// <param name="live">True to draw the frames as the live player shows them. If false, the frames are as in the MP4.</param>
+    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4, bool captions = false, int cellWidth = 480, bool live = false)
     {
         if (times.Count == 0) throw new ScriptException("The sheet has no frames. Add a scene that has a duration.");
         columns = Math.Min(columns, times.Count);
         var rows = (times.Count + columns - 1) / columns;
-        var cellHeight = CellWidth * timeline.Height / timeline.Width;
-        var width = Gap + columns * (CellWidth + Gap);
+        var cellHeight = cellWidth * timeline.Height / timeline.Width;
+        var width = Gap + columns * (cellWidth + Gap);
         var height = Gap + rows * (cellHeight + LabelHeight + Gap);
 
         using var sheet = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using var canvas = new SKCanvas(sheet);
-        using var renderer = new FrameRenderer(timeline) { ShowCaptions = captions };
+        using var renderer = new FrameRenderer(timeline) { ShowCaptions = captions, Live = live };
         using var font = new SKFont(Fonts.Default(), 16);
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var hold = new SKPaint { IsAntialias = true, Color = new SKColor(255, 176, 0) };
@@ -42,9 +49,9 @@ public static class ContactSheet
         for (var i = 0; i < times.Count; i++)
         {
             var time = times[i];
-            float x = Gap + i % columns * (CellWidth + Gap);
+            float x = Gap + i % columns * (cellWidth + Gap);
             float y = Gap + i / columns * (cellHeight + LabelHeight + Gap);
-            renderer.DrawTo(canvas, time, new SKRect(x, y, x + CellWidth, y + cellHeight));
+            renderer.DrawTo(canvas, time, new SKRect(x, y, x + cellWidth, y + cellHeight));
 
             bool Near(double? other) => other is { } value && Math.Abs(value - time) < 0.5 / timeline.Fps;
             var mark = timeline.Marks.Any(m => m.Kind == MarkKind.Hold && Near(timeline.WaitTime(m))) ? " | hold"

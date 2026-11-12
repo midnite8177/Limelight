@@ -34,6 +34,12 @@ public sealed class FrameRenderer : IDisposable
     /// </summary>
     public bool FastVideo { get; init; }
 
+    /// <summary>
+    /// True to draw the frames as the live player shows them. If false, the frames are as in the linear MP4. A node
+    /// can show in only one of the two.
+    /// </summary>
+    public bool Live { get; init; }
+
     /// <summary>True to draw the caption of the frame time at the bottom of each frame.</summary>
     public bool ShowCaptions { get; set; }
 
@@ -123,6 +129,7 @@ public sealed class FrameRenderer : IDisposable
         {
             var opacity = parentOpacity * Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
             if (opacity <= 0) continue;
+            if (node.Only == (Live ? NodeOnly.Video : NodeOnly.Live)) continue;
             if (node.Kind == NodeKind.Group)
             {
                 // Nodes that are all flat in the plane of their group have no depth sequence, thus they keep the

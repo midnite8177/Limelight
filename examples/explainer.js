@@ -436,7 +436,8 @@ scene("end", s => {
   const title = s.text("Limelight", { x: 960, y: 400, size: 180, bold: true, fill: C.lime, opacity: 0, scale: 0.9 });
   const line1 = s.text("The script is the source.", { x: 960, y: 580, size: 64, fill: C.text, opacity: 0 });
   const line2 = s.text("Limelight draws each frame.", { x: 960, y: 670, size: 64, fill: C.text, opacity: 0 });
-  const hint = s.text("In the live player: press R to start again.", { x: 960, y: 820, size: 38, fill: C.muted, opacity: 0 });
+  // This line names a key, thus it shows only in the live presentation and not in the MP4.
+  const hint = s.text("Press R to start again.", { x: 960, y: 820, size: 38, fill: C.muted, opacity: 0, only: "live" });
 
   s.play(sky.to({ opacity: 0.45 }, 0.5));
   s.caption("One script makes a linear MP4 and a live presentation.");

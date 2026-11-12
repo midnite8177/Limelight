@@ -14,6 +14,7 @@ public static class Cli
               Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
               With --captions, the captions are a part of the picture.
               The preview, present, frame and sheet commands also accept --captions.
+              The frame and sheet commands show the frames of the MP4. With --live, they show the frames of the live player.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
           limelight compile <script.js> [-o <bundle file>]
@@ -25,7 +26,7 @@ public static class Cli
               Show the presentation in a full-screen live player.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
-          limelight sheet <source> [--count <frames>] [-o <output.png>]
+          limelight sheet <source> [--count <frames>] [--columns <frames>] [--cell <pixels>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
           limelight captions <source> [-o <file.srt or file.vtt>]
               Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
@@ -98,7 +99,7 @@ public static class Cli
                 case "frame":
                     var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
-                    using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions })
+                    using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions, Live = args.Contains("--live") })
                     {
                         foreach (var time in times)
                         {
@@ -114,7 +115,10 @@ public static class Cli
                     var count = Option(args, "--count") is { } text && int.TryParse(text, out var parsed) && parsed > 0 ? parsed : 12;
                     var sheet = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".sheet.png");
                     var sheetTimes = ContactSheet.Times(timeline, count);
-                    ContactSheet.Write(timeline, sheetTimes, sheet, captions: showCaptions);
+                    int Number(string name, int fallback) => Option(args, name) is { } value && int.TryParse(value, out var number) && number > 0
+                        ? number
+                        : Option(args, name) is { } wrong ? throw new ScriptException($"\"{wrong}\" is not a valid value for {name}. Use a whole number of 1 or more.") : fallback;
+                    ContactSheet.Write(timeline, sheetTimes, sheet, Number("--columns", 4), showCaptions, Number("--cell", 480), args.Contains("--live"));
                     output.WriteLine($"Wrote {sheet}: {sheetTimes.Count} frames.");
                     return 0;
                 case "captions":

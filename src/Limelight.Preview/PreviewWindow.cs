@@ -159,7 +159,7 @@ public static unsafe class PreviewWindow
                     var resize = shown is null || shown.Width != timeline.Width || shown.Height != timeline.Height;
                     shown = timeline;
                     frames?.Dispose();
-                    frames = new FrameRenderer(timeline) { ShowCaptions = captions, FastVideo = true };
+                    frames = new FrameRenderer(timeline) { ShowCaptions = captions, FastVideo = true, Live = true };
                     try
                     {
                         frames.Prepare();

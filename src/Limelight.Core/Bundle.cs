@@ -30,7 +30,7 @@ public static class Bundle
     private sealed record NodeData(
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
-        double Radius, string? Stroke, double StrokeWidth, double EndX, double EndY, bool Arrow, Dictionary<string, TrackData> Tracks);
+        NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double EndX, double EndY, bool Arrow, Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
@@ -157,7 +157,7 @@ public static class Bundle
                 : Prepare($"font|{node.Font}", Path.GetExtension(node.Font), path => File.Copy(node.Font, path, overwrite: true));
             return new NodeData(node.Kind, node.Parent is null ? null : nodes.Index().First(n => n.Item == node.Parent).Index, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold, node.Mono, node.Align, node.LineHeight,
-                node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth, node.EndX, node.EndY, node.Arrow,
+                node.Only, node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth, node.EndX, node.EndY, node.Arrow,
                 node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
                     p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))])));
         }
@@ -224,6 +224,7 @@ public static class Bundle
                 Mono = node.Mono,
                 Align = node.Align,
                 LineHeight = node.LineHeight,
+                Only = node.Only,
                 Radius = node.Radius,
                 Stroke = node.Stroke ?? "",
                 StrokeWidth = node.StrokeWidth,

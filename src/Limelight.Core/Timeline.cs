@@ -2,6 +2,9 @@ namespace Limelight.Core;
 
 public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line }
 
+/// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
+public enum NodeOnly { Both, Live, Video }
+
 public enum MarkKind { Hold, Loop, Choice, Jump }
 
 /// <summary>
@@ -78,6 +81,12 @@ public sealed class Node
     public string Font { get; init; } = "";
 
     public bool Bold { get; init; }
+
+    /// <summary>
+    /// The output that the node shows in. Text for the presenter, such as the key of a choice, shows only in the
+    /// live presentation.
+    /// </summary>
+    public NodeOnly Only { get; init; }
 
     /// <summary>The radius of the corners of a rectangle, in pixels.</summary>
     public double Radius { get; init; }
