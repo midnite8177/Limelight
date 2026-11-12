@@ -169,6 +169,45 @@ public sealed unsafe class H264Video : IFrameSource
 
     public int Count => _frames.Count;
 
+    /// <summary>
+    /// Writes the source part of a video node as a file that this class reads. The file is a raw H.264 stream at the
+    /// size of the node and at the given frame rate, with the exact frame count of the part, thus a loop of the file
+    /// stays in step with the timeline. An access unit delimiter starts each frame, and a keyframe at each half
+    /// second keeps a seek fast. The baseline profile is the profile that OpenH264 decodes fully.
+    /// </summary>
+    public static void Encode(Node node, int fps, string path)
+    {
+        static string N(double value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        var (width, height) = VideoSource.FrameSize(node);
+        Tools.RunFfmpeg(
+            "-ss", N(node.SourceStart), "-i", node.Source, "-an",
+            "-vf", $"scale={width}:{height}:out_color_matrix=bt709:out_range=tv,fps={fps},tpad=stop_mode=clone:stop=-1",
+            "-frames:v", N(node.SourceFrameCount(fps)),
+            "-c:v", "libx264", "-profile:v", "baseline", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-g", N(Math.Max(1, fps / 2)), "-x264-params", "aud=1:scenecut=0",
+            "-colorspace", "bt709", "-color_range", "tv", "-f", "h264", path);
+    }
+
+    /// <summary>
+    /// Returns a file from <see cref="Encode"/> for a video node of a script, from a cache folder. The preview uses
+    /// it, thus a loop, a seek and a step back have no delay. The first call for a source part makes the file.
+    /// </summary>
+    public static string Cached(Node node, int fps)
+    {
+        var (width, height) = VideoSource.FrameSize(node);
+        var source = new FileInfo(node.Source);
+        var key = $"{source.FullName}|{source.Length}|{source.LastWriteTimeUtc.Ticks}|{node.SourceStart}|{node.SourceEnd}|{width}x{height}|{fps}";
+        var folder = Path.Combine(Path.GetTempPath(), "limelight", "video");
+        var path = Path.Combine(folder, System.Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..24] + Extension);
+        if (File.Exists(path)) return path;
+
+        Directory.CreateDirectory(folder);
+        var partial = $"{path}.{Guid.NewGuid():N}.partial";
+        Encode(node, fps, partial);
+        File.Move(partial, path, overwrite: true);
+        return path;
+    }
+
     public SKBitmap Frame(int index)
     {
         index = Math.Clamp(index, 0, _frames.Count - 1);

@@ -82,6 +82,8 @@ public static unsafe class PreviewWindow
         {
             for (var open = true; open;)
             {
+                var frameStart = clock.Elapsed;
+                var firstFrame = false;
                 SDL_Event e;
                 while (SDL_PollEvent(&e))
                 {
@@ -155,8 +157,15 @@ public static unsafe class PreviewWindow
                     var resize = shown is null || shown.Width != timeline.Width || shown.Height != timeline.Height;
                     shown = timeline;
                     frames?.Dispose();
-                    frames = new FrameRenderer(timeline) { ShowCaptions = captions };
-                    if (present) frames.Prepare();
+                    frames = new FrameRenderer(timeline) { ShowCaptions = captions, FastVideo = true };
+                    try
+                    {
+                        frames.Prepare();
+                    }
+                    catch (ScriptException failure) when (!present)
+                    {
+                        log.WriteLine(failure.Message);
+                    }
                     loaded = true;
                     if (audio.Load(timeline) is { } audioError)
                     {
@@ -193,6 +202,7 @@ public static unsafe class PreviewWindow
                 // starts after that frame, thus the playback does not jump over the start.
                 if (loaded)
                 {
+                    firstFrame = true;
                     loaded = false;
                     lastTick = clock.Elapsed;
                 }
@@ -201,6 +211,12 @@ public static unsafe class PreviewWindow
                 SDL_RenderClear(renderer);
                 SDL_RenderTexture(renderer, texture, null, null);
                 if (!present) DrawProgress(renderer, session);
+                // A frame that needs more time than the frame budget makes the playback stop for a moment. The log tells
+                // the author of a script where that occurs.
+                var work = (clock.Elapsed - frameStart).TotalMilliseconds;
+                if (!firstFrame && session.Presenting && work > 1000.0 / timeline.Fps)
+                    log.WriteLine($"Late frame: {work:0} ms at {session.Time:0.00} seconds.");
+
                 SDL_RenderPresent(renderer);
 
                 var next = Title(name, session, drawError);

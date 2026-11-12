@@ -149,16 +149,8 @@ public static class Bundle
             else if (node.Kind == NodeKind.Video)
             {
                 var (width, height) = VideoSource.FrameSize(node);
-                // The file is a raw H.264 stream with the exact frame count of the part, thus a loop of the file stays
-                // in step with the timeline. An access unit delimiter starts each frame, and a keyframe at each half
-                // second keeps a seek fast. The baseline profile is the profile that OpenH264 decodes fully.
-                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", H264Video.Extension, path => Ffmpeg(
-                    "-ss", N(node.SourceStart), "-i", node.Source, "-an",
-                    "-vf", $"scale={width}:{height}:out_color_matrix=bt709:out_range=tv,fps={timeline.Fps},tpad=stop_mode=clone:stop=-1",
-                    "-frames:v", N(node.SourceFrameCount(timeline.Fps)),
-                    "-c:v", "libx264", "-profile:v", "baseline", "-crf", "18", "-pix_fmt", "yuv420p",
-                    "-g", N(Math.Max(1, timeline.Fps / 2)), "-x264-params", "aud=1:scenecut=0",
-                    "-colorspace", "bt709", "-color_range", "tv", "-f", "h264", path));
+                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", H264Video.Extension,
+                    path => H264Video.Encode(node, timeline.Fps, path));
             }
             var font = node.Font.Length == 0 ? null
                 : Prepare($"font|{node.Font}", Path.GetExtension(node.Font), path => File.Copy(node.Font, path, overwrite: true));
@@ -170,7 +162,7 @@ public static class Bundle
 
         ClipData Clip(AudioClip clip)
         {
-            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", AudioMixer.Extension, path => Ffmpeg(
+            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", AudioMixer.Extension, path => Tools.RunFfmpeg(
                 "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
                 "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-c:a", "libopus", "-b:a", "128k", "-f", "ogg", path));
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
@@ -243,24 +235,6 @@ public static class Bundle
             Perspective = data.Perspective,
             Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
         };
-    }
-
-    private static void Ffmpeg(params string[] arguments)
-    {
-        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in (string[])["-v", "error", "-nostdin", "-y", .. arguments]) start.ArgumentList.Add(argument);
-        try
-        {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new ScriptException($"ffmpeg failed to prepare an asset for the bundle:\n{errors.Trim()}");
-        }
-        catch (System.ComponentModel.Win32Exception e)
-        {
-            throw new ScriptException(Tools.Missing("ffmpeg"), e);
-        }
     }
 
     private static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);

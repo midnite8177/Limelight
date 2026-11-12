@@ -148,6 +148,48 @@ public class MediaTests(MediaFolder media) : IClassFixture<MediaFolder>
     }
 
     [Fact]
+    public void The_fast_video_path_of_the_preview_gives_the_same_frames_in_sequence_and_out_of_sequence()
+    {
+        var timeline = Record("s.video('red-blue.mp4', { x: 100, y: 50, start: 0.5, end: 1.5, loop: true }); s.wait(5);");
+        using var exact = new FrameRenderer(timeline);
+        using var fast = new FrameRenderer(timeline) { FastVideo = true };
+        fast.Prepare();
+
+        // The part is red for 0.5 seconds, then blue for 0.5 seconds, again and again.
+        foreach (var time in (double[])[0.2, 0.7, 1.2, 1.7, 4.7, 0.2, 3.1, 2.6])
+            Assert.Equal(Pixel(exact, timeline, time), Pixel(fast, timeline, time));
+        Assert.Equal(Hue.Red, Pixel(fast, timeline, 0.2));
+        Assert.Equal(Hue.Blue, Pixel(fast, timeline, 4.7));
+    }
+
+    [Fact]
+    public void The_fast_video_path_makes_its_copy_of_a_source_part_only_one_time()
+    {
+        var timeline = Record("s.video('red-blue.mp4', { x: 100, y: 50, width: 120, loop: true }); s.wait(1);");
+        var node = timeline.Scenes[0].Nodes[0];
+
+        var first = H264Video.Cached(node, timeline.Fps);
+        var written = File.GetLastWriteTimeUtc(first);
+        var second = H264Video.Cached(node, timeline.Fps);
+
+        Assert.Equal(first, second);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(second));
+    }
+
+    [Fact]
+    public void The_fast_video_path_makes_a_new_copy_when_the_source_file_changes()
+    {
+        var copy = Path.Combine(media.Path, "changes.mp4");
+        File.Copy(Path.Combine(media.Path, "red-blue.mp4"), copy, overwrite: true);
+        var timeline = Record("s.video('changes.mp4', { x: 100, y: 50 }); s.wait(1);");
+        var before = H264Video.Cached(timeline.Scenes[0].Nodes[0], timeline.Fps);
+
+        File.SetLastWriteTimeUtc(copy, DateTime.UtcNow.AddMinutes(5));
+
+        Assert.NotEqual(before, H264Video.Cached(timeline.Scenes[0].Nodes[0], timeline.Fps));
+    }
+
+    [Fact]
     public void A_video_fills_the_size_that_the_script_gives()
     {
         var timeline = Record("s.video('red-blue.mp4', { x: 100, y: 50, width: 200 }); s.wait(1);");

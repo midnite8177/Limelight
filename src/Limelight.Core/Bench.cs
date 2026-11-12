@@ -14,7 +14,7 @@ public static class Bench
         var audioLoad = Stopwatch.GetElapsedTime(audioStart).TotalMilliseconds;
 
         var times = new double[timeline.FrameCount];
-        using (var renderer = new FrameRenderer(timeline))
+        using (var renderer = new FrameRenderer(timeline) { FastVideo = true })
         {
             renderer.Prepare();
             for (var frame = 0; frame < times.Length; frame++)

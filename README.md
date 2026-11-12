@@ -21,6 +21,10 @@ A bundle is one file. `package` writes a folder for a computer that has no Limel
 
 `bench` draws each frame of a script or a bundle and prints the draw time. Use it to see if a presentation keeps its frame rate on a computer.
 
+The preview plays a prepared copy of each video part from a cache folder, with the same decoder as the live player. The first open of a script makes the copies, which needs about one second for the examples. After that, a loop, a seek and a step back have no delay. A source part longer than two minutes stays on ffmpeg, and it can stop for a moment at a loop or a seek.
+
+The preview and the live player write a line such as `Late frame: 204 ms at 3.00 seconds.` to the terminal when a frame needs more time than the frame budget.
+
 `preview` is for work on a script. It runs the script again at each save. `present` does not run a script when it opens a bundle.
 
 ## Commands

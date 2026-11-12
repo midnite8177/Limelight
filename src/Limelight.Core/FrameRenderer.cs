@@ -24,6 +24,16 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Draws the frame and returns its pixels. The next call to Render overwrites the returned memory.</summary>
     /// <param name="time">The time of the timeline.</param>
     /// <param name="drift">The time that the playback spent at marks. Ambient nodes add it to the time.</param>
+    /// <summary>The longest source part, in seconds, that <see cref="FastVideo"/> keeps in the cache.</summary>
+    private const double LongestCachedPart = 120;
+
+    /// <summary>
+    /// True to play the video of a script through a prepared copy in a cache folder, as a bundle does. A loop, a
+    /// seek and a step back then have no delay, but the picture passes through one more encode. The preview uses
+    /// this. The render does not, because it must keep the full quality of the source.
+    /// </summary>
+    public bool FastVideo { get; init; }
+
     /// <summary>True to draw the caption of the frame time at the bottom of each frame.</summary>
     public bool ShowCaptions { get; set; }
 
@@ -237,19 +247,20 @@ public sealed class FrameRenderer : IDisposable
         if (_videos.TryGetValue(node, out var video)) return video;
         var (width, height) = VideoSource.FrameSize(node);
         var fps = _timeline.Fps;
-        return _videos[node] = node.Source.EndsWith(H264Video.Extension, StringComparison.OrdinalIgnoreCase)
-            ? new H264Video(node.Source)
-            : new VideoSource(node.Source, node.SourceStart, width, height, fps);
+        if (node.Source.EndsWith(H264Video.Extension, StringComparison.OrdinalIgnoreCase))
+            return _videos[node] = new H264Video(node.Source);
+        if (FastVideo && node.SourceEnd - node.SourceStart <= LongestCachedPart)
+            return _videos[node] = new H264Video(H264Video.Cached(node, fps));
+        return _videos[node] = new VideoSource(node.Source, node.SourceStart, width, height, fps);
     }
 
     /// <summary>
-    /// Opens each video of a bundle before the first frame, thus the first frame of a video node has no delay. A
-    /// live player calls this one time before the playback starts.
+    /// Opens each video before the first frame, thus the first frame of a video node has no delay. A window calls
+    /// this one time before the playback starts.
     /// </summary>
     public void Prepare()
     {
-        foreach (var node in _timeline.Scenes.SelectMany(s => s.Nodes).Where(n => n.Kind == NodeKind.Video))
-            if (node.Source.EndsWith(H264Video.Extension, StringComparison.OrdinalIgnoreCase)) Video(node);
+        foreach (var node in _timeline.Scenes.SelectMany(s => s.Nodes).Where(n => n.Kind == NodeKind.Video)) Video(node);
     }
 
     private static SKColor Color(string text) =>
