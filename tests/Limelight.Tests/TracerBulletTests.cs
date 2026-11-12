@@ -218,4 +218,65 @@ public class CommandLineTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("wait()", error.ToString());
     }
+
+    private const string Deck = """
+        presentation({ width: 320, height: 180, fps: 10 });
+        scene("one", s => {
+          const box = s.rect({ x: 0, y: 90 });
+          s.play(box.to({ x: 100 }, 1, "linear"));
+          s.waitForInput();
+          s.wait(1);
+        });
+        """;
+
+    [Fact]
+    public void Frame_with_more_than_one_time_writes_one_png_for_each_time()
+    {
+        var image = Path.Combine(_folder, "out.png");
+
+        var exit = Cli.Run(["frame", Script(Deck), "--at", "0.5,1.25", "-o", image], new StringWriter(), new StringWriter());
+
+        Assert.Equal(0, exit);
+        Assert.True(File.Exists(Path.Combine(_folder, "out-0.50.png")));
+        Assert.True(File.Exists(Path.Combine(_folder, "out-1.25.png")));
+    }
+
+    [Fact]
+    public void Sheet_writes_one_png_with_a_cell_for_each_part_and_for_each_mark()
+    {
+        var image = Path.Combine(_folder, "sheet.png");
+        var output = new StringWriter();
+
+        var exit = Cli.Run(["sheet", Script(Deck), "--count", "4", "-o", image], output, new StringWriter());
+
+        Assert.Equal(0, exit);
+        Assert.Contains("5 frames", output.ToString());
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], File.ReadAllBytes(image).Take(4));
+    }
+
+    [Fact]
+    public void Inspect_with_a_time_prints_the_property_values_of_each_node()
+    {
+        var output = new StringWriter();
+
+        var exit = Cli.Run(["inspect", Script(Deck), "--at", "0.5"], output, new StringWriter());
+
+        Assert.Equal(0, exit);
+        using var state = JsonDocument.Parse(output.ToString());
+        Assert.Equal("one", state.RootElement.GetProperty("scene").GetString());
+        var node = state.RootElement.GetProperty("nodes")[0];
+        Assert.Equal("rect", node.GetProperty("kind").GetString());
+        Assert.Equal(50, node.GetProperty("x").GetDouble(), 6);
+    }
+
+    [Fact]
+    public void A_time_that_is_not_a_number_gives_an_error()
+    {
+        var error = new StringWriter();
+
+        var exit = Cli.Run(["frame", Script(Deck), "--at", "soon"], new StringWriter(), error);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("soon", error.ToString());
+    }
 }

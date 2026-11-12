@@ -25,4 +25,37 @@ public static class Manifest
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time }),
     }, Options);
+
+    /// <summary>The scene at a time and the property values of each of its nodes at that time.</summary>
+    public static string StateJson(Timeline timeline, double time)
+    {
+        var scene = timeline.SceneAt(time);
+        return JsonSerializer.Serialize(new
+        {
+            time,
+            scene = scene?.Name,
+            holds = timeline.Marks.Where(m => m.Kind == MarkKind.Hold && m.Time == time).Any(),
+            nodes = (scene?.Nodes ?? []).Select((node, index) => new
+            {
+                index,
+                node.Kind,
+                text = node.Kind == NodeKind.Text ? node.Text : null,
+                node.Fill,
+                x = node.Value(Node.X, time),
+                y = node.Value(Node.Y, time),
+                opacity = node.Value(Node.Opacity, time),
+                scale = node.Value(Node.Scale, time),
+                rotation = node.Value(Node.Rotation, time),
+                width = node.Kind == NodeKind.Text ? (double?)null : node.Width,
+                height = node.Kind == NodeKind.Text ? (double?)null : node.Height,
+                size = node.Kind == NodeKind.Text ? node.Size : (double?)null,
+            }),
+        }, StateOptions);
+    }
+
+    private static readonly JsonSerializerOptions StateOptions = new(Options)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 }

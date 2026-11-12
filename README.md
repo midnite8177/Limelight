@@ -1,0 +1,51 @@
+# Limelight
+
+Limelight makes a presentation from a JavaScript script. The script describes scenes, nodes and animations. Limelight draws each frame and writes an MP4.
+
+A script can also set hold marks, where a player stops until the presenter gives an input. The MP4 holds these marks in its `limelight` metadata tag.
+
+Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH.
+
+## Commands
+
+```bash
+alias limelight='dotnet run --project src/Limelight.Cli --'
+
+limelight preview examples/hello.js            # a window that reloads the script on save
+limelight render examples/hello.js -o out/hello.mp4
+limelight sheet examples/hello.js -o out/sheet.png
+limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
+limelight inspect examples/hello.js
+limelight inspect examples/hello.js --at 1.5
+```
+
+## The script
+
+```js
+presentation({ width: 1280, height: 720, fps: 30, background: "#101820" });
+
+scene("intro", s => {
+  const title = s.text("Limelight", { x: 640, y: 400, size: 120, opacity: 0 });
+  s.play(title.to({ opacity: 1, y: 340 }, 0.8, "easeOutCubic"));
+  s.wait(1);
+  s.waitForInput();
+});
+```
+
+- `s.text(text, options)`, `s.rect(options)` and `s.ellipse(options)` add a node to the scene. The position of a node is its center.
+- `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `opacity`, `scale` and `rotation`.
+- `s.play(...animations)` starts the animations at the same time, then moves the cursor to the end of the longest one.
+- `s.wait(seconds)` moves the cursor.
+- `s.waitForInput()` sets a hold mark at the cursor.
+- The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
+
+## How an LLM examines its work
+
+These commands need no window, and each one runs the script again.
+
+1. Run `inspect` to read the scenes, the marks and the duration.
+2. Run `sheet` and look at the PNG. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
+3. Run `frame --at` to look at one time at full size.
+4. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
+
+A script error goes to the error output with exit code 1. The message gives the line number or the name of the incorrect call.

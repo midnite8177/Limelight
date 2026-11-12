@@ -31,6 +31,14 @@ public sealed class FrameRenderer : IDisposable
         data.SaveTo(file);
     }
 
+    /// <summary>Draws the frame into a rectangle of another canvas.</summary>
+    public void DrawTo(SKCanvas canvas, double time, SKRect destination)
+    {
+        Draw(time);
+        using var image = SKImage.FromBitmap(_bitmap);
+        canvas.DrawImage(image, destination, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+    }
+
     private void Draw(double time)
     {
         _canvas.Clear(Color(_timeline.Background));

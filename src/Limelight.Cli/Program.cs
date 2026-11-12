@@ -8,12 +8,16 @@ public static class Cli
 {
     private const string Usage = """
         Usage:
-          limelight render <script.js> [-o <output.mp4>]     Render the presentation to an MP4 file.
-          limelight frame <script.js> --at <seconds> [-o <output.png>]
-                                                             Write one frame to a PNG file.
-          limelight inspect <script.js>                      Print the manifest of the presentation.
-          limelight preview <script.js>                      Open a window that shows the presentation and
-                                                             runs the script again when the file changes.
+          limelight render <script.js> [-o <output.mp4>]
+              Render the presentation to an MP4 file.
+          limelight preview <script.js>
+              Open a window that shows the presentation and runs the script again when the file changes.
+          limelight frame <script.js> --at <seconds>[,<seconds>...] [-o <output.png>]
+              Write the frame at each time to a PNG file. More than one time adds the time to each file name.
+          limelight sheet <script.js> [--count <frames>] [-o <output.png>]
+              Write one PNG that shows frames from the full presentation, and the frame at each mark.
+          limelight inspect <script.js> [--at <seconds>]
+              Print the manifest. With --at, print the property values of each node at that time.
         """;
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -45,15 +49,31 @@ public static class Cli
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
                     return 0;
                 case "frame":
-                    var at = Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>.");
-                    if (!double.TryParse(at, NumberStyles.Float, CultureInfo.InvariantCulture, out var time))
-                        throw new ScriptException($"\"{at}\" is not a time in seconds.");
+                    var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
-                    using (var renderer = new FrameRenderer(timeline)) renderer.WritePng(time, image);
-                    output.WriteLine($"Wrote {image}: the frame at {time:0.###} seconds.");
+                    using (var renderer = new FrameRenderer(timeline))
+                    {
+                        foreach (var time in times)
+                        {
+                            var path = times.Length == 1
+                                ? image
+                                : Path.ChangeExtension(image, null) + "-" + time.ToString("0.00", CultureInfo.InvariantCulture) + Path.GetExtension(image);
+                            renderer.WritePng(time, path);
+                            output.WriteLine($"Wrote {path}: the frame at {time:0.###} seconds.");
+                        }
+                    }
+                    return 0;
+                case "sheet":
+                    var count = Option(args, "--count") is { } text && int.TryParse(text, out var parsed) && parsed > 0 ? parsed : 12;
+                    var sheet = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".sheet.png");
+                    var sheetTimes = ContactSheet.Times(timeline, count);
+                    ContactSheet.Write(timeline, sheetTimes, sheet);
+                    output.WriteLine($"Wrote {sheet}: {sheetTimes.Count} frames.");
                     return 0;
                 case "inspect":
-                    output.WriteLine(Manifest.ToJson(timeline));
+                    output.WriteLine(Option(args, "--at") is { } at
+                        ? Manifest.StateJson(timeline, Times(at)[0])
+                        : Manifest.ToJson(timeline));
                     return 0;
                 default:
                     error.WriteLine($"The command \"{args[0]}\" does not exist.");
@@ -67,6 +87,11 @@ public static class Cli
             return 1;
         }
     }
+
+    private static double[] Times(string text) => text.Split(',').Select(part =>
+        double.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out var time)
+            ? time
+            : throw new ScriptException($"\"{part}\" is not a time in seconds.")).ToArray();
 
     private static string? Option(string[] args, string name)
     {
