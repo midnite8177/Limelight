@@ -28,7 +28,7 @@ public static unsafe class PreviewWindow
         var name = Path.GetFileName(scriptPath);
         Report(session, log);
 
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) throw Failure("start SDL");
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_AUDIO)) throw Failure("start SDL");
 
         var (windowWidth, windowHeight) = WindowSize(session.Timeline);
         var window = SDL_CreateWindow(name, windowWidth, windowHeight,
@@ -38,6 +38,8 @@ public static unsafe class PreviewWindow
         if (renderer == null) throw Failure("make the renderer");
         SDL_SetRenderVSync(renderer, 1);
 
+        var audio = new PreviewAudio();
+        if (!audio.Available) log.WriteLine("The preview has no audio, because it cannot open an audio device.");
         FrameRenderer? frames = null;
         SDL_Texture* texture = null;
         Timeline? shown = null;
@@ -97,6 +99,7 @@ public static unsafe class PreviewWindow
                     shown = timeline;
                     frames?.Dispose();
                     frames = new FrameRenderer(timeline);
+                    if (audio.Load(timeline) is { } audioError) log.WriteLine(audioError);
                     if (resize)
                     {
                         if (texture != null) SDL_DestroyTexture(texture);
@@ -121,6 +124,8 @@ public static unsafe class PreviewWindow
                     drawError = error.Message;
                 }
 
+                audio.Update(session.Playing, session.Time);
+
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderClear(renderer);
                 SDL_RenderTexture(renderer, texture, null, null);
@@ -134,6 +139,7 @@ public static unsafe class PreviewWindow
         finally
         {
             frames?.Dispose();
+            audio.Dispose();
             if (texture != null) SDL_DestroyTexture(texture);
             SDL_DestroyRenderer(renderer);
             SDL_DestroyWindow(window);

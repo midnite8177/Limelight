@@ -24,6 +24,7 @@ public static class Manifest
         timeline.Duration,
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time }),
+        audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),
     }, Options);
 
     /// <summary>The scene at a time and the property values of each of its nodes at that time.</summary>

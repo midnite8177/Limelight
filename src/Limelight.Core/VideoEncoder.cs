@@ -58,6 +58,10 @@ public static class VideoEncoder
             "-s", $"{timeline.Width}x{timeline.Height}",
             "-r", timeline.Fps.ToString(CultureInfo.InvariantCulture),
             "-i", "-",
+            .. AudioMix.Inputs(timeline),
+            .. timeline.Audio.Count > 0
+                ? (string[])["-filter_complex", AudioMix.Filter(timeline, 1), "-map", "0:v", "-map", AudioMix.Output, "-c:a", "aac", "-b:a", "192k"]
+                : [],
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-movflags", "+use_metadata_tags+faststart",
             "-metadata", $"{Manifest.TagName}={Manifest.ToJson(timeline)}",

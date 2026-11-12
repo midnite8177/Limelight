@@ -88,6 +88,8 @@ public sealed record Timeline(
     IReadOnlyList<Scene> Scenes,
     IReadOnlyList<Mark> Marks)
 {
+    public IReadOnlyList<AudioClip> Audio { get; init; } = [];
+
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
 
     public int FrameCount => (int)Math.Round(Duration * Fps);

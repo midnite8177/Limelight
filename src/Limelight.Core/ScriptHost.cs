@@ -63,6 +63,7 @@ internal sealed class Recorder(string baseDirectory)
 {
     private readonly List<Scene> _scenes = [];
     private readonly List<Mark> _marks = [];
+    private readonly List<AudioClip> _audio = [];
     private int _width = 1920, _height = 1080, _fps = 30;
     private string _background = "#000000";
     private double _cursor;
@@ -93,11 +94,21 @@ internal sealed class Recorder(string baseDirectory)
     {
         _scenes.Add(new Scene(scene.Name, scene.Start, scene.Cursor, scene.Nodes));
         _cursor = scene.Cursor;
+        // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
+        _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, scene.Cursor)));
     }
 
     public void AddMark(Mark mark) => _marks.Add(mark);
 
-    public Timeline Build() => new(_width, _height, _fps, _background, _scenes, _marks);
+    public void AddAudio(AudioClip clip) => _audio.Add(clip);
+
+    public Timeline Build() => new(_width, _height, _fps, _background, _scenes, _marks)
+    {
+        Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
+    };
+
+    private static AudioClip Limit(AudioClip clip, double end) =>
+        clip with { Duration = Math.Round(Math.Min(clip.Duration, end - clip.Time), 6) };
 }
 
 /// <summary>The object that a script gets for one scene. Each call adds to the timeline at the cursor.</summary>
@@ -117,6 +128,7 @@ public sealed class SceneRecorder
     internal double Start { get; }
     internal double Cursor { get; private set; }
     internal List<Node> Nodes { get; } = [];
+    internal List<AudioClip> NodeAudio { get; } = [];
 
     public NodeHandle Text(string text, JsValue? options = null) => Add(NodeKind.Text, text, options);
 
@@ -133,7 +145,36 @@ public sealed class SceneRecorder
     public NodeHandle Video(string path, JsValue? options = null)
     {
         var source = _recorder.AssetPath(path);
-        return Add(NodeKind.Video, "", options, source, MediaProbe.Video(source));
+        var handle = Add(NodeKind.Video, "", options, source, MediaProbe.Video(source));
+        if (ScriptHost.Flag(options, "audio", false))
+            NodeAudio.Add(Clip(source, options, handle.Node.SourceStart, handle.Node.SourceEnd, handle.Node.Loop, double.PositiveInfinity));
+        return handle;
+    }
+
+    /// <summary>
+    /// Adds an audio clip that starts at the cursor. The file can be an audio file or a video file. The clip does not
+    /// move the cursor, and it can continue into the subsequent scenes.
+    /// </summary>
+    public void Audio(string path, JsValue? options = null)
+    {
+        var source = _recorder.AssetPath(path);
+        var sourceStart = ScriptHost.Number(options, "start", 0);
+        var sourceEnd = ScriptHost.Number(options, "end", MediaProbe.Audio(source));
+        if (sourceStart < 0 || sourceEnd <= sourceStart)
+            throw new ScriptException("audio() needs a start of zero or more, and an end that is after the start.");
+        var duration = ScriptHost.Number(options, "duration", double.PositiveInfinity);
+        if (duration <= 0) throw new ScriptException("audio() needs a duration of more than zero.");
+        _recorder.AddAudio(Clip(source, options, sourceStart, sourceEnd, ScriptHost.Flag(options, "loop", false), duration));
+    }
+
+    private AudioClip Clip(string source, JsValue? options, double sourceStart, double sourceEnd, bool loop, double duration)
+    {
+        var volume = ScriptHost.Number(options, "volume", 1);
+        double fadeIn = ScriptHost.Number(options, "fadeIn", 0), fadeOut = ScriptHost.Number(options, "fadeOut", 0);
+        if (volume < 0 || fadeIn < 0 || fadeOut < 0)
+            throw new ScriptException("The volume, the fadeIn and the fadeOut must be zero or more.");
+        return new AudioClip(source, Cursor, sourceStart, sourceEnd,
+            loop ? duration : Math.Min(duration, sourceEnd - sourceStart), loop, volume, fadeIn, fadeOut);
     }
 
     public NodeHandle Ellipse(JsValue? options = null) => Add(NodeKind.Ellipse, "", options);
@@ -203,6 +244,8 @@ public sealed class SceneRecorder
 public sealed class NodeHandle
 {
     private readonly Node _node;
+
+    internal Node Node => _node;
     private readonly Dictionary<string, double> _latest;
 
     internal NodeHandle(Node node)

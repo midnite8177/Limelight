@@ -4,7 +4,11 @@ using SkiaSharp;
 
 namespace Limelight.Tests;
 
-/// <summary>A folder with a green image of 40 by 20, and a video of 64 by 32 that is red for one second, then blue for one second.</summary>
+/// <summary>
+/// A folder with these files. green.png is a green image of 40 by 20. red-blue.mp4 is a video of 64 by 32 with no
+/// audio that is red for one second, then blue for one second. beep.wav is a tone for 0.5 seconds, then silence for
+/// 0.5 seconds. red-tone.mp4 is a red video with a tone for two seconds.
+/// </summary>
 public sealed class MediaFolder : IDisposable
 {
     public string Path { get; } = Directory.CreateTempSubdirectory("limelight-media").FullName;
@@ -15,18 +19,22 @@ public sealed class MediaFolder : IDisposable
         {
             bitmap.Erase(new SKColor(0, 255, 0));
             using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(System.IO.Path.Combine(Path, "green.png"), data.ToArray());
+            System.IO.File.WriteAllBytes(File("green.png"), data.ToArray());
         }
 
+        Ffmpeg("-f", "lavfi", "-i", "color=red:d=1:s=64x32:r=10", "-f", "lavfi", "-i", "color=blue:d=1:s=64x32:r=10",
+            "-filter_complex", "concat=n=2", "-pix_fmt", "yuv420p", File("red-blue.mp4"));
+        Ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-af", "apad=whole_dur=1", File("beep.wav"));
+        Ffmpeg("-f", "lavfi", "-i", "color=red:d=2:s=64x32:r=10", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-pix_fmt", "yuv420p", "-shortest", File("red-tone.mp4"));
+    }
+
+    private string File(string name) => System.IO.Path.Combine(Path, name);
+
+    private static void Ffmpeg(params string[] arguments)
+    {
         var start = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, UseShellExecute = false };
-        string[] arguments =
-        [
-            "-v", "error", "-y",
-            "-f", "lavfi", "-i", "color=red:d=1:s=64x32:r=10",
-            "-f", "lavfi", "-i", "color=blue:d=1:s=64x32:r=10",
-            "-filter_complex", "concat=n=2", "-pix_fmt", "yuv420p", System.IO.Path.Combine(Path, "red-blue.mp4"),
-        ];
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var argument in (string[])["-v", "error", "-y", .. arguments]) start.ArgumentList.Add(argument);
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEnd();
         process.WaitForExit();

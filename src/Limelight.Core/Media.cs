@@ -18,10 +18,33 @@ public static class MediaProbe
         return new MediaInfo(codec.Info.Width, codec.Info.Height, 0);
     }
 
+    /// <summary>The duration of the audio of a file. The file can be an audio file or a video file.</summary>
+    public static double Audio(string path)
+    {
+        using var json = Probe(path, "a:0", "stream=codec_type:format=duration");
+        if (json.RootElement.GetProperty("streams").GetArrayLength() == 0)
+            throw new ScriptException($"The file \"{path}\" has no audio stream.");
+        return Duration(json);
+    }
+
     public static MediaInfo Video(string path)
     {
+        using var json = Probe(path, "v:0", "stream=width,height:format=duration");
+        var streams = json.RootElement.GetProperty("streams");
+        if (streams.GetArrayLength() == 0)
+            throw new ScriptException($"The file \"{path}\" has no video stream.");
+        return new MediaInfo(streams[0].GetProperty("width").GetInt32(), streams[0].GetProperty("height").GetInt32(), Duration(json));
+    }
+
+    private static double Duration(JsonDocument json) =>
+        json.RootElement.GetProperty("format").TryGetProperty("duration", out var value)
+            ? double.Parse(value.GetString()!, CultureInfo.InvariantCulture)
+            : 0;
+
+    private static JsonDocument Probe(string path, string stream, string entries)
+    {
         var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in (string[])["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", path])
+        foreach (var argument in (string[])["-v", "error", "-select_streams", stream, "-show_entries", entries, "-of", "json", path])
             start.ArgumentList.Add(argument);
 
         string text;
@@ -32,21 +55,14 @@ public static class MediaProbe
             text = process.StandardOutput.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0)
-                throw new ScriptException($"Limelight cannot read the video \"{path}\": {errors.Result.Trim()}");
+                throw new ScriptException($"Limelight cannot read the file \"{path}\": {errors.Result.Trim()}");
         }
         catch (System.ComponentModel.Win32Exception e)
         {
             throw new ScriptException("Limelight cannot start ffprobe. Install ffmpeg and make sure that it is on PATH.", e);
         }
 
-        using var json = JsonDocument.Parse(text);
-        var streams = json.RootElement.GetProperty("streams");
-        if (streams.GetArrayLength() == 0)
-            throw new ScriptException($"The file \"{path}\" has no video stream.");
-        var duration = json.RootElement.GetProperty("format").TryGetProperty("duration", out var value)
-            ? double.Parse(value.GetString()!, CultureInfo.InvariantCulture)
-            : 0;
-        return new MediaInfo(streams[0].GetProperty("width").GetInt32(), streams[0].GetProperty("height").GetInt32(), duration);
+        return JsonDocument.Parse(text);
     }
 }
 
