@@ -157,7 +157,11 @@ public sealed record Timeline(
 
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
 
-    public int FrameCount => (int)Math.Round(Duration * Fps);
+    /// <summary>
+    /// The number of frames. A duration that is not at a frame border gets one more frame, thus the video is never
+    /// shorter than the timeline.
+    /// </summary>
+    public int FrameCount => (int)Math.Ceiling(Duration * Fps - 1e-6);
 
     /// <summary>
     /// The time of the frame that shows while the playback waits at a hold mark or a choice mark. A mark at the end

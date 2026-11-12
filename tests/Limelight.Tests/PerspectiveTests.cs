@@ -125,6 +125,34 @@ public class PerspectiveTests : IDisposable
     }
 
     [Fact]
+    public void A_group_that_is_not_opaque_does_not_show_its_lower_node_through_its_upper_node()
+    {
+        var pixels = Frame(Record("""
+            const g = s.group({ x: 200, y: 200, opacity: 0.5 });
+            g.rect({ width: 100, height: 100, fill: '#0000ff' });
+            g.rect({ width: 60, height: 60, fill: '#ff0000' });
+            """));
+
+        // The red node covers the blue node fully before the group gets its opacity.
+        var (r, g, b) = Pixel(pixels, 200, 200);
+        Assert.InRange(r, 120, 135);
+        Assert.Equal((0, 0), (g, b));
+        Assert.InRange(Pixel(pixels, 160, 200).B, 120, 135);
+    }
+
+    [Fact]
+    public void A_group_in_a_group_multiplies_the_two_opacities()
+    {
+        var pixels = Frame(Record("""
+            const outer = s.group({ x: 200, y: 200, opacity: 0.5 });
+            const inner = outer.group({ opacity: 0.5 });
+            inner.rect({ width: 100, height: 100, fill: '#ff0000' });
+            """));
+
+        Assert.InRange(Pixel(pixels, 200, 200).R, 58, 70);
+    }
+
+    [Fact]
     public void A_group_draws_its_near_node_above_its_far_node_in_any_sequence_of_the_script()
     {
         const string far = "g.rect({ width: 100, height: 100, fill: '#0000ff', z: -100 });";

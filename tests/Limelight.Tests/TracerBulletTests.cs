@@ -27,6 +27,18 @@ public class ScriptRecordTests
         Assert.Equal(35, timeline.FrameCount);
     }
 
+    [Theory]
+    [InlineData(1.0, 10)]
+    [InlineData(1.05, 11)]
+    [InlineData(0.3, 3)]
+    [InlineData(89.61, 897)]
+    public void A_duration_that_is_not_at_a_frame_border_gets_one_more_frame(double seconds, int frames)
+    {
+        var timeline = ScriptHost.Record($"presentation({{ width: 64, height: 32, fps: 10 }}); scene('one', s => {{ s.wait({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}); }});");
+
+        Assert.Equal(frames, timeline.FrameCount);
+    }
+
     [Fact]
     public void WaitForInput_records_a_hold_mark_at_the_cursor()
     {

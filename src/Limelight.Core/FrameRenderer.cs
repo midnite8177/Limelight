@@ -116,7 +116,20 @@ public sealed class FrameRenderer : IDisposable
                 // sequence of the script. A sort is necessary only if a node has a depth or a turn out of that plane.
                 var children = Children(node);
                 var deep = children.Any(c => c.Value(Node.Z, time) != 0 || c.Value(Node.RotationX, time) != 0 || c.Value(Node.RotationY, time) != 0);
-                DrawNodes(children, time, drift, world, opacity, sort: deep);
+                var own = Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
+                if (own >= 1)
+                {
+                    DrawNodes(children, time, drift, world, parentOpacity, sort: deep);
+                }
+                else
+                {
+                    // A group that is not opaque draws its nodes into one layer, then the layer gets the opacity.
+                    // If each node got the opacity, a node of the group showed through the node above it.
+                    using var layer = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(own * 255)) };
+                    _canvas.SaveLayer(layer);
+                    DrawNodes(children, time, drift, world, parentOpacity, sort: deep);
+                    _canvas.Restore();
+                }
             }
             else
                 DrawNode(node, time, drift, world, opacity);
