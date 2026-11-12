@@ -8,15 +8,21 @@ public static class Cli
 {
     private const string Usage = """
         Usage:
-          limelight render <script.js> [-o <output.mp4>]
+          A <source> is a script file or a bundle folder.
+
+          limelight render <source> [-o <output.mp4>]
               Render the presentation to an MP4 file.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
-          limelight frame <script.js> --at <seconds>[,<seconds>...] [-o <output.png>]
+          limelight compile <script.js> [-o <bundle folder>]
+              Write a bundle: the timeline as data and the assets prepared for the live player.
+          limelight present <source>
+              Show the presentation in a full-screen live player.
+          limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
-          limelight sheet <script.js> [--count <frames>] [-o <output.png>]
+          limelight sheet <source> [--count <frames>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
-          limelight inspect <script.js> [--at <seconds>]
+          limelight inspect <source> [--at <seconds>]
               Print the manifest. With --at, print the property values of each node at that time.
         """;
 
@@ -31,15 +37,29 @@ public static class Cli
             }
 
             var scriptPath = args[1];
-            if (!File.Exists(scriptPath)) throw new ScriptException($"The script \"{scriptPath}\" does not exist.");
+            var isBundle = Bundle.IsBundle(scriptPath);
+            if (!isBundle && !File.Exists(scriptPath))
+                throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle folder.");
+            Timeline Load() => isBundle
+                ? Bundle.Read(scriptPath)
+                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
+
             if (args[0] == "preview")
             {
-                output.WriteLine(PreviewWindow.Keys);
-                PreviewWindow.Run(scriptPath, output);
+                output.WriteLine(PreviewWindow.PreviewKeys);
+                PreviewWindow.Run(new PreviewSession(Load), scriptPath, output, present: false);
+                return 0;
+            }
+            if (args[0] == "present")
+            {
+                var session = new PreviewSession(Load);
+                if (session.Error is not null) throw new ScriptException(session.Error);
+                output.WriteLine(PreviewWindow.PresentKeys);
+                PreviewWindow.Run(session, scriptPath, output, present: true);
                 return 0;
             }
 
-            var timeline = ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
+            var timeline = Load();
 
             switch (args[0])
             {
@@ -69,6 +89,11 @@ public static class Cli
                     var sheetTimes = ContactSheet.Times(timeline, count);
                     ContactSheet.Write(timeline, sheetTimes, sheet);
                     output.WriteLine($"Wrote {sheet}: {sheetTimes.Count} frames.");
+                    return 0;
+                case "compile":
+                    var folder = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".limelight");
+                    Bundle.Write(timeline, folder);
+                    output.WriteLine($"Wrote {folder}: {Directory.GetFiles(folder).Length} files, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
                     return 0;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at

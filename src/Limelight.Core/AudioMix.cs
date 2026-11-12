@@ -112,6 +112,9 @@ public sealed class AudioMixer
 
     private static short[] Decode(AudioClip clip)
     {
+        if (clip.SourceStart == 0 && ReadWave(clip.Source) is { } wave)
+            return wave.AsSpan(0, Math.Min(wave.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();
+
         var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         string[] arguments =
         [
@@ -136,6 +139,41 @@ public sealed class AudioMixer
         {
             throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
         }
+    }
+
+    /// <summary>
+    /// Reads a WAV file that is in the format of the mixer: PCM, 16 bits, stereo, at the sample rate of the mixer.
+    /// Returns null for all other files. A bundle holds its audio in this format, thus the player needs no ffmpeg
+    /// for audio.
+    /// </summary>
+    private static short[]? ReadWave(string path)
+    {
+        if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return null;
+        var bytes = File.ReadAllBytes(path);
+        if (bytes.Length < 12 || !bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return null;
+
+        var formatFound = false;
+        for (var offset = 12; offset + 8 <= bytes.Length;)
+        {
+            var id = bytes.AsSpan(offset, 4);
+            var size = (int)Math.Min(BitConverter.ToUInt32(bytes, offset + 4), (uint)(bytes.Length - offset - 8));
+            var body = bytes.AsSpan(offset + 8, size);
+            if (id.SequenceEqual("fmt "u8))
+            {
+                formatFound = size >= 16
+                    && BitConverter.ToUInt16(body) == 1
+                    && BitConverter.ToUInt16(body[2..]) == AudioMix.Channels
+                    && BitConverter.ToUInt32(body[4..]) == AudioMix.SampleRate
+                    && BitConverter.ToUInt16(body[14..]) == 16;
+                if (!formatFound) return null;
+            }
+            else if (id.SequenceEqual("data"u8))
+            {
+                return formatFound ? MemoryMarshal.Cast<byte, short>(body[..(size / 4 * 4)]).ToArray() : null;
+            }
+            offset += 8 + size + (size & 1);
+        }
+        return null;
     }
 
     private static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);

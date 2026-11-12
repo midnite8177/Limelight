@@ -6,6 +6,16 @@ A script can also set hold marks, where a player stops until the presenter gives
 
 Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH.
 
+## Outputs
+
+Limelight has three outputs.
+
+1. **A linear MP4.** `render` writes it. It plays in all video players.
+2. **The MP4 with frame control.** The same MP4 holds the marks in its manifest. A player can stop at the hold marks and repeat the loops in the file. Limelight does not have this player yet.
+3. **A live presentation.** `compile` writes a bundle folder, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
+
+`preview` is for work on a script. It runs the script again at each save. `present` does not run a script when it opens a bundle.
+
 ## Commands
 
 ```bash
@@ -15,6 +25,8 @@ limelight preview examples/hello.js            # a window that reloads the scrip
 limelight render examples/hello.js -o out/hello.mp4
 limelight render examples/media.js -o out/media.mp4   # an image, two video nodes, music and a sound
 limelight preview examples/space.js            # a scene that stays alive while it waits for an input
+limelight compile examples/space.js -o out/space.limelight
+limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight inspect examples/hello.js

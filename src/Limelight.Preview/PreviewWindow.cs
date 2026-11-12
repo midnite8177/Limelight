@@ -11,7 +11,7 @@ namespace Limelight.Preview;
 /// </summary>
 public static unsafe class PreviewWindow
 {
-    public const string Keys = """
+    public const string PreviewKeys = """
         Space        Start or stop the playback. Continue from a hold mark or from a loop.
         Left, Right  Move one frame. Hold Shift to move one second.
         Up, Down     Move to the earlier scene or to the next scene.
@@ -20,23 +20,42 @@ public static unsafe class PreviewWindow
         Escape       Close the preview.
         """;
 
+    public const string PresentKeys = """
+        Space, Right, Enter, click   Continue from a hold mark or from a loop.
+        Left, Backspace              Go back to the earlier mark or scene start.
+        Escape                       Close the presentation.
+        """;
+
     private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(200);
 
-    public static void Run(string scriptPath, TextWriter log)
+    /// <param name="session">The session that holds the timeline.</param>
+    /// <param name="sourcePath">The script file or the bundle folder that the session came from.</param>
+    /// <param name="log">The place for messages about each load of the source.</param>
+    /// <param name="present">
+    /// True for a presentation to an audience: full screen, no progress bar, no reload, and the playback starts
+    /// immediately. False for a preview.
+    /// </param>
+    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present)
     {
-        var session = new PreviewSession(() => File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
-        var name = Path.GetFileName(scriptPath);
-        Report(session, log);
+        var scriptPath = sourcePath;
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
+        if (!present) Report(session, log);
 
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_AUDIO)) throw Failure("start SDL");
 
         var (windowWidth, windowHeight) = WindowSize(session.Timeline);
         var window = SDL_CreateWindow(name, windowWidth, windowHeight,
-            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY);
+            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY
+            | (present ? SDL_WindowFlags.SDL_WINDOW_FULLSCREEN : 0));
         if (window == null) throw Failure("open the window");
         var renderer = SDL_CreateRenderer(window, (byte*)null);
         if (renderer == null) throw Failure("make the renderer");
         SDL_SetRenderVSync(renderer, 1);
+        if (present)
+        {
+            SDL_HideCursor();
+            session.Continue();
+        }
 
         var audio = new PreviewAudio(session);
         if (!audio.Available) log.WriteLine("The preview has no audio, because it cannot open an audio device.");
@@ -57,6 +76,24 @@ public static unsafe class PreviewWindow
                 while (SDL_PollEvent(&e))
                 {
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) open = false;
+                    if (present)
+                    {
+                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN) session.Continue();
+                        if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
+                        switch (e.key.scancode)
+                        {
+                            case SDL_Scancode.SDL_SCANCODE_ESCAPE: open = false; break;
+                            case SDL_Scancode.SDL_SCANCODE_SPACE or SDL_Scancode.SDL_SCANCODE_RIGHT or SDL_Scancode.SDL_SCANCODE_RETURN
+                                or SDL_Scancode.SDL_SCANCODE_PAGEDOWN or SDL_Scancode.SDL_SCANCODE_DOWN:
+                                session.Continue();
+                                break;
+                            case SDL_Scancode.SDL_SCANCODE_LEFT or SDL_Scancode.SDL_SCANCODE_BACKSPACE
+                                or SDL_Scancode.SDL_SCANCODE_PAGEUP or SDL_Scancode.SDL_SCANCODE_UP:
+                                session.Back();
+                                break;
+                        }
+                        continue;
+                    }
                     if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN) continue;
                     var shift = (e.key.mod & SDL_Keymod.SDL_KMOD_SHIFT) != 0;
                     var frameStep = shift ? session.Timeline.Fps : 1;
@@ -77,7 +114,7 @@ public static unsafe class PreviewWindow
                 }
 
                 var now = clock.Elapsed;
-                if (now - lastWatch >= WatchInterval)
+                if (!present && now - lastWatch >= WatchInterval)
                 {
                     lastWatch = now;
                     var current = LastWrite(scriptPath);
@@ -129,7 +166,7 @@ public static unsafe class PreviewWindow
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderClear(renderer);
                 SDL_RenderTexture(renderer, texture, null, null);
-                DrawProgress(renderer, session);
+                if (!present) DrawProgress(renderer, session);
                 SDL_RenderPresent(renderer);
 
                 var next = Title(name, session, drawError);

@@ -88,8 +88,7 @@ public sealed class FrameRenderer : IDisposable
             case NodeKind.Video:
                 if (!_videos.TryGetValue(node, out var video))
                 {
-                    // ffmpeg scales the frames to the size of the node. Even sides keep the scale filter exact.
-                    int width = Math.Max(2, (int)Math.Round(node.Width) / 2 * 2), height = Math.Max(2, (int)Math.Round(node.Height) / 2 * 2);
+                    var (width, height) = VideoSource.FrameSize(node);
                     video = new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
                     _videos[node] = video;
                 }

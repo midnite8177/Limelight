@@ -273,7 +273,7 @@ public sealed class NodeHandle
     {
         if (!properties.IsObject()) throw new ScriptException("to() needs an object of properties, for example { opacity: 1 }.");
         if (duration < 0) throw new ScriptException("to() needs a duration of zero or more.");
-        var ease = Easing.Named(easing);
+        Easing.Named(easing);
         var targets = new Dictionary<string, double>();
         foreach (var (key, value) in properties.AsObject().GetOwnProperties())
         {
@@ -286,7 +286,7 @@ public sealed class NodeHandle
         {
             foreach (var (name, target) in targets)
             {
-                _node.Tracks[name].Add(new Segment(start, start + duration, _latest[name], target, ease));
+                _node.Tracks[name].Add(new Segment(start, start + duration, _latest[name], target, easing));
                 _latest[name] = target;
             }
         });

@@ -1,0 +1,164 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Limelight.Core;
+
+/// <summary>
+/// A folder that holds a presentation in the form that the live player needs: the timeline as data, and each asset
+/// prepared for fast playback. The player reads a bundle with no script engine.
+/// </summary>
+public static class Bundle
+{
+    /// <summary>The name of the file in the bundle that holds the timeline.</summary>
+    public const string TimelineFile = "presentation.json";
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault,
+        WriteIndented = true,
+    };
+
+    private sealed record SegmentData(double Start, double End, double From, double To, string Easing);
+    private sealed record TrackData(double Initial, List<SegmentData>? Segments);
+    private sealed record NodeData(
+        NodeKind Kind, string? Text, double Width, double Height, double Size, string? Fill, double Start,
+        string? Source, double SourceEnd, bool Loop, bool Ambient, Dictionary<string, TrackData> Tracks);
+    private sealed record SceneData(string Name, double Start, double End, List<NodeData> Nodes);
+    private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
+    private sealed record TimelineData(
+        int Version, int Width, int Height, int Fps, string Background,
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio);
+
+    public static bool IsBundle(string path) => File.Exists(Path.Combine(path, TimelineFile));
+
+    /// <summary>
+    /// Writes the bundle. Each video part becomes a file at the size of its node and at the frame rate of the
+    /// timeline, with a keyframe at each frame. Each audio part becomes a file of samples in the format of the mixer.
+    /// </summary>
+    public static void Write(Timeline timeline, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var files = new Dictionary<string, string>();
+
+        string Prepare(string key, string extension, Action<string> make)
+        {
+            if (files.TryGetValue(key, out var name)) return name;
+            name = $"{files.Count + 1:000}{extension}";
+            make(Path.Combine(folder, name));
+            return files[key] = name;
+        }
+
+        NodeData Node(Node node)
+        {
+            string? source = null;
+            if (node.Kind == NodeKind.Image)
+            {
+                source = Prepare($"image|{node.Source}", Path.GetExtension(node.Source), path => File.Copy(node.Source, path, overwrite: true));
+            }
+            else if (node.Kind == NodeKind.Video)
+            {
+                var (width, height) = VideoSource.FrameSize(node);
+                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", ".mov", path => Ffmpeg(
+                    "-ss", N(node.SourceStart), "-i", node.Source, "-t", N(node.SourceEnd - node.SourceStart), "-an",
+                    "-vf", $"scale={width}:{height},fps={timeline.Fps}",
+                    "-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj420p", path));
+            }
+            return new NodeData(node.Kind, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
+                source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient,
+                node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
+                    p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))])));
+        }
+
+        ClipData Clip(AudioClip clip)
+        {
+            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", ".wav", path => Ffmpeg(
+                "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
+                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-c:a", "pcm_s16le", path));
+            return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
+        }
+
+        var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
+            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
+            [.. timeline.Marks],
+            [.. timeline.Audio.Select(Clip)]);
+        File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
+    }
+
+    /// <summary>Reads the timeline of a bundle.</summary>
+    public static Timeline Read(string folder)
+    {
+        var path = Path.Combine(folder, TimelineFile);
+        if (!File.Exists(path))
+            throw new ScriptException($"\"{folder}\" is not a bundle, because it has no {TimelineFile} file.");
+
+        TimelineData data;
+        try
+        {
+            data = JsonSerializer.Deserialize<TimelineData>(File.ReadAllText(path), Options)
+                ?? throw new JsonException("The file is empty.");
+        }
+        catch (JsonException e)
+        {
+            throw new ScriptException($"Limelight cannot read the bundle \"{folder}\": {e.Message}", e);
+        }
+        if (data.Version != 1)
+            throw new ScriptException($"The bundle \"{folder}\" has version {data.Version}. This Limelight reads version 1. Compile the script again.");
+
+        string Source(string? name) => name is null ? "" : Path.GetFullPath(name, Path.GetFullPath(folder));
+
+        Node Node(NodeData node)
+        {
+            var result = new Node
+            {
+                Kind = node.Kind,
+                Text = node.Text ?? "",
+                Width = node.Width,
+                Height = node.Height,
+                Size = node.Size,
+                Fill = node.Fill ?? "#ffffff",
+                Start = node.Start,
+                Source = Source(node.Source),
+                SourceEnd = node.SourceEnd,
+                Loop = node.Loop,
+                Ambient = node.Ambient,
+            };
+            foreach (var (name, track) in node.Tracks)
+            {
+                var target = result.Tracks[name] = new Track(track.Initial);
+                foreach (var s in track.Segments ?? []) target.Add(new Segment(s.Start, s.End, s.From, s.To, s.Easing));
+            }
+            return result;
+        }
+
+        return new Timeline(data.Width, data.Height, data.Fps, data.Background,
+            [.. data.Scenes.Select(s => new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
+            data.Marks ?? [])
+        {
+            Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
+        };
+    }
+
+    private static void Ffmpeg(params string[] arguments)
+    {
+        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in (string[])["-v", "error", "-nostdin", "-y", .. arguments]) start.ArgumentList.Add(argument);
+        try
+        {
+            using var process = Process.Start(start)!;
+            var errors = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+                throw new ScriptException($"ffmpeg failed to prepare an asset for the bundle:\n{errors.Trim()}");
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+        }
+    }
+
+    private static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+}

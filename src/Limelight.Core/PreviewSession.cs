@@ -8,14 +8,19 @@ public sealed class PreviewSession
 {
     private static readonly Timeline Empty = new(1280, 720, 30, "#000000", [], []);
 
-    private readonly Func<string> _readScript;
-    private readonly string? _baseDirectory;
+    private readonly Func<Timeline> _load;
     private Mark? _released;
 
+    /// <summary>Makes a session for a script. Each reload runs the script again.</summary>
     public PreviewSession(Func<string> readScript, string? baseDirectory = null)
+        : this(() => ScriptHost.Record(readScript(), baseDirectory))
     {
-        _readScript = readScript;
-        _baseDirectory = baseDirectory;
+    }
+
+    /// <summary>Makes a session for a timeline from a different origin, for example a bundle.</summary>
+    public PreviewSession(Func<Timeline> load)
+    {
+        _load = load;
         Timeline = Empty;
         Reload();
     }
@@ -64,7 +69,7 @@ public sealed class PreviewSession
     {
         try
         {
-            Timeline = ScriptHost.Record(_readScript(), _baseDirectory);
+            Timeline = _load();
             Error = null;
         }
         catch (ScriptException e)
@@ -131,6 +136,24 @@ public sealed class PreviewSession
             Jumped?.Invoke();
         }
         Playing = !Playing && Timeline.Duration > 0;
+    }
+
+    /// <summary>
+    /// The input of the presenter in a presentation. In a loop, it lets the playback continue after the loop. If the
+    /// playback does not move, it starts the playback. While the playback moves outside a loop, it does nothing.
+    /// </summary>
+    public void Continue()
+    {
+        if (Looping) _released = Loop;
+        else if (!Playing && Time < Timeline.Duration) Playing = true;
+    }
+
+    /// <summary>Goes back to the nearest earlier place where a presenter can wait: a mark, a loop start or a scene start.</summary>
+    public void Back()
+    {
+        var places = Timeline.Marks.SelectMany(m => (double[])[m.LoopStart ?? m.Time, m.Kind == MarkKind.Hold ? m.Time : 0])
+            .Concat(Timeline.Scenes.Select(s => s.Start));
+        Seek(places.Where(t => t < Time).DefaultIfEmpty(0).Max());
     }
 
     /// <summary>Stops the playback and moves the time position by a number of frames.</summary>

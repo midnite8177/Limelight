@@ -1,0 +1,210 @@
+using Limelight.Core;
+
+namespace Limelight.Tests;
+
+public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("limelight-bundle").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private const string Deck = """
+        presentation({ width: 200, height: 100, fps: 10, background: "#000040" });
+        scene("one", s => {
+          s.audio("red-tone.mp4", { start: 0.5, end: 1.5, volume: 0.5, fadeIn: 0.2 });
+          const picture = s.image("green.png", { x: 40, y: 30 });
+          const box = s.rect({ x: 20, y: 80, width: 20, height: 20, fill: "#ff0000", opacity: 0.5 });
+          const label = s.text("MM", { x: 150, y: 80, size: 30 });
+          s.video("red-blue.mp4", { x: 150, y: 30, width: 60, start: 0.5, end: 1.5, loop: true, ambient: true });
+          s.play(box.to({ x: 100, rotation: 90 }, 1, "easeOutCubic"), picture.to({ scale: 1.5 }, 0.5, "linear"));
+          s.loopUntilInput(() => { s.play(label.to({ opacity: 0 }, 0.5)); s.play(label.to({ opacity: 1 }, 0.5)); });
+          s.waitForInput();
+          s.wait(0.5);
+        });
+        scene("two", s => { s.ellipse({ x: 100, y: 50 }); s.wait(1); });
+        """;
+
+    private (Timeline Script, Timeline Bundle) Compile()
+    {
+        var script = ScriptHost.Record(Deck, media.Path);
+        Bundle.Write(script, _folder);
+        return (script, Bundle.Read(_folder));
+    }
+
+    [Fact]
+    public void A_bundle_keeps_the_scenes_the_marks_and_the_audio_clips()
+    {
+        var (script, bundle) = Compile();
+
+        Assert.Equal(script.Duration, bundle.Duration);
+        Assert.Equal(script.Scenes.Select(s => (s.Name, s.Start, s.End)), bundle.Scenes.Select(s => (s.Name, s.Start, s.End)));
+        Assert.Equal(script.Marks, bundle.Marks);
+        Assert.Equal([new Mark(MarkKind.Loop, 2, 1), new Mark(MarkKind.Hold, 2)], bundle.Marks);
+        var clip = Assert.Single(bundle.Audio);
+        Assert.Equal((0.0, 1.0, 0.5, 0.2), (clip.SourceStart, clip.SourceEnd, clip.Volume, clip.FadeIn));
+    }
+
+    [Fact]
+    public void A_bundle_holds_all_its_assets_in_its_folder()
+    {
+        var (_, bundle) = Compile();
+
+        var sources = bundle.Scenes.SelectMany(s => s.Nodes).Select(n => n.Source).Where(s => s.Length > 0)
+            .Concat(bundle.Audio.Select(c => c.Source)).ToArray();
+        Assert.Equal(3, sources.Length);
+        Assert.All(sources, source => Assert.Equal(Path.GetFullPath(_folder), Path.GetDirectoryName(source)));
+        Assert.All(sources, source => Assert.True(File.Exists(source)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.3)]
+    [InlineData(1.2)]
+    [InlineData(2.7)]
+    public void A_bundle_gives_the_same_shapes_text_and_images_as_the_script(double time)
+    {
+        var (script, bundle) = Compile();
+        using var fromScript = new FrameRenderer(script);
+        using var fromBundle = new FrameRenderer(bundle);
+
+        var expected = fromScript.Render(time).ToArray();
+        var actual = fromBundle.Render(time).ToArray();
+
+        // The video node is in the top right part. Its pixels pass through one more encode in the bundle.
+        for (var y = 0; y < 100; y++)
+            for (var x = 0; x < 200; x++)
+                if (!(x >= 115 && y < 50))
+                    Assert.True(expected.AsSpan((y * 200 + x) * 4, 4).SequenceEqual(actual.AsSpan((y * 200 + x) * 4, 4)), $"The pixel at {x},{y} is different.");
+    }
+
+    [Theory]
+    [InlineData(0.2, 0, false)]
+    [InlineData(0.7, 0, true)]
+    [InlineData(0.2, 0.5, true)]
+    public void A_bundle_plays_the_same_part_of_a_video(double time, double drift, bool blue)
+    {
+        var (script, bundle) = Compile();
+
+        foreach (var timeline in (Timeline[])[script, bundle])
+        {
+            using var renderer = new FrameRenderer(timeline);
+            var pixels = renderer.Render(time, drift);
+            var i = (30 * 200 + 150) * 4;
+            Assert.Equal(blue, pixels[i + 2] > 180 && pixels[i] < 80);
+            Assert.Equal(!blue, pixels[i] > 180 && pixels[i + 2] < 80);
+        }
+    }
+
+    [Fact]
+    public void A_bundle_gives_the_same_audio_as_the_script()
+    {
+        var (script, bundle) = Compile();
+
+        var expected = AudioMix.Pcm(script);
+        var actual = AudioMix.Pcm(bundle);
+
+        Assert.Equal(expected.Length, actual.Length);
+        var different = 0;
+        for (var i = 0; i < expected.Length; i += 2)
+            if (Math.Abs(BitConverter.ToInt16(expected, i) - BitConverter.ToInt16(actual, i)) > 2) different++;
+        Assert.Equal(0, different);
+        Assert.Contains(actual, b => b != 0);
+    }
+
+    [Fact]
+    public void The_compile_command_writes_a_bundle_that_the_other_commands_read()
+    {
+        var script = Path.Combine(media.Path, "deck.js");
+        File.WriteAllText(script, Deck);
+        var bundle = Path.Combine(_folder, "deck.limelight");
+        var output = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["compile", script, "-o", bundle], new StringWriter(), new StringWriter()));
+        Assert.Equal(0, Cli.Run(["inspect", bundle], output, new StringWriter()));
+
+        Assert.Contains("\"kind\":\"loop\"", output.ToString());
+        Assert.True(Bundle.IsBundle(bundle));
+    }
+
+    [Fact]
+    public void A_folder_that_is_not_a_bundle_gives_an_error()
+    {
+        var error = new StringWriter();
+
+        Assert.Equal(1, Cli.Run(["inspect", _folder], new StringWriter(), error));
+        Assert.Contains("not a bundle", error.ToString());
+    }
+}
+
+public class PresenterInputTests
+{
+    private const string Deck = """
+        scene("one", s => { s.wait(1); s.waitForInput(); s.wait(1); s.loopUntilInput(() => { s.wait(1); }); s.wait(1); });
+        scene("two", s => { s.wait(1); });
+        """;
+
+    [Fact]
+    public void Continue_starts_the_playback_and_does_nothing_while_the_playback_moves_outside_a_loop()
+    {
+        var session = new PreviewSession(() => Deck);
+
+        session.Continue();
+        Assert.True(session.Playing);
+        session.Advance(0.5);
+        session.Continue();
+        Assert.True(session.Playing);
+        Assert.Equal(0.5, session.Time, 6);
+    }
+
+    [Fact]
+    public void Continue_goes_on_from_a_hold_mark_and_lets_the_playback_out_of_a_loop()
+    {
+        var session = new PreviewSession(() => Deck);
+
+        session.Continue();
+        session.Advance(1.5);
+        Assert.True(session.Holding);
+
+        session.Continue();
+        session.Advance(1.5);
+        Assert.True(session.Looping);
+        session.Advance(1);
+        Assert.Equal(2.5, session.Time, 6);
+
+        session.Continue();
+        session.Advance(1);
+        Assert.Equal(3.5, session.Time, 6);
+        Assert.False(session.Looping);
+    }
+
+    [Fact]
+    public void Continue_does_nothing_at_the_end()
+    {
+        var session = new PreviewSession(() => Deck);
+        session.Seek(5);
+
+        session.Continue();
+
+        Assert.False(session.Playing);
+        Assert.Equal(5, session.Time);
+    }
+
+    [Fact]
+    public void Back_goes_to_the_nearest_earlier_mark_loop_start_or_scene_start()
+    {
+        var session = new PreviewSession(() => Deck);
+        session.Seek(4.5);
+
+        session.Back();
+        Assert.Equal(4, session.Time);
+        session.Back();
+        Assert.Equal(2, session.Time);
+        session.Back();
+        Assert.Equal(1, session.Time);
+        Assert.True(session.Holding);
+        session.Back();
+        Assert.Equal(0, session.Time);
+        session.Back();
+        Assert.Equal(0, session.Time);
+    }
+}

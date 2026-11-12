@@ -20,5 +20,7 @@
 - **Manifest.** The JSON data that the player needs: the scenes and the marks. It lives in the `limelight` metadata tag of the MP4.
 - **Renderer.** The part that draws a frame from the timeline.
 - **Encoder.** The part that sends frames to the ffmpeg program to write the MP4.
-- **Player.** The program that plays the MP4 and obeys the marks in the manifest.
 - **Preview.** A window that draws from the timeline with no encode, for fast iteration.
+- **Bundle.** A folder from the compile command. It holds the timeline as data and each asset prepared for the live player.
+- **Live player.** The full-screen program that draws a bundle frame by frame and obeys the marks. Avoid: runtime.
+- **MP4 player.** A program that plays the rendered MP4 and obeys the marks in its manifest.

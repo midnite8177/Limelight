@@ -11,7 +11,10 @@ public enum MarkKind { Hold, Loop }
 public sealed record Mark(MarkKind Kind, double Time, double? LoopStart = null);
 
 /// <summary>One change of a property value between two times.</summary>
-public sealed record Segment(double Start, double End, double From, double To, Func<double, double> Ease);
+public sealed record Segment(double Start, double End, double From, double To, string Easing)
+{
+    public Func<double, double> Ease { get; } = Limelight.Core.Easing.Named(Easing);
+}
 
 /// <summary>A property value that changes with time.</summary>
 public sealed class Track(double initial)
@@ -19,6 +22,8 @@ public sealed class Track(double initial)
     private readonly List<Segment> _segments = [];
 
     public double Initial { get; } = initial;
+
+    public IReadOnlyList<Segment> Segments => _segments;
 
     public void Add(Segment segment) => _segments.Add(segment);
 

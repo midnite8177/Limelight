@@ -90,6 +90,10 @@ public sealed class VideoSource : IDisposable
         _buffer = new byte[width * height * 4];
     }
 
+    /// <summary>The size of the frames that a video node needs. Even sides keep the scale filter of ffmpeg exact.</summary>
+    public static (int Width, int Height) FrameSize(Node node) =>
+        (Math.Max(2, (int)Math.Round(node.Width) / 2 * 2), Math.Max(2, (int)Math.Round(node.Height) / 2 * 2));
+
     /// <summary>Returns the frame at the index. The next call overwrites the returned bitmap.</summary>
     public SKBitmap Frame(int index)
     {
