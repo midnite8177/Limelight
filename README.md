@@ -33,6 +33,7 @@ limelight render examples/hello.js -o out/hello.mp4
 limelight render examples/media.js -o out/media.mp4   # an image, two video nodes, music and a sound
 limelight preview examples/space.js            # a scene that stays alive while it waits for an input
 limelight preview examples/menu.js             # a menu with a choice: press 1, 2 or Q
+limelight preview examples/cube.js             # a cube that turns, with a video on each face
 limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
@@ -67,6 +68,8 @@ scene("intro", s => {
 - `s.wait(seconds)` moves the cursor.
 - `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
+- A node can also change `z`, `rotationX` and `rotationY`. A positive `z` is nearer to the viewer, thus the node is larger. `rotationX` turns the node around its horizontal axis, and `rotationY` around its vertical axis. `presentation({ perspective: 1400 })` sets the distance from the viewer to the frame. A small distance gives a strong perspective.
+- `s.group(options)` adds a group. The position and the rotation of its nodes are relative to the group, thus the nodes move and turn as one. A group draws its nodes from the farthest to the nearest. Six nodes in a group make a cube, and each face can be a video. A group has the same functions as a scene to add nodes: `g.rect()`, `g.video()`, `g.group()`.
 - `s.caption(text, seconds)` starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. `s.caption("")` stops the current caption.
 - `s.choice({ 1: "details", 2: "summary" })` sets a choice mark. The playback stops there until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit.
 - `s.goTo("menu")` sets a jump mark, which sends the playback to the start of a scene. Put it at the end of a scene. A scene with no `goTo` continues with the scene that follows. Audio that sounds before and after a choice or a jump continues with no break.

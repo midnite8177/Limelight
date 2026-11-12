@@ -8,7 +8,7 @@ public class DeclarationTests
     /// <summary>The names of the functions that an interface in the declarations has.</summary>
     private static string[] Members(string name)
     {
-        var body = Regex.Match(ScriptHost.Declarations(), $@"interface {name} \{{(.*?)\n\}}", RegexOptions.Singleline).Groups[1].Value;
+        var body = Regex.Match(ScriptHost.Declarations(), $@"interface {name}(?: extends \w+)? \{{(.*?)\n\}}", RegexOptions.Singleline).Groups[1].Value;
         return [.. Regex.Matches(body, @"^\s+(\w+)\(", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
     }
 
@@ -33,6 +33,16 @@ public class DeclarationTests
     }
 
     [Fact]
+    public void Each_group_function_in_the_declarations_exists_in_a_script()
+    {
+        var members = Members("Group");
+        Assert.Contains("video", members);
+
+        foreach (var member in members.Append("to"))
+            ScriptHost.Record($"scene('one', s => {{ if (typeof s.group().{member} !== 'function') throw new Error('{member} is missing'); }});");
+    }
+
+    [Fact]
     public void Each_easing_name_in_the_declarations_is_valid_in_a_script()
     {
         var names = Regex.Match(ScriptHost.Declarations(), @"type Easing = (.*);").Groups[1].Value
@@ -48,7 +58,7 @@ public class DeclarationTests
     {
         var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(5, names.Length);
+        Assert.Equal(8, names.Length);
 
         foreach (var name in names)
             ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ {name}: 1 }}, 1)); }});");

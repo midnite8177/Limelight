@@ -74,6 +74,7 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<AudioClip> _audio = [];
     private readonly List<Caption> _captions = [];
     private int _width = 1920, _height = 1080, _fps = 30;
+    private double _perspective;
     private string _background = "#000000";
     private double _cursor;
 
@@ -83,6 +84,8 @@ internal sealed class Recorder(string baseDirectory)
         _height = (int)ScriptHost.Number(options, "height", _height);
         _fps = (int)ScriptHost.Number(options, "fps", _fps);
         _background = ScriptHost.Text(options, "background", _background);
+        _perspective = ScriptHost.Number(options, "perspective", _perspective);
+        if (_perspective < 0) throw new ScriptException("The perspective must be zero or more.");
         if (_width <= 0 || _height <= 0 || _fps <= 0)
             throw new ScriptException("The width, the height, and the fps must be more than zero.");
         if (_width % 2 != 0 || _height % 2 != 0)
@@ -126,6 +129,7 @@ internal sealed class Recorder(string baseDirectory)
     {
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
         Captions = Captions(),
+        Perspective = _perspective,
     };
 
     /// <summary>Makes sure that only one caption shows at a time: a caption stops where the subsequent caption starts.</summary>
@@ -164,22 +168,40 @@ public sealed class SceneRecorder
     internal List<AudioClip> NodeAudio { get; } = [];
     internal List<Caption> Captions { get; } = [];
 
-    public NodeHandle Text(string text, JsValue? options = null) => Add(NodeKind.Text, text, options);
+    public NodeHandle Text(string text, JsValue? options = null) => Text(null, text, options);
 
-    public NodeHandle Rect(JsValue? options = null) => Add(NodeKind.Rect, "", options);
+    public NodeHandle Rect(JsValue? options = null) => Rect(null, options);
+
+    /// <summary>
+    /// Adds a group. A group draws nothing. Its nodes have a position and a rotation relative to the group, and the
+    /// group draws them from the farthest to the nearest.
+    /// </summary>
+    public GroupHandle Group(JsValue? options = null) => Group(null, options);
+
+    internal NodeHandle Text(Node? parent, string text, JsValue? options) => Add(NodeKind.Text, text, options, parent: parent);
+
+    internal NodeHandle Rect(Node? parent, JsValue? options) => Add(NodeKind.Rect, "", options, parent: parent);
+
+    internal NodeHandle Ellipse(Node? parent, JsValue? options) => Add(NodeKind.Ellipse, "", options, parent: parent);
+
+    internal GroupHandle Group(Node? parent, JsValue? options) => new(this, Add(NodeKind.Group, "", options, parent: parent).Node);
 
     /// <summary>Adds an image. With no size, the node has the size of the image. With one side, the other side keeps the shape.</summary>
-    public NodeHandle Image(string path, JsValue? options = null)
+    public NodeHandle Image(string path, JsValue? options = null) => Image(null, path, options);
+
+    internal NodeHandle Image(Node? parent, string path, JsValue? options)
     {
         var source = _recorder.AssetPath(path);
-        return Add(NodeKind.Image, "", options, source, MediaProbe.Image(source));
+        return Add(NodeKind.Image, "", options, source, MediaProbe.Image(source), parent);
     }
 
     /// <summary>Adds a video that starts its playback at the cursor.</summary>
-    public NodeHandle Video(string path, JsValue? options = null)
+    public NodeHandle Video(string path, JsValue? options = null) => Video(null, path, options);
+
+    internal NodeHandle Video(Node? parent, string path, JsValue? options)
     {
         var source = _recorder.AssetPath(path);
-        var handle = Add(NodeKind.Video, "", options, source, MediaProbe.Video(source));
+        var handle = Add(NodeKind.Video, "", options, source, MediaProbe.Video(source), parent);
         if (ScriptHost.Flag(options, "audio", false))
             NodeAudio.Add(Clip(source, options, handle.Node.SourceStart, handle.Node.SourceEnd, handle.Node.Loop, double.PositiveInfinity));
         return handle;
@@ -211,7 +233,7 @@ public sealed class SceneRecorder
             loop ? duration : Math.Min(duration, sourceEnd - sourceStart), loop, volume, fadeIn, fadeOut);
     }
 
-    public NodeHandle Ellipse(JsValue? options = null) => Add(NodeKind.Ellipse, "", options);
+    public NodeHandle Ellipse(JsValue? options = null) => Ellipse(null, options);
 
     /// <summary>Starts all the given animations at the cursor, then moves the cursor to the end of the longest one.</summary>
     public void Play(params object[] animations)
@@ -284,7 +306,7 @@ public sealed class SceneRecorder
         _recorder.AddMark(new Mark(MarkKind.Loop, Cursor, start));
     }
 
-    private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null)
+    private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
         if (media is not null)
@@ -302,6 +324,7 @@ public sealed class SceneRecorder
         var node = new Node
         {
             Kind = kind,
+            Parent = parent,
             Text = text,
             Width = double.IsNaN(width) ? 100 : width,
             Height = double.IsNaN(height) ? 100 : height,
@@ -324,7 +347,7 @@ public sealed class SceneRecorder
 }
 
 /// <summary>The object that a script gets for one node.</summary>
-public sealed class NodeHandle
+public class NodeHandle
 {
     private readonly Node _node;
 
@@ -360,6 +383,26 @@ public sealed class NodeHandle
             }
         });
     }
+}
+
+/// <summary>The object that a script gets for one group. It makes nodes that belong to the group.</summary>
+public sealed class GroupHandle : NodeHandle
+{
+    private readonly SceneRecorder _scene;
+
+    internal GroupHandle(SceneRecorder scene, Node node) : base(node) => _scene = scene;
+
+    public NodeHandle Text(string text, JsValue? options = null) => _scene.Text(Node, text, options);
+
+    public NodeHandle Rect(JsValue? options = null) => _scene.Rect(Node, options);
+
+    public NodeHandle Ellipse(JsValue? options = null) => _scene.Ellipse(Node, options);
+
+    public NodeHandle Image(string path, JsValue? options = null) => _scene.Image(Node, path, options);
+
+    public NodeHandle Video(string path, JsValue? options = null) => _scene.Video(Node, path, options);
+
+    public GroupHandle Group(JsValue? options = null) => _scene.Group(Node, options);
 }
 
 public sealed class Animation

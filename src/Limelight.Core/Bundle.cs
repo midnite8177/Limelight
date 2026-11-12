@@ -28,12 +28,12 @@ public static class Bundle
     private sealed record SegmentData(double Start, double End, double From, double To, string Easing);
     private sealed record TrackData(double Initial, List<SegmentData>? Segments);
     private sealed record NodeData(
-        NodeKind Kind, string? Text, double Width, double Height, double Size, string? Fill, double Start,
+        NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
-        int Version, int Width, int Height, int Fps, string Background,
+        int Version, int Width, int Height, int Fps, string Background, double Perspective,
         List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions);
 
     /// <summary>The extension of a bundle file.</summary>
@@ -139,7 +139,7 @@ public static class Bundle
             return files[key] = name;
         }
 
-        NodeData Node(Node node)
+        NodeData Node(Node node, IReadOnlyList<Node> nodes)
         {
             string? source = null;
             if (node.Kind == NodeKind.Image)
@@ -162,7 +162,7 @@ public static class Bundle
             }
             var font = node.Font.Length == 0 ? null
                 : Prepare($"font|{node.Font}", Path.GetExtension(node.Font), path => File.Copy(node.Font, path, overwrite: true));
-            return new NodeData(node.Kind, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
+            return new NodeData(node.Kind, node.Parent is null ? null : nodes.Index().First(n => n.Item == node.Parent).Index, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold,
                 node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
                     p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))])));
@@ -176,8 +176,8 @@ public static class Bundle
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
         }
 
-        var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
-            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
+        var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background, timeline.Perspective,
+            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions]);
@@ -207,11 +207,12 @@ public static class Bundle
 
         string Source(string? name) => name is null ? "" : Path.GetFullPath(name, Path.GetFullPath(folder));
 
-        Node Node(NodeData node)
+        Node Node(NodeData node, List<Node> earlier)
         {
             var result = new Node
             {
                 Kind = node.Kind,
+                Parent = node.Parent is { } parent ? earlier[parent] : null,
                 Text = node.Text ?? "",
                 Width = node.Width,
                 Height = node.Height,
@@ -230,14 +231,16 @@ public static class Bundle
                 var target = result.Tracks[name] = new Track(track.Initial);
                 foreach (var s in track.Segments ?? []) target.Add(new Segment(s.Start, s.End, s.From, s.To, s.Easing));
             }
+            earlier.Add(result);
             return result;
         }
 
         return new Timeline(data.Width, data.Height, data.Fps, data.Background,
-            [.. data.Scenes.Select(s => new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
+            [.. data.Scenes.Select(s => { var nodes = new List<Node>(); return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes))]); })],
             data.Marks ?? [])
         {
             Captions = data.Captions ?? [],
+            Perspective = data.Perspective,
             Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
         };
     }

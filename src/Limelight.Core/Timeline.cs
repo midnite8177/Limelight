@@ -1,6 +1,6 @@
 namespace Limelight.Core;
 
-public enum NodeKind { Text, Rect, Ellipse, Image, Video }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group }
 
 public enum MarkKind { Hold, Loop, Choice, Jump }
 
@@ -51,9 +51,17 @@ public sealed class Track(double initial)
 
 public sealed class Node
 {
-    public const string X = "x", Y = "y", Opacity = "opacity", Scale = "scale", Rotation = "rotation";
+    public const string X = "x", Y = "y", Z = "z", Opacity = "opacity", Scale = "scale";
+    public const string Rotation = "rotation", RotationX = "rotationX", RotationY = "rotationY";
 
     public required NodeKind Kind { get; init; }
+
+    /// <summary>
+    /// The group that holds the node, or null. The position and the rotation of a node in a group are relative to
+    /// the group, and the group draws its nodes from the farthest to the nearest.
+    /// </summary>
+    public Node? Parent { get; init; }
+
     public string Text { get; init; } = "";
     public double Width { get; init; }
     public double Height { get; init; }
@@ -102,6 +110,9 @@ public sealed class Node
         [Opacity] = new Track(1),
         [Scale] = new Track(1),
         [Rotation] = new Track(0),
+        [Z] = new Track(0),
+        [RotationX] = new Track(0),
+        [RotationY] = new Track(0),
     };
 
     public double Value(string property, double time) => Tracks[property].At(time);
@@ -118,6 +129,12 @@ public sealed record Timeline(
     IReadOnlyList<Scene> Scenes,
     IReadOnlyList<Mark> Marks)
 {
+    /// <summary>
+    /// The distance from the viewer to the plane of the frame, in pixels. A small distance gives a strong
+    /// perspective. Zero selects two times the height of the frame.
+    /// </summary>
+    public double Perspective { get; init; }
+
     public IReadOnlyList<AudioClip> Audio { get; init; } = [];
 
     /// <summary>The captions in the sequence of their start times. Only one caption shows at a time.</summary>

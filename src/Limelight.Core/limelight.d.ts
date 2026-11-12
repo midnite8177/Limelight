@@ -11,6 +11,8 @@ declare function presentation(options: {
   fps?: number;
   /** A hex color such as "#101820". The default is black. */
   background?: string;
+  /** The distance from the viewer to the frame in pixels, for nodes with a z, a rotationX or a rotationY. A small distance gives a strong perspective. The default is two times the height. */
+  perspective?: number;
 }): void;
 
 /** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
@@ -29,6 +31,12 @@ interface Animated {
   scale?: number;
   /** In degrees, clockwise. */
   rotation?: number;
+  /** The depth in pixels. A positive value is nearer to the viewer, thus the node is larger. */
+  z?: number;
+  /** The rotation around the horizontal axis, in degrees. */
+  rotationX?: number;
+  /** The rotation around the vertical axis, in degrees. */
+  rotationY?: number;
 }
 
 interface ShapeOptions extends Animated {
@@ -93,11 +101,23 @@ interface SceneNode {
   to(properties: Animated, seconds?: number, easing?: Easing): Animation;
 }
 
+/** A group draws nothing. The position and the rotation of its nodes are relative to the group. The group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. */
+interface Group extends SceneNode {
+  text(text: string, options?: TextOptions): SceneNode;
+  rect(options?: ShapeOptions): SceneNode;
+  ellipse(options?: ShapeOptions): SceneNode;
+  image(path: string, options?: ImageOptions): SceneNode;
+  video(path: string, options?: VideoOptions): SceneNode;
+  group(options?: Animated): Group;
+}
+
 /** The object that the body of a scene gets. Each call adds to the timeline at the cursor. */
 interface Scene {
   text(text: string, options?: TextOptions): SceneNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a group of nodes that move and turn as one. */
+  group(options?: Animated): Group;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
   /** Adds a video that starts its playback at the cursor. The path is relative to the script. */
