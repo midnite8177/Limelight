@@ -70,6 +70,10 @@ scene("intro", s => {
 - `s.video(path, { loop: true, ambient: true })` makes a video that continues to play while the playback waits at a mark. Audio clips also continue at a mark.
 - The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
 
+## The declarations of the script API
+
+`limelight types -o limelight.d.ts` writes the TypeScript declarations of the script API. An editor uses the file for completion, and an LLM reads it to learn each function and each option.
+
 ## How an LLM examines its work
 
 These commands need no window, and each one runs the script again.

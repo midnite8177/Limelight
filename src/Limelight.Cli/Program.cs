@@ -25,6 +25,8 @@ public static class Cli
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
           limelight sheet <source> [--count <frames>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
+          limelight types [-o <limelight.d.ts>]
+              Print the TypeScript declarations of the script API, or write them to a file.
           limelight bench <source>
               Draw each frame in sequence and print the draw time. This shows if the live player can keep the frame rate.
           limelight inspect <source> [--at <seconds>]
@@ -35,6 +37,19 @@ public static class Cli
     {
         try
         {
+            if (args is ["types", ..])
+            {
+                if (Option(args, "-o") is { } file)
+                {
+                    File.WriteAllText(file, ScriptHost.Declarations());
+                    output.WriteLine($"Wrote {file}.");
+                }
+                else
+                {
+                    output.Write(ScriptHost.Declarations());
+                }
+                return 0;
+            }
             if (args.Length < 2)
             {
                 error.WriteLine(Usage);

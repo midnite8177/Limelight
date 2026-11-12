@@ -9,6 +9,14 @@ public static class ScriptHost
 {
     /// <param name="script">The text of the script.</param>
     /// <param name="baseDirectory">The directory that the asset paths in the script are relative to.</param>
+    /// <summary>The TypeScript declarations of the script API, for editors and for an LLM that writes a script.</summary>
+    public static string Declarations()
+    {
+        using var stream = typeof(ScriptHost).Assembly.GetManifestResourceStream("limelight.d.ts")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     public static Timeline Record(string script, string? baseDirectory = null)
     {
         var recorder = new Recorder(baseDirectory ?? Directory.GetCurrentDirectory());

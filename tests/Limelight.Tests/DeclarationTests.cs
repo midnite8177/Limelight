@@ -1,0 +1,65 @@
+using System.Text.RegularExpressions;
+using Limelight.Core;
+
+namespace Limelight.Tests;
+
+public class DeclarationTests
+{
+    /// <summary>The names of the functions that an interface in the declarations has.</summary>
+    private static string[] Members(string name)
+    {
+        var body = Regex.Match(ScriptHost.Declarations(), $@"interface {name} \{{(.*?)\n\}}", RegexOptions.Singleline).Groups[1].Value;
+        return [.. Regex.Matches(body, @"^\s+(\w+)\(", RegexOptions.Multiline).Select(m => m.Groups[1].Value)];
+    }
+
+    [Fact]
+    public void Each_scene_function_in_the_declarations_exists_in_a_script()
+    {
+        var members = Members("Scene");
+        Assert.Contains("loopUntilInput", members);
+
+        foreach (var member in members)
+            ScriptHost.Record($"scene('one', s => {{ if (typeof s.{member} !== 'function') throw new Error('{member} is missing'); }});");
+    }
+
+    [Fact]
+    public void Each_node_function_in_the_declarations_exists_in_a_script()
+    {
+        var members = Members("SceneNode");
+        Assert.Contains("to", members);
+
+        foreach (var member in members)
+            ScriptHost.Record($"scene('one', s => {{ if (typeof s.rect().{member} !== 'function') throw new Error('{member} is missing'); }});");
+    }
+
+    [Fact]
+    public void Each_easing_name_in_the_declarations_is_valid_in_a_script()
+    {
+        var names = Regex.Match(ScriptHost.Declarations(), @"type Easing = (.*);").Groups[1].Value
+            .Split('|').Select(n => n.Trim().Trim('"')).ToArray();
+        Assert.Equal(4, names.Length);
+
+        foreach (var name in names)
+            ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ x: 1 }}, 1, '{name}')); }});");
+    }
+
+    [Fact]
+    public void Each_animated_property_in_the_declarations_is_valid_in_a_script()
+    {
+        var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
+        var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(5, names.Length);
+
+        foreach (var name in names)
+            ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ {name}: 1 }}, 1)); }});");
+    }
+
+    [Fact]
+    public void The_types_command_prints_the_declarations()
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["types"], output, new StringWriter()));
+        Assert.Contains("declare function scene", output.ToString());
+    }
+}

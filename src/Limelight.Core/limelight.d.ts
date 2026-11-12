@@ -1,0 +1,115 @@
+// The script API of Limelight. A script calls presentation() one time, then scene() for each scene.
+// Positions and sizes are in pixels. Times are in seconds. The position of a node is its center.
+
+/** Sets the size, the frame rate and the background color of the presentation. Call it before the first scene. */
+declare function presentation(options: {
+  /** The width in pixels. It must be an even number. The default is 1920. */
+  width?: number;
+  /** The height in pixels. It must be an even number. The default is 1080. */
+  height?: number;
+  /** The frames for each second. The default is 30. */
+  fps?: number;
+  /** A hex color such as "#101820". The default is black. */
+  background?: string;
+}): void;
+
+/** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
+declare function scene(name: string, body: (s: Scene) => void): void;
+
+/** The names of the easing functions. */
+type Easing = "linear" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic";
+
+/** The properties of a node that can change with time. */
+interface Animated {
+  x?: number;
+  y?: number;
+  /** From 0 (not visible) to 1. */
+  opacity?: number;
+  /** 1 is the size of the node. */
+  scale?: number;
+  /** In degrees, clockwise. */
+  rotation?: number;
+}
+
+interface ShapeOptions extends Animated {
+  width?: number;
+  height?: number;
+  /** A hex color such as "#ff8800". The default is white. */
+  fill?: string;
+}
+
+interface TextOptions extends Animated {
+  /** The font size in pixels. The default is 48. */
+  size?: number;
+  /** A hex color. The default is white. */
+  fill?: string;
+  /** True for the bold weight. */
+  bold?: boolean;
+  /** The path of a font file, relative to the script. With no font, text uses the Inter typeface. */
+  font?: string;
+}
+
+/** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */
+interface ImageOptions extends Animated {
+  width?: number;
+  height?: number;
+}
+
+interface VideoOptions extends ImageOptions {
+  /** The start of the source part, in seconds of the file. The default is 0. */
+  start?: number;
+  /** The end of the source part, in seconds of the file. The default is the end of the file. */
+  end?: number;
+  /** True to start the source part again at its end. If false, the last frame stays. */
+  loop?: boolean;
+  /** True to continue to play while the playback waits at a mark. Use it with loop. */
+  ambient?: boolean;
+  /** True to play the audio of the video also. That audio stops at the end of the scene. */
+  audio?: boolean;
+  /** The volume of the audio, where 1 is the volume of the file. */
+  volume?: number;
+}
+
+interface AudioOptions {
+  /** 1 is the volume of the file. */
+  volume?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  /** The start of the source part, in seconds of the file. */
+  start?: number;
+  /** The end of the source part, in seconds of the file. */
+  end?: number;
+  /** True to start the source part again at its end. With no duration, the clip then plays to the end of the presentation. */
+  loop?: boolean;
+  /** The time that the clip sounds for. */
+  duration?: number;
+}
+
+/** An animation that play() starts. */
+interface Animation {}
+
+interface SceneNode {
+  /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
+  to(properties: Animated, seconds?: number, easing?: Easing): Animation;
+}
+
+/** The object that the body of a scene gets. Each call adds to the timeline at the cursor. */
+interface Scene {
+  text(text: string, options?: TextOptions): SceneNode;
+  rect(options?: ShapeOptions): SceneNode;
+  ellipse(options?: ShapeOptions): SceneNode;
+  /** The path is relative to the script. */
+  image(path: string, options?: ImageOptions): SceneNode;
+  /** Adds a video that starts its playback at the cursor. The path is relative to the script. */
+  video(path: string, options?: VideoOptions): SceneNode;
+  /** Adds an audio clip at the cursor, from an audio file or a video file. It does not move the cursor, and it can continue into the subsequent scenes. */
+  audio(path: string, options?: AudioOptions): void;
+  /** Starts all the animations at the cursor, then moves the cursor to the end of the longest one. */
+  play(...animations: Animation[]): void;
+  /** Moves the cursor. */
+  wait(seconds: number): void;
+  /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
+  waitForInput(): void;
+  /** Records the body as a loop that the playback does again until the presenter gives an input. Make the end of the body equal to its start. */
+  loopUntilInput(body: () => void): void;
+}
