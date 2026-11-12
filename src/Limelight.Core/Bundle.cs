@@ -93,19 +93,28 @@ public static class Bundle
         var folder = Path.Combine(Path.GetTempPath(), "limelight", key);
         if (File.Exists(Path.Combine(folder, TimelineFile))) return folder;
 
-        // The timeline file goes last, thus a folder that has it is complete.
-        var partial = $"{folder}.{Environment.ProcessId}.partial";
-        if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
+        var partial = $"{folder}.{Guid.NewGuid():N}.partial";
         ZipFile.ExtractToDirectory(file, partial);
-        try
+        // A folder that has the timeline file is complete, because the move puts the full folder in place in one
+        // step. A different process can make that folder first. This process then uses it and never deletes it,
+        // because the other process reads from it.
+        for (var attempt = 0; ; attempt++)
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-            Directory.Move(partial, folder);
-        }
-        catch (IOException) when (File.Exists(Path.Combine(folder, TimelineFile)))
-        {
-            // A different process extracted the same bundle at the same time, and its folder is complete.
-            Directory.Delete(partial, recursive: true);
+            try
+            {
+                Directory.Move(partial, folder);
+                break;
+            }
+            catch (IOException) when (File.Exists(Path.Combine(folder, TimelineFile)))
+            {
+                Directory.Delete(partial, recursive: true);
+                break;
+            }
+            catch (IOException) when (attempt == 0 && Directory.Exists(folder))
+            {
+                // The folder is a part of an extraction that stopped early.
+                Directory.Delete(folder, recursive: true);
+            }
         }
         return folder;
     }

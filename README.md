@@ -8,11 +8,10 @@ Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH. A package needs neither.
 
 ## Outputs
 
-Limelight has three outputs.
+Limelight has two outputs.
 
-1. **A linear MP4.** `render` writes it. It plays in all video players.
-2. **The MP4 with frame control.** The same MP4 holds the marks in its manifest. A player can stop at the hold marks and repeat the loops in the file. Limelight does not have this player yet.
-3. **A live presentation.** `compile` writes a bundle file, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
+1. **A linear MP4.** `render` writes it. It plays in all video players. It plays the scenes in the sequence of the script, with no stop at a mark.
+2. **A live presentation.** `compile` writes a bundle file, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
 
 A bundle is small enough to share. It holds each video part as an H.264 file at the size of its node, with only the frames of the part, and each audio part as an Opus file. The live player decodes them itself, thus it needs no ffmpeg. A loop, a seek and the first frame of a video have no delay.
 
@@ -33,6 +32,7 @@ limelight preview examples/hello.js            # a window that reloads the scrip
 limelight render examples/hello.js -o out/hello.mp4
 limelight render examples/media.js -o out/media.mp4   # an image, two video nodes, music and a sound
 limelight preview examples/space.js            # a scene that stays alive while it waits for an input
+limelight preview examples/menu.js             # a menu with a choice: press 1, 2 or Q
 limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
@@ -67,6 +67,8 @@ scene("intro", s => {
 - `s.wait(seconds)` moves the cursor.
 - `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
+- `s.choice({ 1: "details", 2: "summary" })` sets a choice mark. The playback stops there until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit.
+- `s.goTo("menu")` sets a jump mark, which sends the playback to the start of a scene. Put it at the end of a scene. A scene with no `goTo` continues with the scene that follows. Audio that sounds before and after a choice or a jump continues with no break.
 - `s.video(path, { loop: true, ambient: true })` makes a video that continues to play while the playback waits at a mark. Audio clips also continue at a mark.
 - The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
 

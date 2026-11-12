@@ -294,6 +294,23 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
+    public void Many_readers_can_open_a_new_bundle_file_at_the_same_time()
+    {
+        var file = Path.Combine(_folder, "deck" + Bundle.Extension);
+        Bundle.WriteFile(ScriptHost.Record(Deck, media.Path), file);
+
+        var readers = Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
+        {
+            var bundle = Bundle.Read(file);
+            using var renderer = new FrameRenderer(bundle);
+            renderer.Prepare();
+            return renderer.Render(0.7)[(30 * 200 + 150) * 4 + 2] > 180 && AudioMix.Pcm(bundle).Length > 0;
+        })).ToArray();
+
+        Assert.All(readers, reader => Assert.True(reader.Result));
+    }
+
+    [Fact]
     public void A_file_that_is_not_a_bundle_file_is_not_a_bundle()
     {
         var file = Path.Combine(_folder, "notes" + Bundle.Extension);

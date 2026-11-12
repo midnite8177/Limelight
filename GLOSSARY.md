@@ -11,9 +11,11 @@
 - **Mix.** The one audio stream that the encoder makes from all the audio clips.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.
-- **Mark.** A time where the playback waits for an input from the presenter. Avoid: cue, breakpoint.
+- **Mark.** A time where the playback does something other than play forward. Most marks wait for an input from the presenter. Avoid: cue, breakpoint.
 - **Hold mark.** A mark where the playback stops until the input.
 - **Loop mark.** A mark at the end of a loop. The playback goes back to the loop start until the input, then it completes the loop and continues.
+- **Choice mark.** A mark where the playback stops until the presenter presses one of its keys, then goes to the scene of that key.
+- **Jump mark.** A mark that sends the playback to the start of a scene with no input.
 - **Drift.** The time that the playback spent at marks: the time at hold marks and the time of each completed loop.
 - **Elapsed clock.** The time of the timeline plus the drift. Audio clips and ambient nodes follow it, thus they continue while the playback waits at a mark.
 - **Ambient.** A video node that follows the elapsed clock.
@@ -24,5 +26,4 @@
 - **Bundle.** A file from the compile command. It holds the timeline as data and each asset prepared for the live player.
 - **Video decoder.** The OpenH264 library of Cisco, which the live player uses to decode the video in a bundle.
 - **Live player.** The full-screen program that draws a bundle frame by frame and obeys the marks. Avoid: runtime.
-- **MP4 player.** A program that plays the rendered MP4 and obeys the marks in its manifest.
 - **Package.** A folder from the package command. It holds a player program for one platform, a bundle and the video decoder, for a computer that has no Limelight.
