@@ -60,12 +60,19 @@ public static class Bundle
     /// Writes the bundle as one file. The file is a ZIP archive of the bundle folder with no compression, because the
     /// video and the audio in it are compressed already.
     /// </summary>
-    public static void WriteFile(Timeline timeline, string file, bool withoutFfmpeg = false)
+    public static void WriteFile(Timeline timeline, string file)
     {
         var folder = Directory.CreateTempSubdirectory("limelight-bundle").FullName;
         try
         {
-            Write(timeline, folder, withoutFfmpeg);
+            Write(timeline, folder);
+            // An earlier Limelight wrote a bundle as a folder. The file replaces that folder, but no other folder.
+            if (Directory.Exists(file))
+            {
+                if (!File.Exists(Path.Combine(file, TimelineFile)))
+                    throw new ScriptException($"Limelight cannot write the bundle \"{file}\", because a folder has that name.");
+                Directory.Delete(file, recursive: true);
+            }
             File.Delete(file);
             ZipFile.CreateFromDirectory(folder, file, CompressionLevel.NoCompression, includeBaseDirectory: false);
         }
@@ -96,16 +103,13 @@ public static class Bundle
     }
 
     /// <summary>
-    /// Writes the bundle. Each video part becomes a video file at the size of its node and at the frame rate of the
-    /// timeline, with only the frames of the part. Each audio part becomes a compressed audio file.
+    /// Writes the bundle. Each video part becomes an H.264 file at the size of its node and at the frame rate of the
+    /// timeline, with only the frames of the part. Each audio part becomes an Opus file. The live player decodes the
+    /// two with no ffmpeg.
     /// </summary>
     /// <param name="timeline">The timeline to write.</param>
     /// <param name="folder">The folder of the bundle.</param>
-    /// <param name="withoutFfmpeg">
-    /// True to write a bundle that plays on a computer with no ffmpeg. Each video part is then a frame file and each
-    /// audio part is a file of samples. These files are many times larger than compressed files.
-    /// </param>
-    public static void Write(Timeline timeline, string folder, bool withoutFfmpeg = false)
+    public static void Write(Timeline timeline, string folder)
     {
         Directory.CreateDirectory(folder);
         var files = new Dictionary<string, string>();
@@ -128,21 +132,16 @@ public static class Bundle
             else if (node.Kind == NodeKind.Video)
             {
                 var (width, height) = VideoSource.FrameSize(node);
-                var count = node.SourceFrameCount(timeline.Fps);
-                var key = $"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}";
-                source = withoutFfmpeg
-                    ? Prepare(key, FramePack.Extension, path =>
-                    {
-                        using var frames = new VideoSource(node.Source, node.SourceStart, width, height, timeline.Fps);
-                        FramePack.Write(path, frames, width, height, count);
-                    })
-                    // The file has the exact frame count of the part, thus a loop of the file stays in step with the
-                    // timeline. A keyframe at each half second keeps a seek fast.
-                    : Prepare(key, ".mp4", path => Ffmpeg(
-                        "-ss", N(node.SourceStart), "-i", node.Source, "-an",
-                        "-vf", $"scale={width}:{height},fps={timeline.Fps},tpad=stop_mode=clone:stop=-1",
-                        "-frames:v", N(count), "-c:v", "libx264", "-crf", "18", "-bf", "0",
-                        "-g", N(Math.Max(1, timeline.Fps / 2)), "-pix_fmt", "yuv420p", path));
+                // The file is a raw H.264 stream with the exact frame count of the part, thus a loop of the file stays
+                // in step with the timeline. An access unit delimiter starts each frame, and a keyframe at each half
+                // second keeps a seek fast. The baseline profile is the profile that OpenH264 decodes fully.
+                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", H264Video.Extension, path => Ffmpeg(
+                    "-ss", N(node.SourceStart), "-i", node.Source, "-an",
+                    "-vf", $"scale={width}:{height}:out_color_matrix=bt709:out_range=tv,fps={timeline.Fps},tpad=stop_mode=clone:stop=-1",
+                    "-frames:v", N(node.SourceFrameCount(timeline.Fps)),
+                    "-c:v", "libx264", "-profile:v", "baseline", "-crf", "18", "-pix_fmt", "yuv420p",
+                    "-g", N(Math.Max(1, timeline.Fps / 2)), "-x264-params", "aud=1:scenecut=0",
+                    "-colorspace", "bt709", "-color_range", "tv", "-f", "h264", path));
             }
             return new NodeData(node.Kind, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient,
@@ -152,12 +151,9 @@ public static class Bundle
 
         ClipData Clip(AudioClip clip)
         {
-            string[] codec = withoutFfmpeg ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", "192k"];
-            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", withoutFfmpeg ? ".wav" : ".m4a", path => Ffmpeg(
-            [
+            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", AudioMixer.Extension, path => Ffmpeg(
                 "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
-                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), .. codec, path,
-            ]));
+                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-c:a", "libopus", "-b:a", "128k", "-f", "ogg", path));
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
         }
 
@@ -206,7 +202,6 @@ public static class Bundle
                 SourceEnd = node.SourceEnd,
                 Loop = node.Loop,
                 Ambient = node.Ambient,
-                Prepared = node.Kind == NodeKind.Video,
             };
             foreach (var (name, track) in node.Tracks)
             {

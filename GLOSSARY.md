@@ -22,8 +22,7 @@
 - **Encoder.** The part that sends frames to the ffmpeg program to write the MP4.
 - **Preview.** A window that draws from the timeline with no encode, for fast iteration.
 - **Bundle.** A file from the compile command. It holds the timeline as data and each asset prepared for the live player.
-- **Prepared file.** A video file in a bundle that has the size of its node, the frame rate of the timeline, and only the frames of the source part.
-- **Frame file.** A file in a bundle for a computer with no ffmpeg. It holds the frames of one video part as images with an index.
+- **Video decoder.** The OpenH264 library of Cisco, which the live player uses to decode the video in a bundle.
 - **Live player.** The full-screen program that draws a bundle frame by frame and obeys the marks. Avoid: runtime.
 - **MP4 player.** A program that plays the rendered MP4 and obeys the marks in its manifest.
-- **Package.** A folder from the package command. It holds a player program for one platform and a bundle, for a computer that has no Limelight.
+- **Package.** A folder from the package command. It holds a player program for one platform, a bundle and the video decoder, for a computer that has no Limelight.

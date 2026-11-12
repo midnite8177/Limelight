@@ -7,27 +7,22 @@ public static class Packager
     private const string PlayerProject = "src/Limelight.Player/Limelight.Player.csproj";
     private const string PlayerName = "LimelightPlayer";
 
-    public static void Write(Timeline timeline, string title, string target, string folder, bool withoutFfmpeg, string? ffmpeg, TextWriter output)
+    public static void Write(Timeline timeline, string title, string target, string folder, TextWriter output)
     {
-        if (ffmpeg is not null && !File.Exists(ffmpeg))
-            throw new ScriptException($"The ffmpeg program \"{ffmpeg}\" does not exist.");
-
-        var windows = target.StartsWith("win", StringComparison.OrdinalIgnoreCase);
-        var extension = windows ? ".exe" : "";
+        var extension = target.StartsWith("win", StringComparison.OrdinalIgnoreCase) ? ".exe" : "";
+        var decoder = H264Library.Find(target);
         var player = Path.Combine(Publish(target, output), PlayerName + extension);
 
         Directory.CreateDirectory(folder);
-        var program = Path.Combine(folder, title + extension);
-        var bundle = Path.Combine(folder, title + Bundle.Extension);
-        File.Copy(player, program, overwrite: true);
-        Bundle.WriteFile(timeline, bundle, withoutFfmpeg);
-        if (ffmpeg is not null) File.Copy(ffmpeg, Path.Combine(folder, "ffmpeg" + extension), overwrite: true);
+        File.Copy(player, Path.Combine(folder, title + extension), overwrite: true);
+        Bundle.WriteFile(timeline, Path.Combine(folder, title + Bundle.Extension));
+        // The player loads the video decoder from its own folder, thus the audience computer needs no download.
+        if (timeline.Scenes.SelectMany(s => s.Nodes).Any(n => n.Kind == NodeKind.Video))
+            File.Copy(decoder, Path.Combine(folder, H264Library.FileName(target)), overwrite: true);
 
         output.WriteLine($"Wrote {folder} for {target}:");
         foreach (var file in Directory.GetFiles(folder).Order())
             output.WriteLine($"  {new FileInfo(file).Length / 1024.0 / 1024.0,7:0.0} MB  {Path.GetFileName(file)}");
-        if (!withoutFfmpeg && ffmpeg is null)
-            output.WriteLine($"This presentation needs ffmpeg. The computer must have ffmpeg on PATH, or you must put an ffmpeg program for {target} into the folder.");
     }
 
     /// <summary>Builds the player for the target as one file that includes the .NET runtime, and returns the folder of the result.</summary>

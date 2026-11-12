@@ -4,7 +4,7 @@ Limelight makes a presentation from a JavaScript script. The script describes sc
 
 A script can also set hold marks, where a player stops until the presenter gives an input. The MP4 holds these marks in its `limelight` metadata tag.
 
-Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH.
+Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH. A package needs neither.
 
 ## Outputs
 
@@ -14,11 +14,11 @@ Limelight has three outputs.
 2. **The MP4 with frame control.** The same MP4 holds the marks in its manifest. A player can stop at the hold marks and repeat the loops in the file. Limelight does not have this player yet.
 3. **A live presentation.** `compile` writes a bundle file, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
 
-A bundle is small enough to share. It holds each video part as a compressed video at the size of its node, with only the frames of the part, and each audio part as a compressed audio file. The live player decodes them with ffmpeg, which must be on PATH. It starts the ffmpeg process of each video before the playback starts, and one process plays a loop again and again, thus the start and the loop of a video have no delay.
+A bundle is small enough to share. It holds each video part as an H.264 file at the size of its node, with only the frames of the part, and each audio part as an Opus file. The live player decodes them itself, thus it needs no ffmpeg. A loop, a seek and the first frame of a video have no delay.
 
-`compile --no-ffmpeg` writes a bundle that plays on a computer with no ffmpeg. It holds frame files and raw samples, and it is about seven times larger.
+The live player decodes video with the OpenH264 library of Cisco. Limelight downloads that library from Cisco one time, makes sure that its hash is the hash that Cisco publishes, and keeps it in a cache folder.
 
-A bundle is one file. `package` writes a folder for a computer that has no Limelight and no .NET: a player program for one platform, and the bundle file. A double click on the player starts the presentation. The player is about 44 MB, because it holds the .NET runtime.
+A bundle is one file. `package` writes a folder for a computer that has no Limelight, no .NET and no ffmpeg: a player program for one platform, the bundle file, and the OpenH264 library if the presentation has video. A double click on the player starts the presentation. The player is about 44 MB, because it holds the .NET runtime.
 
 `bench` draws each frame of a script or a bundle and prints the draw time. Use it to see if a presentation keeps its frame rate on a computer.
 

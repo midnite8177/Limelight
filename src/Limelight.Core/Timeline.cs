@@ -66,12 +66,6 @@ public sealed class Node
     public bool Loop { get; init; }
 
     /// <summary>
-    /// True if the source of a video node is a prepared file from a bundle: it has the size of the node and the frame
-    /// rate of the timeline, and only the frames of the source part.
-    /// </summary>
-    public bool Prepared { get; init; }
-
-    /// <summary>
     /// True if a video node continues to play while the playback waits at a mark. The node then follows the elapsed
     /// clock, which is the time of the timeline plus the drift.
     /// </summary>

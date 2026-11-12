@@ -14,12 +14,11 @@ public static class Cli
               Render the presentation to an MP4 file.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
-          limelight compile <script.js> [-o <bundle file>] [--no-ffmpeg]
+          limelight compile <script.js> [-o <bundle file>]
               Write a bundle: the timeline as data and the assets prepared for the live player.
-              With --no-ffmpeg, the bundle plays on a computer that has no ffmpeg, but it is many times larger.
-          limelight package <source> [--target <win-x64|osx-arm64|linux-x64>] [-o <folder>] [--no-ffmpeg] [--ffmpeg <program>]
+          limelight package <source> [--target <win-x64|osx-arm64|osx-x64|linux-x64|linux-arm64>] [-o <folder>]
               Write a folder with a player program and the presentation, for a computer that has no Limelight.
-              With --ffmpeg, copy that ffmpeg program into the folder. With --no-ffmpeg, the presentation needs no ffmpeg.
+              The computer needs no ffmpeg and no .NET.
           limelight present <source>
               Show the presentation in a full-screen live player.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
@@ -98,7 +97,7 @@ public static class Cli
                     return 0;
                 case "compile":
                     var bundle = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, Bundle.Extension);
-                    Bundle.WriteFile(timeline, bundle, withoutFfmpeg: args.Contains("--no-ffmpeg"));
+                    Bundle.WriteFile(timeline, bundle);
                     output.WriteLine($"Wrote {bundle}: {new FileInfo(bundle).Length / 1024.0 / 1024.0:0.0} MB, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
                     return 0;
                 case "bench":
@@ -108,7 +107,7 @@ public static class Cli
                     var target = Option(args, "--target") ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
                     var title = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(scriptPath));
                     var package = Option(args, "-o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scriptPath))!, $"{title}-{target}");
-                    Packager.Write(timeline, title, target, package, args.Contains("--no-ffmpeg"), Option(args, "--ffmpeg"), output);
+                    Packager.Write(timeline, title, target, package, output);
                     return 0;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at

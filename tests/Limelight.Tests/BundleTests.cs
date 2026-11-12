@@ -24,10 +24,10 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
         scene("two", s => { s.ellipse({ x: 100, y: 50 }); s.wait(1); });
         """;
 
-    private (Timeline Script, Timeline Bundle) Compile(bool withoutFfmpeg = false)
+    private (Timeline Script, Timeline Bundle) Compile()
     {
         var script = ScriptHost.Record(Deck, media.Path);
-        Bundle.Write(script, _folder, withoutFfmpeg);
+        Bundle.Write(script, _folder);
         return (script, Bundle.Read(_folder));
     }
 
@@ -99,7 +99,7 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     public void A_bundle_with_compressed_audio_sounds_at_the_same_times_as_the_script()
     {
         var (script, bundle) = Compile();
-        Assert.EndsWith(".m4a", bundle.Audio[0].Source);
+        Assert.EndsWith(".opus", bundle.Audio[0].Source);
 
         static double Level(byte[] pcm, double from, double to)
         {
@@ -119,19 +119,26 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_bundle_for_no_ffmpeg_gives_the_same_audio_as_the_script()
+    public void An_audio_file_in_a_bundle_starts_at_the_same_sample_as_its_source()
     {
-        var (script, bundle) = Compile(withoutFfmpeg: true);
+        var script = ScriptHost.Record("""
+            presentation({ width: 64, height: 32, fps: 10 });
+            scene('one', s => { s.wait(0.5); s.audio('beep.wav'); s.wait(1.5); });
+            """, media.Path);
+        Bundle.Write(script, _folder);
 
         var expected = AudioMix.Pcm(script);
-        var actual = AudioMix.Pcm(bundle);
+        var actual = AudioMix.Pcm(Bundle.Read(_folder));
 
-        Assert.Equal(expected.Length, actual.Length);
-        var different = 0;
-        for (var i = 0; i < expected.Length; i += 2)
-            if (Math.Abs(BitConverter.ToInt16(expected, i) - BitConverter.ToInt16(actual, i)) > 2) different++;
-        Assert.Equal(0, different);
-        Assert.Contains(actual, b => b != 0);
+        // The tone starts at 0.5 seconds. The first loud sample must be at the same place, to less than one millisecond.
+        static int FirstLoud(byte[] pcm)
+        {
+            for (var i = 0; i < pcm.Length; i += 4)
+                if (Math.Abs((int)BitConverter.ToInt16(pcm, i)) > 400) return i / 4;
+            return -1;
+        }
+        Assert.InRange(FirstLoud(actual), FirstLoud(expected) - 48, FirstLoud(expected) + 48);
+        Assert.InRange(FirstLoud(expected), 24000, 24100);
     }
 
     [Fact]
@@ -150,9 +157,9 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_bundle_for_no_ffmpeg_draws_its_frames_and_reads_its_audio_on_a_computer_with_no_ffmpeg()
+    public void A_bundle_draws_its_frames_and_reads_its_audio_on_a_computer_with_no_ffmpeg()
     {
-        Compile(withoutFfmpeg: true);
+        Compile();
         var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
         {
             RedirectStandardOutput = true,
@@ -180,9 +187,11 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
         var (_, bundle) = Compile();
         var node = bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video);
 
-        Assert.EndsWith(".mp4", node.Source);
-        Assert.Equal(1, MediaProbe.Video(node.Source).Duration, 2);
-        Assert.Equal((60, 30), (MediaProbe.Video(node.Source).Width, MediaProbe.Video(node.Source).Height));
+        Assert.EndsWith(".h264", node.Source);
+        Assert.InRange(new FileInfo(node.Source).Length, 1, 20_000);
+        using var video = new H264Video(node.Source);
+        Assert.Equal(10, video.Count);
+        Assert.Equal((60, 30), (video.Frame(0).Width, video.Frame(0).Height));
     }
 
     [Fact]
@@ -213,24 +222,43 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_frame_file_gives_each_frame_by_its_index_in_any_sequence()
+    public void A_video_file_in_a_bundle_gives_each_frame_by_its_index_in_any_sequence()
     {
-        var (_, bundle) = Compile(withoutFfmpeg: true);
-        var path = bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video).Source;
-        using var pack = new FramePack(path);
+        var (_, bundle) = Compile();
+        using var video = new H264Video(bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video).Source);
 
         bool Blue(int index)
         {
-            var color = pack.Frame(index).GetPixel(10, 10);
+            var color = video.Frame(index).GetPixel(10, 10);
             return color.Blue > 180 && color.Red < 80;
         }
 
-        Assert.Equal(10, pack.Count);
+        // The part is red for five frames, then blue for five frames.
         Assert.True(Blue(9));
         Assert.False(Blue(0));
         Assert.True(Blue(5));
         Assert.False(Blue(4));
+        Assert.True(Blue(6));
+        Assert.True(Blue(7));
+        Assert.False(Blue(3));
         Assert.True(Blue(50));
+    }
+
+    [Fact]
+    public void A_video_file_in_a_bundle_keeps_the_colors_of_its_source()
+    {
+        var (_, bundle) = Compile();
+        using var video = new H264Video(bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video).Source);
+
+        var red = video.Frame(0).GetPixel(30, 15);
+        var blue = video.Frame(9).GetPixel(30, 15);
+
+        Assert.InRange(red.Red, 235, 255);
+        Assert.InRange(red.Green, 0, 20);
+        Assert.InRange(red.Blue, 0, 20);
+        Assert.InRange(blue.Blue, 235, 255);
+        Assert.InRange(blue.Red, 0, 20);
+        Assert.InRange(blue.Green, 0, 20);
     }
 
     [Fact]
@@ -249,6 +277,20 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
         var pixels = renderer.Render(0.7);
         Assert.True(pixels[(30 * 200 + 150) * 4 + 2] > 180);
         Assert.Contains(AudioMix.Pcm(bundle), b => b != 0);
+    }
+
+    [Fact]
+    public void A_bundle_file_does_not_replace_a_folder_that_is_not_a_bundle()
+    {
+        var script = ScriptHost.Record("scene('one', s => { s.wait(1); });");
+        var folder = Path.Combine(_folder, "work" + Bundle.Extension);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), "Keep this.");
+
+        var error = Assert.Throws<ScriptException>(() => Bundle.WriteFile(script, folder));
+
+        Assert.Contains("a folder has that name", error.Message);
+        Assert.True(File.Exists(Path.Combine(folder, "notes.txt")));
     }
 
     [Fact]

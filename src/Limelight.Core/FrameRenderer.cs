@@ -107,19 +107,19 @@ public sealed class FrameRenderer : IDisposable
         if (_videos.TryGetValue(node, out var video)) return video;
         var (width, height) = VideoSource.FrameSize(node);
         var fps = _timeline.Fps;
-        return _videos[node] = node.Source.EndsWith(FramePack.Extension, StringComparison.OrdinalIgnoreCase)
-            ? new FramePack(node.Source)
-            : new VideoSource(node.Source, node.SourceStart, width, height, fps, node.Prepared, node.Loop ? node.SourceFrameCount(fps) : 0);
+        return _videos[node] = node.Source.EndsWith(H264Video.Extension, StringComparison.OrdinalIgnoreCase)
+            ? new H264Video(node.Source)
+            : new VideoSource(node.Source, node.SourceStart, width, height, fps);
     }
 
     /// <summary>
-    /// Opens each video before the first frame, thus the first frame of a video node has no delay. A live player
-    /// calls this one time before the playback starts.
+    /// Opens each video of a bundle before the first frame, thus the first frame of a video node has no delay. A
+    /// live player calls this one time before the playback starts.
     /// </summary>
     public void Prepare()
     {
         foreach (var node in _timeline.Scenes.SelectMany(s => s.Nodes).Where(n => n.Kind == NodeKind.Video))
-            if (Video(node) is VideoSource source) source.Warm();
+            if (node.Source.EndsWith(H264Video.Extension, StringComparison.OrdinalIgnoreCase)) Video(node);
     }
 
     private static SKColor Color(string text) =>

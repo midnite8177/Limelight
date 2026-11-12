@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Concentus;
+using Concentus.Oggfile;
 
 namespace Limelight.Core;
 
@@ -112,8 +114,8 @@ public sealed class AudioMixer
 
     private static short[] Decode(AudioClip clip)
     {
-        if (clip.SourceStart == 0 && ReadWave(clip.Source) is { } wave)
-            return wave.AsSpan(0, Math.Min(wave.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();
+        if (clip.SourceStart == 0 && ReadOpus(clip.Source) is { } opus)
+            return opus.AsSpan(0, Math.Min(opus.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();
 
         var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         string[] arguments =
@@ -142,39 +144,36 @@ public sealed class AudioMixer
     }
 
     /// <summary>
-    /// Reads a WAV file that is in the format of the mixer: PCM, 16 bits, stereo, at the sample rate of the mixer.
-    /// Returns null for all other files. A bundle holds its audio in this format, thus the player needs no ffmpeg
-    /// for audio.
+    /// Reads an Opus file from a bundle with a decoder in C#, thus the live player needs no ffmpeg for audio. Returns
+    /// null for all other files.
     /// </summary>
-    private static short[]? ReadWave(string path)
+    private static short[]? ReadOpus(string path)
     {
-        if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return null;
-        var bytes = File.ReadAllBytes(path);
-        if (bytes.Length < 12 || !bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) || !bytes.AsSpan(8, 4).SequenceEqual("WAVE"u8)) return null;
-
-        var formatFound = false;
-        for (var offset = 12; offset + 8 <= bytes.Length;)
+        if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) return null;
+        using var file = File.OpenRead(path);
+        var decoder = OpusCodecFactory.CreateDecoder(AudioMix.SampleRate, AudioMix.Channels);
+        var reader = new OpusOggReadStream(decoder, file);
+        var samples = new List<short>();
+        while (reader.HasNextPacket)
         {
-            var id = bytes.AsSpan(offset, 4);
-            var size = (int)Math.Min(BitConverter.ToUInt32(bytes, offset + 4), (uint)(bytes.Length - offset - 8));
-            var body = bytes.AsSpan(offset + 8, size);
-            if (id.SequenceEqual("fmt "u8))
-            {
-                formatFound = size >= 16
-                    && BitConverter.ToUInt16(body) == 1
-                    && BitConverter.ToUInt16(body[2..]) == AudioMix.Channels
-                    && BitConverter.ToUInt32(body[4..]) == AudioMix.SampleRate
-                    && BitConverter.ToUInt16(body[14..]) == 16;
-                if (!formatFound) return null;
-            }
-            else if (id.SequenceEqual("data"u8))
-            {
-                return formatFound ? MemoryMarshal.Cast<byte, short>(body[..(size / 4 * 4)]).ToArray() : null;
-            }
-            offset += 8 + size + (size & 1);
+            if (reader.DecodeNextPacket() is { } packet) samples.AddRange(packet);
+            else if (reader.LastError is { } error) throw new ScriptException($"Limelight cannot read the audio file \"{path}\": {error}");
         }
-        return null;
+        // An Opus stream starts with samples that a player must discard. The header gives their count.
+        return [.. samples.Skip(PreSkip(path) * AudioMix.Channels)];
     }
+
+    private static int PreSkip(string path)
+    {
+        var head = new byte[256];
+        using var file = File.OpenRead(path);
+        var length = file.Read(head);
+        var magic = head.AsSpan(0, length).IndexOf("OpusHead"u8);
+        return magic >= 0 && magic + 12 <= length ? BitConverter.ToUInt16(head, magic + 10) : 0;
+    }
+
+    /// <summary>The extension of an audio file in a bundle.</summary>
+    public const string Extension = ".opus";
 
     private static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 }
