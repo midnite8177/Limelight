@@ -1,0 +1,208 @@
+using System.Diagnostics;
+using Limelight.Core;
+using SDL;
+using static SDL.SDL3;
+
+namespace Limelight.Preview;
+
+/// <summary>
+/// A window that draws the frames of a script from its timeline with no encode. It runs the script again when the
+/// file changes.
+/// </summary>
+public static unsafe class PreviewWindow
+{
+    public const string Keys = """
+        Space        Start or stop the playback. Continue from a hold mark.
+        Left, Right  Move one frame. Hold Shift to move one second.
+        Up, Down     Move to the earlier scene or to the next scene.
+        Home         Move to the start.
+        R            Run the script again.
+        Escape       Close the preview.
+        """;
+
+    private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(200);
+
+    public static void Run(string scriptPath, TextWriter log)
+    {
+        var session = new PreviewSession(() => File.ReadAllText(scriptPath));
+        var name = Path.GetFileName(scriptPath);
+        Report(session, log);
+
+        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) throw Failure("start SDL");
+
+        var (windowWidth, windowHeight) = WindowSize(session.Timeline);
+        var window = SDL_CreateWindow(name, windowWidth, windowHeight,
+            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if (window == null) throw Failure("open the window");
+        var renderer = SDL_CreateRenderer(window, (byte*)null);
+        if (renderer == null) throw Failure("make the renderer");
+        SDL_SetRenderVSync(renderer, 1);
+
+        FrameRenderer? frames = null;
+        SDL_Texture* texture = null;
+        Timeline? shown = null;
+        var written = LastWrite(scriptPath);
+        var clock = Stopwatch.StartNew();
+        var lastTick = clock.Elapsed;
+        var lastWatch = clock.Elapsed;
+        var title = "";
+
+        try
+        {
+            for (var open = true; open;)
+            {
+                SDL_Event e;
+                while (SDL_PollEvent(&e))
+                {
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) open = false;
+                    if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN) continue;
+                    var shift = (e.key.mod & SDL_Keymod.SDL_KMOD_SHIFT) != 0;
+                    var frameStep = shift ? session.Timeline.Fps : 1;
+                    switch (e.key.scancode)
+                    {
+                        case SDL_Scancode.SDL_SCANCODE_ESCAPE: open = false; break;
+                        case SDL_Scancode.SDL_SCANCODE_SPACE when !e.key.repeat: session.TogglePlay(); break;
+                        case SDL_Scancode.SDL_SCANCODE_LEFT: session.Step(-frameStep); break;
+                        case SDL_Scancode.SDL_SCANCODE_RIGHT: session.Step(frameStep); break;
+                        case SDL_Scancode.SDL_SCANCODE_UP: session.StepScene(-1); break;
+                        case SDL_Scancode.SDL_SCANCODE_DOWN: session.StepScene(1); break;
+                        case SDL_Scancode.SDL_SCANCODE_HOME: session.Seek(0); break;
+                        case SDL_Scancode.SDL_SCANCODE_R when !e.key.repeat:
+                            session.Reload();
+                            Report(session, log);
+                            break;
+                    }
+                }
+
+                var now = clock.Elapsed;
+                if (now - lastWatch >= WatchInterval)
+                {
+                    lastWatch = now;
+                    var current = LastWrite(scriptPath);
+                    if (current != written)
+                    {
+                        written = current;
+                        session.Reload();
+                        Report(session, log);
+                    }
+                }
+
+                session.Advance((now - lastTick).TotalSeconds);
+                lastTick = now;
+
+                var timeline = session.Timeline;
+                if (!ReferenceEquals(timeline, shown))
+                {
+                    var resize = shown is null || shown.Width != timeline.Width || shown.Height != timeline.Height;
+                    shown = timeline;
+                    frames?.Dispose();
+                    frames = new FrameRenderer(timeline);
+                    if (resize)
+                    {
+                        if (texture != null) SDL_DestroyTexture(texture);
+                        texture = SDL_CreateTexture(renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888,
+                            SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING, timeline.Width, timeline.Height);
+                        if (texture == null) throw Failure("make the texture");
+                        SDL_SetRenderLogicalPresentation(renderer, timeline.Width, timeline.Height,
+                            SDL_RendererLogicalPresentation.SDL_LOGICAL_PRESENTATION_LETTERBOX);
+                    }
+                }
+
+                // The frame time is the start of the frame that contains the time position, as in the rendered MP4.
+                var frameTime = Math.Floor(session.Time * timeline.Fps + 1e-9) / timeline.Fps;
+                string? drawError = null;
+                try
+                {
+                    fixed (byte* pixels = frames!.Render(frameTime))
+                        SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
+                }
+                catch (ScriptException error)
+                {
+                    drawError = error.Message;
+                }
+
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+                SDL_RenderClear(renderer);
+                SDL_RenderTexture(renderer, texture, null, null);
+                DrawProgress(renderer, session);
+                SDL_RenderPresent(renderer);
+
+                var next = Title(name, session, drawError);
+                if (next != title) SDL_SetWindowTitle(window, title = next);
+            }
+        }
+        finally
+        {
+            frames?.Dispose();
+            if (texture != null) SDL_DestroyTexture(texture);
+            SDL_DestroyRenderer(renderer);
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+        }
+    }
+
+    /// <summary>Draws a bar at the bottom edge that shows the time position, the scene starts and the marks.</summary>
+    private static void DrawProgress(SDL_Renderer* renderer, PreviewSession session)
+    {
+        var timeline = session.Timeline;
+        if (timeline.Duration <= 0) return;
+        float width = timeline.Width, height = timeline.Height;
+        var bar = Math.Max(4f, height / 180);
+        var red = session.Error is not null;
+
+        Fill(renderer, 0, height - bar, width, bar, 255, 255, 255, 40);
+        Fill(renderer, 0, height - bar, (float)(session.Time / timeline.Duration) * width, bar,
+            red ? (byte)255 : (byte)80, red ? (byte)70 : (byte)200, red ? (byte)70 : (byte)120, 220);
+        foreach (var scene in timeline.Scenes.Skip(1))
+            Fill(renderer, (float)(scene.Start / timeline.Duration) * width - 1, height - bar * 2, 2, bar * 2, 255, 255, 255, 200);
+        foreach (var mark in timeline.Marks)
+            Fill(renderer, (float)(mark.Time / timeline.Duration) * width - bar / 2, height - bar * 2, bar, bar, 255, 176, 0, 255);
+    }
+
+    private static void Fill(SDL_Renderer* renderer, float x, float y, float w, float h, byte r, byte g, byte b, byte a)
+    {
+        var rect = new SDL_FRect { x = x, y = y, w = w, h = h };
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BlendMode.SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, r, g, b, a);
+        SDL_RenderFillRect(renderer, &rect);
+    }
+
+    private static string Title(string name, PreviewSession session, string? drawError)
+    {
+        var state = session.Playing ? "play" : session.Holding ? "hold: press Space" : "pause";
+        var scene = session.Scene?.Name ?? "no scene";
+        var text = $"{name} | {session.Time:0.00} / {session.Timeline.Duration:0.00} s | {scene} | {state}";
+        var error = session.Error ?? drawError;
+        return error is null ? text : $"ERROR: {error.ReplaceLineEndings(" ")} | {text}";
+    }
+
+    private static void Report(PreviewSession session, TextWriter log)
+    {
+        var time = DateTime.Now.ToString("HH:mm:ss");
+        var timeline = session.Timeline;
+        log.WriteLine(session.Error is null
+            ? $"[{time}] Loaded: {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks."
+            : $"[{time}] {session.Error}");
+    }
+
+    private static (int Width, int Height) WindowSize(Timeline timeline)
+    {
+        var scale = Math.Min(1.0, Math.Min(1280.0 / timeline.Width, 720.0 / timeline.Height));
+        return ((int)(timeline.Width * scale), (int)(timeline.Height * scale));
+    }
+
+    private static DateTime LastWrite(string path)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(path);
+        }
+        catch (IOException)
+        {
+            return default;
+        }
+    }
+
+    private static InvalidOperationException Failure(string action) =>
+        new($"The preview cannot {action}: {SDL_GetError()}");
+}

@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using Limelight.Core;
+using Limelight.Preview;
 
 return Cli.Run(args, Console.Out, Console.Error);
 
@@ -11,6 +12,8 @@ public static class Cli
           limelight frame <script.js> --at <seconds> [-o <output.png>]
                                                              Write one frame to a PNG file.
           limelight inspect <script.js>                      Print the manifest of the presentation.
+          limelight preview <script.js>                      Open a window that shows the presentation and
+                                                             runs the script again when the file changes.
         """;
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -25,6 +28,13 @@ public static class Cli
 
             var scriptPath = args[1];
             if (!File.Exists(scriptPath)) throw new ScriptException($"The script \"{scriptPath}\" does not exist.");
+            if (args[0] == "preview")
+            {
+                output.WriteLine(PreviewWindow.Keys);
+                PreviewWindow.Run(scriptPath, output);
+                return 0;
+            }
+
             var timeline = ScriptHost.Record(File.ReadAllText(scriptPath));
 
             switch (args[0])
@@ -51,7 +61,7 @@ public static class Cli
                     return 2;
             }
         }
-        catch (ScriptException e)
+        catch (Exception e) when (e is ScriptException or InvalidOperationException)
         {
             error.WriteLine(e.Message);
             return 1;

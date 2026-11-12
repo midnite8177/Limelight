@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Limelight.Core\Limelight.Core.csproj" />
+    <ProjectReference Include="..\Limelight.Preview\Limelight.Preview.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
