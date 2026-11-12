@@ -110,7 +110,16 @@ internal sealed class Recorder(string baseDirectory)
 
     public void AddAudio(AudioClip clip) => _audio.Add(clip);
 
-    public Timeline Build() => new(_width, _height, _fps, _background, _scenes, _marks)
+    public Timeline Build()
+    {
+        var names = _scenes.Select(s => s.Name).ToHashSet();
+        foreach (var target in _marks.SelectMany(m => (m.Choices?.Values ?? []).Append(m.Target)).OfType<string>())
+            if (!names.Contains(target))
+                throw new ScriptException($"The scene \"{target}\" does not exist. The scenes are {string.Join(", ", names)}.");
+        return Timeline();
+    }
+
+    private Timeline Timeline() => new(_width, _height, _fps, _background, _scenes, _marks)
     {
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
     };
@@ -211,6 +220,28 @@ public sealed class SceneRecorder
     private void Advance(double seconds) => Cursor = Math.Round(Cursor + seconds, 6);
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
+
+    /// <summary>
+    /// Sets a choice mark at the cursor. The argument gives a scene name for each key. A key is one letter or one
+    /// digit. The playback stops at the mark until the presenter presses one of the keys.
+    /// </summary>
+    public void Choice(JsValue keys)
+    {
+        if (!keys.IsObject()) throw new ScriptException("choice() needs an object of keys and scene names, for example { 1: \"details\" }.");
+        var choices = new Dictionary<string, string>();
+        foreach (var (key, value) in keys.AsObject().GetOwnProperties())
+        {
+            var name = key.ToString().ToLowerInvariant();
+            if (name.Length != 1 || !char.IsAsciiLetterOrDigit(name[0]))
+                throw new ScriptException($"The key \"{key}\" of choice() is not valid. A key is one letter or one digit.");
+            choices[name] = TypeConverter.ToString(value.Value);
+        }
+        if (choices.Count == 0) throw new ScriptException("choice() needs one key or more.");
+        _recorder.AddMark(new Mark(MarkKind.Choice, Cursor, Choices: choices));
+    }
+
+    /// <summary>Sets a jump mark at the cursor. The playback goes from the mark to the start of the scene.</summary>
+    public void GoTo(string scene) => _recorder.AddMark(new Mark(MarkKind.Jump, Cursor, Target: scene));
 
     /// <summary>
     /// Records the calls of the body as a loop. The playback does the loop again and again until the presenter gives

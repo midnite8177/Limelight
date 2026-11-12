@@ -68,6 +68,20 @@ public sealed class AudioMixer
             if (voice.Clip.Time >= loopStart) voice.StartDrift = drift;
     }
 
+    /// <summary>
+    /// Tells the mixer that the playback went from one time to a different time, for a choice or a jump. A clip that
+    /// sounds at the two times continues with no break. All other clips follow the timeline again.
+    /// </summary>
+    public void Jump(double from, double to, double drift)
+    {
+        foreach (var voice in _voices)
+        {
+            var clip = voice.Clip;
+            bool Sounds(double time) => clip.Time <= time && time < clip.Time + clip.Duration;
+            if (!(Sounds(from) && Sounds(to))) voice.StartDrift = drift;
+        }
+    }
+
     /// <summary>Keeps the clips that are in the future on the timeline, thus they do not start while the playback stops at a mark.</summary>
     public void Track(double time, double drift)
     {

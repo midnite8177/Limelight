@@ -24,7 +24,7 @@ public static class Manifest
         timeline.Fps,
         timeline.Duration,
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
-        marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart }),
+        marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
         audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),
     }, Options);
 

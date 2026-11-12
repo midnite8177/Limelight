@@ -110,6 +110,10 @@ interface Scene {
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
   waitForInput(): void;
+  /** Sets a choice mark: the playback stops here until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit. For example { 1: "details", 2: "summary" }. Audio and ambient videos continue. */
+  choice(keys: Record<string, string>): void;
+  /** Sets a jump mark: the playback goes from here to the start of the scene. Put it at the end of a scene. A scene with no goTo continues with the scene that follows. */
+  goTo(scene: string): void;
   /** Records the body as a loop that the playback does again until the presenter gives an input. Make the end of the body equal to its start. */
   loopUntilInput(body: () => void): void;
 }

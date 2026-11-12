@@ -47,13 +47,34 @@ public sealed class PreviewSession
     /// <summary>True when the playback is in a loop and waits for the input that lets it continue after the loop.</summary>
     public bool Looping => Playing && Loop is not null;
 
-    /// <summary>True when the presentation shows to an audience: the playback moves, or it waits at a hold mark.</summary>
-    public bool Presenting => Playing || Holding;
+    /// <summary>The choice mark that the playback waits at, or null.</summary>
+    public Mark? Choice => Playing ? null : Timeline.Marks.FirstOrDefault(m => m.Kind == MarkKind.Choice && m.Time == Time);
 
-    public Scene? Scene => Timeline.SceneAt(Time);
+    /// <summary>True when the presentation shows to an audience: the playback moves, or it waits at a mark.</summary>
+    public bool Presenting => Playing || Holding || Choice is not null;
+
+    /// <summary>The time of the frame that shows now. It is the start of the frame that contains the time position.</summary>
+    public double FrameTime
+    {
+        get
+        {
+            var mark = Playing ? null : Timeline.Marks.FirstOrDefault(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time == Time);
+            var time = mark is null ? Time : Timeline.WaitTime(mark);
+            return Math.Floor(time * Timeline.Fps + 1e-9) / Timeline.Fps;
+        }
+    }
+
+    /// <summary>The scene of the frame that shows now.</summary>
+    public Scene? Scene => Timeline.SceneAt(FrameTime);
 
     /// <summary>Occurs when the time position moves to a different place, other than by playback.</summary>
     public event Action? Jumped;
+
+    /// <summary>
+    /// Occurs when the playback goes to a different scene for a choice or a jump. The arguments are the time before
+    /// and the time after. The elapsed clock does not stop.
+    /// </summary>
+    public event Action<double, double>? Moved;
 
     /// <summary>Occurs when the playback goes back to the start of a loop. The argument is the loop start.</summary>
     public event Action<double>? Wrapped;
@@ -94,16 +115,20 @@ public sealed class PreviewSession
     {
         if (!Playing)
         {
-            if (Holding) Drift += seconds;
+            if (Holding || Choice is not null) Drift += seconds;
             return;
         }
 
         var target = Time + seconds;
         var mark = Timeline.Marks.Where(m => m.Time > Time && m.Time <= target).MinBy(m => m.Time);
-        if (mark is { Kind: MarkKind.Hold })
+        if (mark is { Kind: MarkKind.Hold or MarkKind.Choice })
         {
             Time = mark.Time;
             Playing = false;
+        }
+        else if (mark is { Kind: MarkKind.Jump, Target: { } scene })
+        {
+            MoveTo(mark.Time, Start(scene) + (target - mark.Time), target);
         }
         else if (mark is { Kind: MarkKind.Loop, LoopStart: { } start } && mark != _released)
         {
@@ -140,18 +165,51 @@ public sealed class PreviewSession
 
     /// <summary>
     /// The input of the presenter in a presentation. In a loop, it lets the playback continue after the loop. If the
-    /// playback does not move, it starts the playback. While the playback moves outside a loop, it does nothing.
+    /// playback does not move, it starts the playback. While the playback moves outside a loop, and at a choice mark,
+    /// it does nothing.
     /// </summary>
     public void Continue()
     {
         if (Looping) _released = Loop;
-        else if (!Playing && Time < Timeline.Duration) Playing = true;
+        else if (!Playing && Choice is null && Time < Timeline.Duration) Playing = true;
+    }
+
+    /// <summary>
+    /// The key of the presenter at a choice mark. If the mark has the key, the playback goes to the scene of the key
+    /// and returns true. If not, nothing changes.
+    /// </summary>
+    public bool Choose(string key)
+    {
+        if (Choice?.Choices is not { } choices || !choices.TryGetValue(key.ToLowerInvariant(), out var scene)) return false;
+        MoveTo(Time, Start(scene), Time);
+        Playing = true;
+        return true;
+    }
+
+    private double Start(string scene) => Timeline.Scenes.First(s => s.Name == scene).Start;
+
+    /// <summary>Goes to a different time with no stop of the elapsed clock.</summary>
+    /// <param name="from">The time of the mark that the playback leaves.</param>
+    /// <param name="to">The new time.</param>
+    /// <param name="elapsedTime">The time that the playback had if it did not leave.</param>
+    private void MoveTo(double from, double to, double elapsedTime)
+    {
+        Time = Math.Min(to, Timeline.Duration);
+        Drift += elapsedTime - Time;
+        _released = null;
+        Moved?.Invoke(from, Time);
     }
 
     /// <summary>Goes back to the nearest earlier place where a presenter can wait: a mark, a loop start or a scene start.</summary>
     public void Back()
     {
-        var places = Timeline.Marks.SelectMany(m => (double[])[m.LoopStart ?? m.Time, m.Kind == MarkKind.Hold ? m.Time : 0])
+        var places = Timeline.Marks
+            .Select(m => m.Kind switch
+            {
+                MarkKind.Hold or MarkKind.Choice => m.Time,
+                MarkKind.Loop => m.LoopStart ?? 0,
+                _ => 0,
+            })
             .Concat(Timeline.Scenes.Select(s => s.Start));
         Seek(places.Where(t => t < Time).DefaultIfEmpty(0).Max());
     }

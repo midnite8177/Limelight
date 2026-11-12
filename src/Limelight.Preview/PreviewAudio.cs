@@ -33,6 +33,7 @@ internal sealed unsafe class PreviewAudio : IDisposable
             Silence();
         };
         session.Wrapped += loopStart => _mixer?.Wrap(loopStart, _session.Drift);
+        session.Moved += (from, to) => _mixer?.Jump(from, to, _session.Drift);
     }
 
     /// <summary>False if the computer has no audio device that the preview can open.</summary>

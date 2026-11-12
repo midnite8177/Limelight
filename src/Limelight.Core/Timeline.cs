@@ -2,13 +2,21 @@ namespace Limelight.Core;
 
 public enum NodeKind { Text, Rect, Ellipse, Image, Video }
 
-public enum MarkKind { Hold, Loop }
+public enum MarkKind { Hold, Loop, Choice, Jump }
 
 /// <summary>
 /// A time where the playback waits for an input from the presenter. At a hold mark, the playback stops. At a loop
 /// mark, the playback goes back to the loop start, and it continues after the mark only when the input came.
+///
+/// At a choice mark, the playback stops until the presenter presses one of the keys of the mark, then it goes to
+/// the scene of that key. At a jump mark, the playback goes to the target scene immediately.
 /// </summary>
-public sealed record Mark(MarkKind Kind, double Time, double? LoopStart = null);
+public sealed record Mark(
+    MarkKind Kind,
+    double Time,
+    double? LoopStart = null,
+    IReadOnlyDictionary<string, string>? Choices = null,
+    string? Target = null);
 
 /// <summary>One change of a property value between two times.</summary>
 public sealed record Segment(double Start, double End, double From, double To, string Easing)
@@ -115,6 +123,15 @@ public sealed record Timeline(
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
 
     public int FrameCount => (int)Math.Round(Duration * Fps);
+
+    /// <summary>
+    /// The time of the frame that shows while the playback waits at a hold mark or a choice mark. A mark at the end
+    /// of a scene shows the last frame of that scene, not the first frame of the scene that follows.
+    /// </summary>
+    public double WaitTime(Mark mark) =>
+        mark.Kind is MarkKind.Hold or MarkKind.Choice && mark.Time > 0 && Scenes.Any(s => s.End == mark.Time)
+            ? Math.Round(mark.Time - 1.0 / Fps, 6)
+            : mark.Time;
 
     public Scene? SceneAt(double time)
     {

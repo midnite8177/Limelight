@@ -17,11 +17,13 @@ public static unsafe class PreviewWindow
         Up, Down     Move to the earlier scene or to the next scene.
         Home         Move to the start.
         R            Run the script again.
+        Letter or digit  Select a scene at a choice mark. Space continues with the scene that follows.
         Escape       Close the preview.
         """;
 
     public const string PresentKeys = """
         Space, Right, Enter, click   Continue from a hold mark or from a loop.
+        Letter or digit              Select a scene at a choice mark.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -81,6 +83,10 @@ public static unsafe class PreviewWindow
                 while (SDL_PollEvent(&e))
                 {
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) open = false;
+                    // At a choice mark, a letter key or a digit key selects a scene.
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
+                        && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
+                        continue;
                     if (present)
                     {
                         if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN) session.Continue();
@@ -160,7 +166,7 @@ public static unsafe class PreviewWindow
                 }
 
                 // The frame time is the start of the frame that contains the time position, as in the rendered MP4.
-                var frameTime = Math.Floor(session.Time * timeline.Fps + 1e-9) / timeline.Fps;
+                var frameTime = session.FrameTime;
                 string? drawError = null;
                 try
                 {
@@ -235,7 +241,7 @@ public static unsafe class PreviewWindow
 
     private static string Title(string name, PreviewSession session, string? drawError)
     {
-        var state = session.Looping ? "loop: press Space" : session.Playing ? "play" : session.Holding ? "hold: press Space" : "pause";
+        var state = session.Choice?.Choices is { } choices ? $"choice: press {string.Join(", ", choices.Keys)}" : session.Looping ? "loop: press Space" : session.Playing ? "play" : session.Holding ? "hold: press Space" : "pause";
         var scene = session.Scene?.Name ?? "no scene";
         var text = $"{name} | {session.Time:0.00} / {session.Timeline.Duration:0.00} s | {scene} | {state}";
         var error = session.Error ?? drawError;
