@@ -71,10 +71,13 @@ public sealed class Node
     /// </summary>
     public bool Ambient { get; init; }
 
+    /// <summary>The number of frames in the source part of a video node.</summary>
+    public int SourceFrameCount(int fps) => Math.Max(1, (int)Math.Round((SourceEnd - SourceStart) * fps));
+
     /// <summary>The index of the frame of the source part that a video node shows at a time.</summary>
     public int SourceFrame(double time, int fps)
     {
-        var count = Math.Max(1, (int)Math.Round((SourceEnd - SourceStart) * fps));
+        var count = SourceFrameCount(fps);
         var index = Math.Max(0, (int)Math.Round((time - Start) * fps));
         return Loop ? index % count : Math.Min(index, count - 1);
     }

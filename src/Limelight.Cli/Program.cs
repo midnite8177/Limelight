@@ -22,6 +22,8 @@ public static class Cli
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
           limelight sheet <source> [--count <frames>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
+          limelight bench <source>
+              Draw each frame in sequence and print the draw time. This shows if the live player can keep the frame rate.
           limelight inspect <source> [--at <seconds>]
               Print the manifest. With --at, print the property values of each node at that time.
         """;
@@ -94,6 +96,9 @@ public static class Cli
                     var folder = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".limelight");
                     Bundle.Write(timeline, folder);
                     output.WriteLine($"Wrote {folder}: {Directory.GetFiles(folder).Length} files, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
+                    return 0;
+                case "bench":
+                    output.WriteLine(Bench.Run(timeline));
                     return 0;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at

@@ -67,6 +67,7 @@ public static unsafe class PreviewWindow
         var lastTick = clock.Elapsed;
         var lastWatch = clock.Elapsed;
         var title = "";
+        var loaded = false;
 
         try
         {
@@ -136,6 +137,7 @@ public static unsafe class PreviewWindow
                     shown = timeline;
                     frames?.Dispose();
                     frames = new FrameRenderer(timeline);
+                    loaded = true;
                     if (audio.Load(timeline) is { } audioError) log.WriteLine(audioError);
                     if (resize)
                     {
@@ -162,6 +164,14 @@ public static unsafe class PreviewWindow
                 }
 
                 audio.Update();
+
+                // The first frame after a load is slow, because it opens the fonts and the assets. The playback clock
+                // starts after that frame, thus the playback does not jump over the start.
+                if (loaded)
+                {
+                    loaded = false;
+                    lastTick = clock.Elapsed;
+                }
 
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderClear(renderer);

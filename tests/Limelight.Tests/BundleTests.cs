@@ -127,6 +127,52 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
+    public void A_bundle_draws_its_frames_and_reads_its_audio_on_a_computer_with_no_ffmpeg()
+    {
+        Compile();
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(typeof(Cli).Assembly.Location);
+        start.ArgumentList.Add("bench");
+        start.ArgumentList.Add(_folder);
+        start.Environment["PATH"] = Path.Combine(_folder, "no-programs-here");
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        var errors = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        Assert.True(process.ExitCode == 0, errors);
+        Assert.Contains("Frames:        35", output);
+        Assert.Contains("for 1 clips", output);
+    }
+
+    [Fact]
+    public void A_frame_file_gives_each_frame_by_its_index_in_any_sequence()
+    {
+        var (_, bundle) = Compile();
+        var path = bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video).Source;
+        using var pack = new FramePack(path);
+
+        bool Blue(int index)
+        {
+            var color = pack.Frame(index).GetPixel(10, 10);
+            return color.Blue > 180 && color.Red < 80;
+        }
+
+        Assert.Equal(10, pack.Count);
+        Assert.True(Blue(9));
+        Assert.False(Blue(0));
+        Assert.True(Blue(5));
+        Assert.False(Blue(4));
+        Assert.True(Blue(50));
+    }
+
+    [Fact]
     public void A_folder_that_is_not_a_bundle_gives_an_error()
     {
         var error = new StringWriter();

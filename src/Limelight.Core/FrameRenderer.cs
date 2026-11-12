@@ -9,7 +9,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly SKBitmap _bitmap;
     private readonly SKCanvas _canvas;
     private readonly Dictionary<Node, SKImage> _images = [];
-    private readonly Dictionary<Node, VideoSource> _videos = [];
+    private readonly Dictionary<Node, IFrameSource> _videos = [];
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     public FrameRenderer(Timeline timeline)
@@ -89,7 +89,9 @@ public sealed class FrameRenderer : IDisposable
                 if (!_videos.TryGetValue(node, out var video))
                 {
                     var (width, height) = VideoSource.FrameSize(node);
-                    video = new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
+                    video = node.Source.EndsWith(FramePack.Extension, StringComparison.OrdinalIgnoreCase)
+                        ? new FramePack(node.Source)
+                        : new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
                     _videos[node] = video;
                 }
                 using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(node.Ambient ? time + drift : time, _timeline.Fps))))

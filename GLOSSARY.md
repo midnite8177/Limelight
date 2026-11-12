@@ -22,5 +22,6 @@
 - **Encoder.** The part that sends frames to the ffmpeg program to write the MP4.
 - **Preview.** A window that draws from the timeline with no encode, for fast iteration.
 - **Bundle.** A folder from the compile command. It holds the timeline as data and each asset prepared for the live player.
+- **Frame file.** A file in a bundle that holds the frames of one video part as images with an index.
 - **Live player.** The full-screen program that draws a bundle frame by frame and obeys the marks. Avoid: runtime.
 - **MP4 player.** A program that plays the rendered MP4 and obeys the marks in its manifest.

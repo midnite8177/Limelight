@@ -36,8 +36,8 @@ public static class Bundle
     public static bool IsBundle(string path) => File.Exists(Path.Combine(path, TimelineFile));
 
     /// <summary>
-    /// Writes the bundle. Each video part becomes a file at the size of its node and at the frame rate of the
-    /// timeline, with a keyframe at each frame. Each audio part becomes a file of samples in the format of the mixer.
+    /// Writes the bundle. Each video part becomes a frame file at the size of its node and at the frame rate of the
+    /// timeline. Each audio part becomes a file of samples in the format of the mixer.
     /// </summary>
     public static void Write(Timeline timeline, string folder)
     {
@@ -62,10 +62,11 @@ public static class Bundle
             else if (node.Kind == NodeKind.Video)
             {
                 var (width, height) = VideoSource.FrameSize(node);
-                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", ".mov", path => Ffmpeg(
-                    "-ss", N(node.SourceStart), "-i", node.Source, "-t", N(node.SourceEnd - node.SourceStart), "-an",
-                    "-vf", $"scale={width}:{height},fps={timeline.Fps}",
-                    "-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj420p", path));
+                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", FramePack.Extension, path =>
+                {
+                    using var frames = new VideoSource(node.Source, node.SourceStart, width, height, timeline.Fps);
+                    FramePack.Write(path, frames, width, height, node.SourceFrameCount(timeline.Fps));
+                });
             }
             return new NodeData(node.Kind, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient,

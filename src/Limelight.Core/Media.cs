@@ -71,7 +71,7 @@ public static class MediaProbe
 /// frames in sequence, thus a request for the next frame is fast. A request for an earlier frame or for a frame far
 /// ahead starts the process again at that frame.
 /// </summary>
-public sealed class VideoSource : IDisposable
+public sealed class VideoSource : IFrameSource
 {
     private readonly string _path;
     private readonly double _start;
