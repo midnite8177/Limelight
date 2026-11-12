@@ -164,9 +164,9 @@ internal sealed class Recorder(string baseDirectory)
         _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut });
         _cursor = end;
         // A caption with no duration stops at the end of its scene.
-        _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = scene.Cursor } : c));
+        _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = end } : c));
         // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
-        _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, scene.Cursor)));
+        _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, end)));
     }
 
     public void AddMark(Mark mark) => _marks.Add(mark);

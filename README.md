@@ -67,7 +67,7 @@ scene("intro", s => {
 
 - `s.text(text, options)`, `s.rect(options)` and `s.ellipse(options)` add a node to the scene. The position of a node is its center.
 - Text uses the Inter typeface, which is inside Limelight, thus text has the same shapes and the same layout on each platform. `bold: true` uses the bold weight. `mono: true` uses the JetBrains Mono typeface, for code. `font: "assets/MyFont.ttf"` uses a font file.
-- A line break (`\n`) in a text starts a new line. `align: "left"` puts the left edge of each line at `x`, and `align: "right"` the right edge. `width` sets where a long line goes on to a new line at a space. `lineHeight` sets the distance between lines. A caption that is wider than the frame also goes on to a new line.
+- A line break (`\n`) in a text starts a new line. `align: "left"` puts the left edge of each line at `x`, and `align: "right"` the right edge. `width` sets where a long line goes on to a new line at a space. `lineHeight` sets the distance between lines. A caption that is wider than 90 % of the frame also goes on to a new line, and its lines get about the same width. A line break (`\n`) in a caption starts a new line in the picture and in the subtitle stream.
 - `s.rect()` and `s.ellipse()` accept `radius` for round corners, and `stroke` with `strokeWidth` for an outline. `fill: "none"` gives a node with only an outline.
 - `s.line({ x1, y1, x2, y2, thickness, arrow: true })` adds a line, with an arrow head at its end if you ask for one. An animation of `progress` from 0 to 1 makes the line grow from its start.
 - An animation can also change `width`, `height` and `fill`: `bar.to({ width: 800, fill: "#b7f04a" }, 1.5)`.
@@ -75,7 +75,7 @@ scene("intro", s => {
 - `s.video(path, options)` adds a video that starts its playback at the cursor. `start` and `end` select a part of the source in seconds. With `loop: true`, the part starts again at its end. With no loop, the last frame stays.
 - `s.video(path, { audio: true })` also plays the audio of the video. That audio stops at the end of the scene.
 - `s.audio(path, options)` adds an audio clip at the cursor. The file can be an audio file or a video file. The clip does not move the cursor, and it can continue into the subsequent scenes. The options are `volume`, `fadeIn`, `fadeOut`, `start`, `end`, `loop` and `duration`. A clip with a loop and no duration plays to the end of the presentation.
-- `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `opacity`, `scale` and `rotation`.
+- `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `z`, `opacity`, `scale`, `rotation`, `rotationX`, `rotationY`, `width`, `height`, `fill`, and `progress` for a line.
 - `s.play(...animations)` starts the animations at the same time, then moves the cursor to the end of the longest one.
 - `animation.delay(seconds)` makes an animation start later: `s.play(a.to({ x: 100 }, 1).delay(0.5))`.
 - `s.stagger(seconds, ...animations)` starts the animations one after the other, with that time between two starts.

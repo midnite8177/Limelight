@@ -78,6 +78,11 @@ public static class Manifest
                 align = node.Kind == NodeKind.Text && node.Align != TextAlign.Center ? node.Align : (TextAlign?)null,
                 lines = node.Kind == NodeKind.Text && TextSize(node).Lines.Count > 1 ? TextSize(node).Lines.Count : (int?)null,
                 size = node.Kind == NodeKind.Text ? node.Size : (double?)null,
+                mono = node.Mono ? true : (bool?)null,
+                lineHeight = node.Kind == NodeKind.Text && node.LineHeight != 1.25 ? node.LineHeight : (double?)null,
+                strokeWidth = node.Stroke.Length > 0 ? node.StrokeWidth : (double?)null,
+                thickness = node.Kind == NodeKind.Line ? node.StrokeWidth : (double?)null,
+                arrow = node.Arrow ? true : (bool?)null,
             }),
         }, StateOptions);
     }

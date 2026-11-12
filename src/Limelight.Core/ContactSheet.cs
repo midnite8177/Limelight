@@ -53,7 +53,8 @@ public static class ContactSheet
             float y = Gap + i / columns * (cellHeight + LabelHeight + Gap);
             renderer.DrawTo(canvas, time, new SKRect(x, y, x + cellWidth, y + cellHeight));
 
-            bool Near(double? other) => other is { } value && Math.Abs(value - time) < 0.5 / timeline.Fps;
+            // The frame of a mark is the frame that contains the time of the mark.
+            bool Near(double? other) => other is { } value && value - time > -1e-6 && value - time < 1.0 / timeline.Fps - 1e-6;
             var mark = timeline.Marks.Any(m => m.Kind == MarkKind.Hold && Near(timeline.WaitTime(m))) ? " | hold"
                 : timeline.Marks.Any(m => Near(m.LoopStart)) ? " | loop start"
                 : timeline.Marks.Any(m => m.Kind == MarkKind.Loop && Near(m.Time)) ? " | loop end"

@@ -50,7 +50,7 @@ interface Animated {
   rotationX?: number;
   /** The rotation around the vertical axis, in degrees. */
   rotationY?: number;
-  /** The width in pixels of a rectangle, an ellipse, an image or a video. An animation of the width makes the node grow from its center. */
+  /** The width in pixels of a rectangle, an ellipse, an image or a video. An animation of the width makes the node grow from its center. To make a bar grow from one end, use a line with a large thickness and an animation of its progress. An animation does not change the wrap width of a text node. */
   width?: number;
   /** The height in pixels of a rectangle, an ellipse, an image or a video. */
   height?: number;
@@ -89,7 +89,7 @@ interface LineOptions extends NodeOptions {
   y2?: number;
   /** A hex color. The default is white. */
   fill?: string;
-  /** The thickness in pixels. The default is 4. */
+  /** The thickness in pixels. The default is 4. The ends of a line are round. A line with an arrow has a flat start. */
   thickness?: number;
   /** True for an arrow head at the end of the line. */
   arrow?: boolean;
@@ -193,7 +193,7 @@ interface Scene {
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
   waitForInput(): void;
-  /** Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. An empty text stops the current caption. The MP4 holds the captions as a subtitle stream. */
+  /** Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. An empty text stops the current caption. A caption that is wider than 90 % of the frame goes on to a new line, and a line break (\n) also starts a new line. The MP4 holds the captions as a subtitle stream. */
   caption(text: string, seconds?: number): void;
   /** Sets a choice mark: the playback stops here until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit. For example { 1: "details", 2: "summary" }. Audio and ambient videos continue. */
   choice(keys: Record<string, string>): void;

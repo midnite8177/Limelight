@@ -96,9 +96,9 @@ public sealed class FrameRenderer : IDisposable
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 190) };
 
-        // A caption that is wider than 80 % of the frame goes on to a new line.
+        // A caption that is wider than 90 % of the frame goes on to a new line.
         var lineHeight = size * 1.3f;
-        var block = TextLayout.Of(caption.Text, font, _timeline.Width * 0.8f, lineHeight);
+        var block = TextLayout.Balanced(caption.Text, font, _timeline.Width * 0.9f, lineHeight);
         var lines = block.Lines;
         var width = block.Width;
         float padding = size * 0.5f, bottom = _timeline.Height - size * 1.2f;

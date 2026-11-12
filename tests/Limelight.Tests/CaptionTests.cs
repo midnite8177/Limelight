@@ -72,6 +72,43 @@ public class CaptionTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
     }
 
     [Fact]
+    public void A_caption_with_no_duration_shows_until_the_end_of_the_fade_out_of_its_scene()
+    {
+        var timeline = ScriptHost.Record("scene('one', { fadeOut: 0.5 }, s => { s.caption('Hello'); s.wait(1); });");
+
+        Assert.Equal([new Caption("Hello", 0, 1.5)], timeline.Captions);
+    }
+
+    [Fact]
+    public void A_caption_that_needs_two_lines_gets_two_lines_of_about_the_same_width()
+    {
+        using var font = new SkiaSharp.SKFont(Fonts.Default(), 40);
+        var text = "The package command writes a player for Windows, for macOS or for Linux.";
+        var oneLine = font.MeasureText(text);
+
+        // The wrap width is a little less than the text, thus a plain wrap leaves one word on the second line.
+        var plain = TextLayout.Of(text, font, oneLine - 20, 50);
+        var balanced = TextLayout.Balanced(text, font, oneLine - 20, 50);
+
+        Assert.Equal(2, plain.Lines.Count);
+        Assert.Equal("Linux.", plain.Lines[1]);
+        Assert.Equal(2, balanced.Lines.Count);
+        var widths = balanced.Lines.Select(line => font.MeasureText(line)).ToArray();
+        Assert.InRange(widths[1] / widths[0], 0.6, 1.6);
+        Assert.Equal(text, string.Join(" ", balanced.Lines));
+    }
+
+    [Fact]
+    public void A_caption_that_fits_on_one_line_stays_on_one_line()
+    {
+        using var font = new SkiaSharp.SKFont(Fonts.Default(), 40);
+
+        var block = TextLayout.Balanced("A short caption.", font, 1000, 50);
+
+        Assert.Equal(["A short caption."], block.Lines);
+    }
+
+    [Fact]
     public void A_caption_with_a_duration_of_zero_is_an_error()
     {
         var error = Assert.Throws<ScriptException>(() => Record("s.caption('One', 0); s.wait(1);"));
