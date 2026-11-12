@@ -163,8 +163,10 @@ public static class Bundle
         ClipData Clip(AudioClip clip)
         {
             var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", AudioMixer.Extension, path => Tools.RunFfmpeg(
+            [
                 "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
-                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-c:a", "libopus", "-b:a", "128k", "-f", "ogg", path));
+                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), .. Encoders.ForOpus(), "-f", "ogg", path,
+            ]));
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
         }
 

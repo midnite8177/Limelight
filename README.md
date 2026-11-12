@@ -6,6 +6,8 @@ A script can also set hold marks, where a player stops until the presenter gives
 
 Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH. A package needs neither.
 
+Limelight uses the libx264 encoder of ffmpeg if the ffmpeg has it. If not, it uses libopenh264, the VideoToolbox encoder of macOS, or the Media Foundation encoder of Windows.
+
 ## Outputs
 
 Limelight has two outputs.

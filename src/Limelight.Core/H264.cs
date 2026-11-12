@@ -175,17 +175,22 @@ public sealed unsafe class H264Video : IFrameSource
     /// stays in step with the timeline. An access unit delimiter starts each frame, and a keyframe at each half
     /// second keeps a seek fast. The baseline profile is the profile that OpenH264 decodes fully.
     /// </summary>
-    public static void Encode(Node node, int fps, string path)
+    /// <param name="node">The video node.</param>
+    /// <param name="fps">The frame rate of the timeline.</param>
+    /// <param name="path">The file to write.</param>
+    /// <param name="encoder">The ffmpeg encoder, or null for the best H.264 encoder of the ffmpeg on this computer.</param>
+    public static void Encode(Node node, int fps, string path, string? encoder = null)
     {
         static string N(double value) => value.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
         var (width, height) = VideoSource.FrameSize(node);
         Tools.RunFfmpeg(
-            "-ss", N(node.SourceStart), "-i", node.Source, "-an",
-            "-vf", $"scale={width}:{height}:out_color_matrix=bt709:out_range=tv,fps={fps},tpad=stop_mode=clone:stop=-1",
-            "-frames:v", N(node.SourceFrameCount(fps)),
-            "-c:v", "libx264", "-profile:v", "baseline", "-crf", "18", "-pix_fmt", "yuv420p",
-            "-g", N(Math.Max(1, fps / 2)), "-x264-params", "aud=1:scenecut=0",
-            "-colorspace", "bt709", "-color_range", "tv", "-f", "h264", path);
+            [
+                "-ss", N(node.SourceStart), "-i", node.Source, "-an",
+                "-vf", $"scale={width}:{height}:out_color_matrix=bt709:out_range=tv,fps={fps},tpad=stop_mode=clone:stop=-1",
+                "-frames:v", N(node.SourceFrameCount(fps)),
+                .. Encoders.ForBundle(width, height, fps, encoder),
+                "-colorspace", "bt709", "-color_range", "tv", "-f", "h264", path,
+            ]);
     }
 
     /// <summary>

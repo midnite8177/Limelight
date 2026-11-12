@@ -98,7 +98,7 @@ public static class VideoEncoder
             .. captionPath is not null
                 ? (string[])["-map", $"{captionInput}:s", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
                 : [],
-            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            .. Encoders.ForMp4(timeline.Width, timeline.Height, timeline.Fps),
             "-movflags", "+use_metadata_tags+faststart",
             "-metadata", $"{Manifest.TagName}={Manifest.ToJson(timeline)}",
         ];
