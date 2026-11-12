@@ -37,13 +37,43 @@ interface Animated {
   rotationX?: number;
   /** The rotation around the vertical axis, in degrees. */
   rotationY?: number;
+  /** The width in pixels of a rectangle, an ellipse, an image or a video. An animation of the width makes the node grow from its center. */
+  width?: number;
+  /** The height in pixels of a rectangle, an ellipse, an image or a video. */
+  height?: number;
+  /** The part of a line node that shows, from 0 (nothing) to 1 (the full line). An animation from 0 to 1 makes the line grow from its start. */
+  progress?: number;
+}
+
+/** The properties that an animation can change: the numbers of Animated, and the fill color. */
+interface AnimationTarget extends Animated {
+  /** A hex color. The color changes in steps from the current color to this color. */
+  fill?: string;
 }
 
 interface ShapeOptions extends Animated {
-  width?: number;
-  height?: number;
-  /** A hex color such as "#ff8800". The default is white. */
+  /** A hex color such as "#ff8800". The default is white. "none" gives no fill, for a node that has only an outline. */
   fill?: string;
+  /** The radius of the corners of a rectangle, in pixels. */
+  radius?: number;
+  /** The hex color of the outline. With no stroke, the node has no outline. */
+  stroke?: string;
+  /** The width of the outline in pixels. The default is 4. */
+  strokeWidth?: number;
+}
+
+/** A line from (x1, y1) to (x2, y2). The x and the y of an animation move its start, and the full line moves with it. */
+interface LineOptions extends Animated {
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
+  /** A hex color. The default is white. */
+  fill?: string;
+  /** The thickness in pixels. The default is 4. */
+  thickness?: number;
+  /** True for an arrow head at the end of the line. */
+  arrow?: boolean;
 }
 
 interface TextOptions extends Animated {
@@ -67,8 +97,6 @@ interface TextOptions extends Animated {
 
 /** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */
 interface ImageOptions extends Animated {
-  width?: number;
-  height?: number;
 }
 
 interface VideoOptions extends ImageOptions {
@@ -106,7 +134,7 @@ interface Animation {}
 
 interface SceneNode {
   /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
-  to(properties: Animated, seconds?: number, easing?: Easing): Animation;
+  to(properties: AnimationTarget, seconds?: number, easing?: Easing): Animation;
 }
 
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
@@ -114,6 +142,7 @@ interface Group extends SceneNode {
   text(text: string, options?: TextOptions): SceneNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  line(options?: LineOptions): SceneNode;
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
   group(options?: Animated): Group;
@@ -124,6 +153,8 @@ interface Scene {
   text(text: string, options?: TextOptions): SceneNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a line. With arrow: true, the line has an arrow head at its end. */
+  line(options?: LineOptions): SceneNode;
   /** Adds a group of nodes that move and turn as one. */
   group(options?: Animated): Group;
   /** The path is relative to the script. */

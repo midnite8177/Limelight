@@ -1,6 +1,7 @@
 using Jint;
 using Jint.Native;
 using Jint.Runtime;
+using SkiaSharp;
 
 namespace Limelight.Core;
 
@@ -184,6 +185,14 @@ public sealed class SceneRecorder
 
     internal NodeHandle Ellipse(Node? parent, JsValue? options) => Add(NodeKind.Ellipse, "", options, parent: parent);
 
+    /// <summary>
+    /// Adds a line from (x1, y1) to (x2, y2). The progress property draws only a part of the line from its start,
+    /// thus an animation of the progress makes the line grow.
+    /// </summary>
+    public NodeHandle Line(JsValue? options = null) => Line(null, options);
+
+    internal NodeHandle Line(Node? parent, JsValue? options) => Add(NodeKind.Line, "", options, parent: parent);
+
     internal GroupHandle Group(Node? parent, JsValue? options) => new(this, Add(NodeKind.Group, "", options, parent: parent).Node);
 
     /// <summary>Adds an image. With no size, the node has the size of the image. With one side, the other side keeps the shape.</summary>
@@ -306,6 +315,10 @@ public sealed class SceneRecorder
         _recorder.AddMark(new Mark(MarkKind.Loop, Cursor, start));
     }
 
+    internal static SKColor Color(string text) => SKColor.TryParse(text, out var color)
+        ? color
+        : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
+
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
@@ -321,6 +334,12 @@ public sealed class SceneRecorder
         if (kind == NodeKind.Video && (sourceStart < 0 || sourceEnd <= sourceStart))
             throw new ScriptException("video() needs a start of zero or more, and an end that is after the start.");
 
+        var fill = ScriptHost.Text(options, "fill", "#ffffff");
+        if (fill != Node.NoFill) Color(fill);
+        var stroke = ScriptHost.Text(options, "stroke", "");
+        if (stroke.Length > 0) Color(stroke);
+        double x1 = ScriptHost.Number(options, "x1", 0), y1 = ScriptHost.Number(options, "y1", 0);
+
         var node = new Node
         {
             Kind = kind,
@@ -335,7 +354,13 @@ public sealed class SceneRecorder
             Loop = ScriptHost.Flag(options, "loop", false),
             Ambient = ScriptHost.Flag(options, "ambient", false),
             Size = ScriptHost.Number(options, "size", 48),
-            Fill = ScriptHost.Text(options, "fill", "#ffffff"),
+            Fill = fill,
+            Radius = ScriptHost.Number(options, "radius", 0),
+            Stroke = stroke,
+            StrokeWidth = ScriptHost.Number(options, kind == NodeKind.Line ? "thickness" : "strokeWidth", kind == NodeKind.Line || stroke.Length > 0 ? 4 : 0),
+            EndX = ScriptHost.Number(options, "x2", x1) - x1,
+            EndY = ScriptHost.Number(options, "y2", y1) - y1,
+            Arrow = ScriptHost.Flag(options, "arrow", false),
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
             Mono = ScriptHost.Flag(options, "mono", false),
@@ -350,6 +375,18 @@ public sealed class SceneRecorder
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));
+        // The size and the color are options with their own rules, and their tracks start at those values.
+        node.Tracks[Node.WidthTrack] = new Track(node.Width);
+        node.Tracks[Node.HeightTrack] = new Track(node.Height);
+        var color = fill == Node.NoFill ? SKColors.White : Color(fill);
+        node.Tracks[Node.FillRed] = new Track(color.Red);
+        node.Tracks[Node.FillGreen] = new Track(color.Green);
+        node.Tracks[Node.FillBlue] = new Track(color.Blue);
+        if (kind == NodeKind.Line)
+        {
+            node.Tracks[Node.X] = new Track(x1);
+            node.Tracks[Node.Y] = new Track(y1);
+        }
         Nodes.Add(node);
         return new NodeHandle(node);
     }
@@ -379,8 +416,17 @@ public class NodeHandle
         foreach (var (key, value) in properties.AsObject().GetOwnProperties())
         {
             var name = key.ToString();
-            if (!_node.Tracks.ContainsKey(name))
-                throw new ScriptException($"The property \"{name}\" cannot change with time. Use {string.Join(", ", _node.Tracks.Keys)}.");
+            if (name == "fill")
+            {
+                // A color changes as three numbers: its red, green and blue parts.
+                var color = SceneRecorder.Color(TypeConverter.ToString(value.Value));
+                targets[Node.FillRed] = color.Red;
+                targets[Node.FillGreen] = color.Green;
+                targets[Node.FillBlue] = color.Blue;
+                continue;
+            }
+            if (!_node.Tracks.ContainsKey(name) || name.StartsWith("fill", StringComparison.Ordinal))
+                throw new ScriptException($"The property \"{name}\" cannot change with time. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !k.StartsWith("fill", StringComparison.Ordinal)))} or fill.");
             targets[name] = TypeConverter.ToNumber(value.Value);
         }
         return new Animation(duration, start =>
@@ -406,6 +452,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Rect(JsValue? options = null) => _scene.Rect(Node, options);
 
     public NodeHandle Ellipse(JsValue? options = null) => _scene.Ellipse(Node, options);
+
+    public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 
     public NodeHandle Image(string path, JsValue? options = null) => _scene.Image(Node, path, options);
 

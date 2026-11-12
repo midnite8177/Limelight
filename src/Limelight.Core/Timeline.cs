@@ -1,6 +1,6 @@
 namespace Limelight.Core;
 
-public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line }
 
 public enum MarkKind { Hold, Loop, Choice, Jump }
 
@@ -53,6 +53,11 @@ public sealed class Node
 {
     public const string X = "x", Y = "y", Z = "z", Opacity = "opacity", Scale = "scale";
     public const string Rotation = "rotation", RotationX = "rotationX", RotationY = "rotationY";
+    public const string WidthTrack = "width", HeightTrack = "height", Progress = "progress";
+    public const string FillRed = "fillRed", FillGreen = "fillGreen", FillBlue = "fillBlue";
+
+    /// <summary>The value of the fill option for a node that has only an outline.</summary>
+    public const string NoFill = "none";
 
     public required NodeKind Kind { get; init; }
 
@@ -73,6 +78,22 @@ public sealed class Node
     public string Font { get; init; } = "";
 
     public bool Bold { get; init; }
+
+    /// <summary>The radius of the corners of a rectangle, in pixels.</summary>
+    public double Radius { get; init; }
+
+    /// <summary>The color of the outline of a rectangle or an ellipse. An empty value gives no outline.</summary>
+    public string Stroke { get; init; } = "";
+
+    /// <summary>The width of the outline, and the thickness of a line node, in pixels.</summary>
+    public double StrokeWidth { get; init; }
+
+    /// <summary>The end of a line node, relative to its position, which is its start.</summary>
+    public double EndX { get; init; }
+    public double EndY { get; init; }
+
+    /// <summary>True if a line node has an arrow head at its end.</summary>
+    public bool Arrow { get; init; }
 
     /// <summary>True if a text node with no font file uses the monospace typeface, for code.</summary>
     public bool Mono { get; init; }
@@ -126,6 +147,12 @@ public sealed class Node
         [Z] = new Track(0),
         [RotationX] = new Track(0),
         [RotationY] = new Track(0),
+        [WidthTrack] = new Track(0),
+        [HeightTrack] = new Track(0),
+        [Progress] = new Track(1),
+        [FillRed] = new Track(255),
+        [FillGreen] = new Track(255),
+        [FillBlue] = new Track(255),
     };
 
     public double Value(string property, double time) => Tracks[property].At(time);

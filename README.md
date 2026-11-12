@@ -67,6 +67,9 @@ scene("intro", s => {
 - `s.text(text, options)`, `s.rect(options)` and `s.ellipse(options)` add a node to the scene. The position of a node is its center.
 - Text uses the Inter typeface, which is inside Limelight, thus text has the same shapes and the same layout on each platform. `bold: true` uses the bold weight. `mono: true` uses the JetBrains Mono typeface, for code. `font: "assets/MyFont.ttf"` uses a font file.
 - A line break (`\n`) in a text starts a new line. `align: "left"` puts the left edge of each line at `x`, and `align: "right"` the right edge. `width` sets where a long line goes on to a new line at a space. `lineHeight` sets the distance between lines. A caption that is wider than the frame also goes on to a new line.
+- `s.rect()` and `s.ellipse()` accept `radius` for round corners, and `stroke` with `strokeWidth` for an outline. `fill: "none"` gives a node with only an outline.
+- `s.line({ x1, y1, x2, y2, thickness, arrow: true })` adds a line, with an arrow head at its end if you ask for one. An animation of `progress` from 0 to 1 makes the line grow from its start.
+- An animation can also change `width`, `height` and `fill`: `bar.to({ width: 800, fill: "#b7f04a" }, 1.5)`.
 - `s.image(path, options)` adds an image. The path is relative to the script. With no size, the node has the size of the image. With only `width` or only `height`, the other side keeps the shape.
 - `s.video(path, options)` adds a video that starts its playback at the cursor. `start` and `end` select a part of the source in seconds. With `loop: true`, the part starts again at its end. With no loop, the last frame stays.
 - `s.video(path, { audio: true })` also plays the audio of the video. That audio stops at the end of the scene.

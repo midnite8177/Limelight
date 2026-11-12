@@ -48,7 +48,14 @@ public static class Manifest
                 text = node.Kind == NodeKind.Text ? node.Text : null,
                 font = node.Font.Length > 0 ? Path.GetFileName(node.Font) : null,
                 bold = node.Bold ? true : (bool?)null,
-                fill = node.Kind is NodeKind.Image or NodeKind.Video ? null : node.Fill,
+                fill = node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Group ? null
+                    : node.Fill == Node.NoFill ? Node.NoFill
+                    : $"#{Part(node, Node.FillRed, time):x2}{Part(node, Node.FillGreen, time):x2}{Part(node, Node.FillBlue, time):x2}",
+                stroke = node.Stroke.Length > 0 ? node.Stroke : null,
+                radius = node.Radius > 0 ? node.Radius : (double?)null,
+                x2 = node.Kind == NodeKind.Line ? node.Value(Node.X, time) + node.EndX : (double?)null,
+                y2 = node.Kind == NodeKind.Line ? node.Value(Node.Y, time) + node.EndY : (double?)null,
+                progress = node.Kind == NodeKind.Line ? node.Value(Node.Progress, time) : (double?)null,
                 source = node.Source.Length > 0 ? node.Source : null,
                 sourceFrame = node.Kind == NodeKind.Video ? node.SourceFrame(time, timeline.Fps) : (int?)null,
                 x = node.Value(Node.X, time),
@@ -60,14 +67,16 @@ public static class Manifest
                 rotationX = node.Value(Node.RotationX, time) is var rx and not 0 ? rx : (double?)null,
                 rotationY = node.Value(Node.RotationY, time) is var ry and not 0 ? ry : (double?)null,
                 group = node.Parent is null ? (int?)null : scene!.Nodes.Index().First(n => n.Item == node.Parent).Index,
-                width = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Width, 1) : node.Width,
-                height = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Height, 1) : node.Height,
+                width = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Width, 1) : node.Kind is NodeKind.Line or NodeKind.Group ? (double?)null : node.Value(Node.WidthTrack, time),
+                height = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Height, 1) : node.Kind is NodeKind.Line or NodeKind.Group ? (double?)null : node.Value(Node.HeightTrack, time),
                 align = node.Kind == NodeKind.Text && node.Align != TextAlign.Center ? node.Align : (TextAlign?)null,
                 lines = node.Kind == NodeKind.Text && TextSize(node).Lines.Count > 1 ? TextSize(node).Lines.Count : (int?)null,
                 size = node.Kind == NodeKind.Text ? node.Size : (double?)null,
             }),
         }, StateOptions);
     }
+
+    private static int Part(Node node, string track, double time) => (int)Math.Clamp(Math.Round(node.Value(track, time)), 0, 255);
 
     /// <summary>The measured lines of a text node, with its own font.</summary>
     private static TextBlock TextSize(Node node)

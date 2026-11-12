@@ -188,7 +188,16 @@ public sealed class FrameRenderer : IDisposable
 
     private void DrawNode(Node node, double time, double drift, Matrix4x4 world, double opacity)
     {
-        using var paint = new SKPaint { IsAntialias = true, Color = Color(node.Kind is NodeKind.Image or NodeKind.Video ? "#ffffff" : node.Fill).WithAlpha((byte)Math.Round(opacity * 255)) };
+        var alpha = (byte)Math.Round(opacity * 255);
+        static byte Part(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
+        var fill = node.Kind is NodeKind.Image or NodeKind.Video
+            ? SKColors.White
+            : new SKColor(Part(node.Value(Node.FillRed, time)), Part(node.Value(Node.FillGreen, time)), Part(node.Value(Node.FillBlue, time)));
+        using var paint = new SKPaint { IsAntialias = true, Color = fill.WithAlpha(alpha) };
+        using var outline = node.Stroke.Length > 0 && node.StrokeWidth > 0
+            ? new SKPaint { IsAntialias = true, Color = Color(node.Stroke).WithAlpha(alpha), Style = SKPaintStyle.Stroke, StrokeWidth = (float)node.StrokeWidth }
+            : null;
+        var filled = node.Fill != Node.NoFill;
 
         _canvas.Save();
         var flat = node.Parent is null && node.Value(Node.Z, time) == 0 && node.Value(Node.RotationX, time) == 0 && node.Value(Node.RotationY, time) == 0;
@@ -209,15 +218,22 @@ public sealed class FrameRenderer : IDisposable
             return;
         }
 
-        var halfWidth = (float)node.Width / 2;
-        var halfHeight = (float)node.Height / 2;
+        float width = (float)node.Value(Node.WidthTrack, time), height = (float)node.Value(Node.HeightTrack, time);
+        float halfWidth = width / 2, halfHeight = height / 2;
         switch (node.Kind)
         {
             case NodeKind.Rect:
-                _canvas.DrawRect(-halfWidth, -halfHeight, (float)node.Width, (float)node.Height, paint);
+                var box = new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight);
+                var radius = (float)node.Radius;
+                if (filled) _canvas.DrawRoundRect(box, radius, radius, paint);
+                if (outline is not null) _canvas.DrawRoundRect(box, radius, radius, outline);
                 break;
             case NodeKind.Ellipse:
-                _canvas.DrawOval(0, 0, halfWidth, halfHeight, paint);
+                if (filled) _canvas.DrawOval(0, 0, halfWidth, halfHeight, paint);
+                if (outline is not null) _canvas.DrawOval(0, 0, halfWidth, halfHeight, outline);
+                break;
+            case NodeKind.Line:
+                DrawLine(node, time, paint);
                 break;
             case NodeKind.Image:
                 if (!_images.TryGetValue(node, out var image))
@@ -254,6 +270,39 @@ public sealed class FrameRenderer : IDisposable
                 break;
         }
         _canvas.Restore();
+    }
+
+    /// <summary>
+    /// Draws a line node from its start to the part of its length that the progress gives. An arrow head is a
+    /// triangle at the end of that part, thus the head moves with the line while the line grows.
+    /// </summary>
+    private void DrawLine(Node node, double time, SKPaint paint)
+    {
+        var progress = (float)Math.Clamp(node.Value(Node.Progress, time), 0, 1);
+        var length = MathF.Sqrt((float)(node.EndX * node.EndX + node.EndY * node.EndY));
+        if (progress <= 0 || length <= 0) return;
+
+        var thickness = (float)node.StrokeWidth;
+        float unitX = (float)node.EndX / length, unitY = (float)node.EndY / length;
+        var drawn = length * progress;
+        var head = node.Arrow ? Math.Min(thickness * 4, drawn) : 0;
+
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = thickness;
+        paint.StrokeCap = node.Arrow ? SKStrokeCap.Butt : SKStrokeCap.Round;
+        _canvas.DrawLine(0, 0, unitX * (drawn - head), unitY * (drawn - head), paint);
+        paint.Style = SKPaintStyle.Fill;
+
+        if (head <= 0) return;
+        float tipX = unitX * drawn, tipY = unitY * drawn;
+        float baseX = unitX * (drawn - head), baseY = unitY * (drawn - head);
+        var half = thickness * 2;
+        using var path = new SKPath();
+        path.MoveTo(tipX, tipY);
+        path.LineTo(baseX - unitY * half, baseY + unitX * half);
+        path.LineTo(baseX + unitY * half, baseY - unitX * half);
+        path.Close();
+        _canvas.DrawPath(path, paint);
     }
 
     /// <summary>
