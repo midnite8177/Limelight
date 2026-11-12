@@ -101,7 +101,7 @@ interface SceneNode {
   to(properties: Animated, seconds?: number, easing?: Easing): Animation;
 }
 
-/** A group draws nothing. The position and the rotation of its nodes are relative to the group. The group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. */
+/** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
   text(text: string, options?: TextOptions): SceneNode;
   rect(options?: ShapeOptions): SceneNode;

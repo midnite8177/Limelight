@@ -109,7 +109,13 @@ public sealed class FrameRenderer : IDisposable
             var opacity = parentOpacity * Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
             if (opacity <= 0) continue;
             if (node.Kind == NodeKind.Group)
-                DrawNodes(Children(node), time, drift, world, opacity, sort: true);
+            {
+                // Nodes that are all flat in the plane of their group have no depth sequence, thus they keep the
+                // sequence of the script. A sort is necessary only if a node has a depth or a turn out of that plane.
+                var children = Children(node);
+                var deep = children.Any(c => c.Value(Node.Z, time) != 0 || c.Value(Node.RotationX, time) != 0 || c.Value(Node.RotationY, time) != 0);
+                DrawNodes(children, time, drift, world, opacity, sort: deep);
+            }
             else
                 DrawNode(node, time, drift, world, opacity);
         }

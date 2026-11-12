@@ -138,6 +138,20 @@ public class PerspectiveTests : IDisposable
     }
 
     [Fact]
+    public void A_group_of_flat_nodes_keeps_the_sequence_of_the_script()
+    {
+        // The red node is nearer to the center of the frame than the blue node, and the script adds it first.
+        var pixels = Frame(Record("""
+            const g = s.group({ x: 300, y: 300 });
+            g.rect({ x: -60, y: -60, width: 120, height: 120, fill: '#ff0000' });
+            g.rect({ x: -30, y: -30, width: 120, height: 120, fill: '#0000ff' });
+            """));
+
+        Assert.Equal((0, 0, 255), Pixel(pixels, 250, 250));
+        Assert.Equal((255, 0, 0), Pixel(pixels, 190, 190));
+    }
+
+    [Fact]
     public void A_group_that_turns_half_way_shows_its_other_side()
     {
         var timeline = Record("""
