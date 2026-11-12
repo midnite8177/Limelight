@@ -73,11 +73,11 @@ scene("script", s => {
     '  s.waitForInput();',
     '});',
   ];
-  const size = 38, pitch = size * 1.8, lineY = i => 550 + (i - (code.length - 1) / 2) * pitch;
   s.rect({ x: 600, y: 520, width: 1060, height: 560, radius: 18, fill: C.panel });
   s.text("deck.js", { x: 100, y: 290, size: 36, bold: true, align: "left", fill: C.muted });
+  const codeText = s.text(code.join("\n"), { x: 100, y: 550, size: 38, mono: true, align: "left", lineHeight: 1.8, fill: C.text });
+  const lineY = i => codeText.lineBox(i).y;
   const mark = s.rect({ x: 600, y: lineY(0), width: 1030, height: 62, radius: 8, fill: C.lime, opacity: 0 });
-  s.text(code.join("\n"), { x: 100, y: 550, size, mono: true, align: "left", lineHeight: 1.8, fill: C.text });
 
   // The right side: the picture that the script makes.
   const cx = 1500, cy = 470;
@@ -129,9 +129,8 @@ scene("timeline", s => {
   const times = [580, 1090, 1600];
   const shots = ["what", "script", "pipeline"].map((name, i) => {
     const g = s.group({ x: times[i], y: 410, scale: 0.8, ...hidden });
-    const edge = g.rect({ width: 412, height: 237, radius: 8, fill: C.lime });
-    g.image(`assets/explainer-${name}.png`, { width: 400, height: 225 });
-    return { pop: () => g.to({ opacity: 1, scale: 1 }, 0.35, "easeOutCubic"), edge: fill => edge.to({ fill }, 0.3) };
+    const picture = g.image(`assets/explainer-${name}.png`, { width: 400, height: 225, radius: 8, stroke: C.lime, strokeWidth: 6 });
+    return { pop: () => g.to({ opacity: 1, scale: 1 }, 0.35, "easeOutCubic"), edge: stroke => picture.to({ stroke }, 0.3) };
   });
   const head = s.line({ x1: 380, y1: 560, x2: 380, y2: 800, thickness: 6, fill: C.lime, ...hidden });
   const formula = s.text("frame = draw(timeline, time)", { x: 960, y: 878, size: 60, mono: true, bold: true, fill: C.lime, ...hidden });
@@ -170,8 +169,10 @@ scene("pipeline", s => {
   const y = 460, ends = [290, 630];
   const arrow = (x1, y1, x2, y2) => s.line({ x1, y1, x2, y2, thickness: 6, arrow: true, fill: C.line, progress: 0 });
   const grow = line => line.to({ progress: 1 }, 0.3, "easeOutCubic");
-  const toTimeline = arrow(400, y, 480, y), toRenderer = arrow(840, y, 920, y);
-  const toOutputs = ends.map(end => arrow(1280, y, 1450, end));
+  const toTimeline = arrow(400, y, 472, y), toRenderer = arrow(840, y, 912, y);
+  // An arrow to an output goes right, then up or down, then right. It stops before the outline of the output box.
+  const turn = 1365;
+  const toOutputs = ends.map(end => s.line({ points: [[1280, y], [turn, y], [turn, end], [1438, end]], thickness: 6, arrow: true, fill: C.line, progress: 0 }));
 
   // Two dots go along the arrows as one, then each dot goes to one output.
   // The boxes come after the dots in the script, thus a dot goes behind a box.
@@ -201,16 +202,16 @@ scene("pipeline", s => {
   s.play(pop(renderer), show(notes[2]));
   s.wait(1.6);
   s.caption("The frames go to two outputs.");
-  s.play(...toOutputs.map(grow));
+  s.play(...toOutputs.map(line => line.to({ progress: 1 }, 0.5, "easeOutCubic")));
   s.stagger(0.15, ...outputs.map(pop));
   s.wait(0.8);
 
   s.play(...dots.map(dot => show(dot, 0.2)));
   move(660, 0.6);
   move(1100, 0.6);
-  move(1280, 0.25);
-  move(1450, 0.4, true);
-  move(1660, 0.3, true);
+  move(turn, 0.35);
+  move(turn, 0.3, true);
+  move(1660, 0.4, true);
   s.audio("assets/ding.m4a", { volume: 0.5 });
   s.play(...outputs.map(g => g.to({ scale: 1.07 }, 0.2)), ...dots.map(dot => dot.to({ opacity: 0 }, 0.2)));
   s.play(...outputs.map(g => g.to({ scale: 1 }, 0.3)));
@@ -282,16 +283,14 @@ scene("outputs", s => {
     g.text(title, { x: -360, y: -230, size: 64, bold: true, align: "left", fill: color });
     g.rect({ y: -90, width: 750, height: 160, radius: 12, fill: C.dark });
     g.text(commands, { x: -345, y: -90, size: 40, mono: true, align: "left", lineHeight: 1.7, fill: C.lime });
-    // A point is a group, thus one animation shows its dot and its text.
-    const rows = points.map((point, i) => {
-      const row = g.group({ y: 70 + i * 76, opacity: 0 });
-      row.ellipse({ x: -350, width: 16, height: 16, fill: color });
-      row.text(point, { x: -320, size: 40, align: "left", fill: C.text });
-      return row;
-    });
+    // The dot and the text of a point start together as one step of the stagger.
+    const rows = points.map((point, i) => [
+      g.ellipse({ x: -350, y: 70 + i * 76, width: 16, height: 16, fill: color, opacity: 0 }),
+      g.text(point, { x: -320, y: 70 + i * 76, size: 40, align: "left", fill: C.text, opacity: 0 }),
+    ]);
     return () => {
       s.play(g.to({ rotationY: 0, opacity: 1 }, 0.6, "easeOutCubic"));
-      s.stagger(0.85, ...rows.map(row => show(row, 0.35)));
+      s.stagger(0.85, ...rows.map(row => row.map(node => show(node, 0.35))));
     };
   };
   const mp4 = card(500, C.cyan, "Linear MP4", "limelight render deck.js\nlimelight captions deck.js",
@@ -319,7 +318,7 @@ scene("feedback", s => {
   const column = (x, command, detail, picture) => {
     const g = s.group({ x, y: 470, opacity: 0 });
     g.text(command, { y: -225, size: 36, mono: true, bold: true, fill: C.lime });
-    g.rect({ width: 552, height: 314, radius: 10, fill: C.dark, stroke: C.line });
+    g.rect({ width: 584, height: 314, radius: 10, fill: C.dark, stroke: C.line });
     picture(g);
     g.text(detail, { y: 210, size: 38, fill: C.text });
     return show(g, 0.5);
