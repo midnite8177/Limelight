@@ -24,10 +24,10 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
         scene("two", s => { s.ellipse({ x: 100, y: 50 }); s.wait(1); });
         """;
 
-    private (Timeline Script, Timeline Bundle) Compile()
+    private (Timeline Script, Timeline Bundle) Compile(bool withoutFfmpeg = false)
     {
         var script = ScriptHost.Record(Deck, media.Path);
-        Bundle.Write(script, _folder);
+        Bundle.Write(script, _folder, withoutFfmpeg);
         return (script, Bundle.Read(_folder));
     }
 
@@ -96,9 +96,32 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_bundle_gives_the_same_audio_as_the_script()
+    public void A_bundle_with_compressed_audio_sounds_at_the_same_times_as_the_script()
     {
         var (script, bundle) = Compile();
+        Assert.EndsWith(".m4a", bundle.Audio[0].Source);
+
+        static double Level(byte[] pcm, double from, double to)
+        {
+            double sum = 0;
+            int first = (int)(from * AudioMix.SampleRate) * 4, last = (int)(to * AudioMix.SampleRate) * 4;
+            for (var i = first; i < last; i += 2) sum += Math.Pow(BitConverter.ToInt16(pcm, i), 2);
+            return Math.Sqrt(sum / ((last - first) / 2));
+        }
+
+        var expected = AudioMix.Pcm(script);
+        var actual = AudioMix.Pcm(bundle);
+
+        Assert.Equal(expected.Length, actual.Length);
+        Assert.Equal(1, Level(actual, 0.3, 0.9) / Level(expected, 0.3, 0.9), 1);
+        Assert.Equal(1, Level(actual, 0.05, 0.15) / Level(expected, 0.05, 0.15), 1);
+        Assert.InRange(Level(actual, 1.1, 2.9), 0, 30);
+    }
+
+    [Fact]
+    public void A_bundle_for_no_ffmpeg_gives_the_same_audio_as_the_script()
+    {
+        var (script, bundle) = Compile(withoutFfmpeg: true);
 
         var expected = AudioMix.Pcm(script);
         var actual = AudioMix.Pcm(bundle);
@@ -127,9 +150,9 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_bundle_draws_its_frames_and_reads_its_audio_on_a_computer_with_no_ffmpeg()
+    public void A_bundle_for_no_ffmpeg_draws_its_frames_and_reads_its_audio_on_a_computer_with_no_ffmpeg()
     {
-        Compile();
+        Compile(withoutFfmpeg: true);
         var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
         {
             RedirectStandardOutput = true,
@@ -152,9 +175,47 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_frame_file_gives_each_frame_by_its_index_in_any_sequence()
+    public void A_bundle_holds_a_video_part_as_a_compressed_video_with_the_exact_frame_count_of_the_part()
     {
         var (_, bundle) = Compile();
+        var node = bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video);
+
+        Assert.EndsWith(".mp4", node.Source);
+        Assert.Equal(1, MediaProbe.Video(node.Source).Duration, 2);
+        Assert.Equal((60, 30), (MediaProbe.Video(node.Source).Width, MediaProbe.Video(node.Source).Height));
+    }
+
+    [Fact]
+    public void A_video_in_a_bundle_plays_its_loop_many_times_in_step_with_the_timeline()
+    {
+        var script = ScriptHost.Record("""
+            presentation({ width: 64, height: 32, fps: 10 });
+            scene('one', s => { s.video('red-blue.mp4', { x: 32, y: 16, width: 64, loop: true }); s.wait(9); });
+            """, media.Path);
+        Bundle.Write(script, _folder);
+        using var renderer = new FrameRenderer(Bundle.Read(_folder));
+        renderer.Prepare();
+
+        bool Blue(double time)
+        {
+            var pixels = renderer.Render(time);
+            return pixels[(16 * 64 + 32) * 4 + 2] > 180;
+        }
+
+        // The video is red for the first second of each two seconds, then blue.
+        for (var frame = 0; frame < 90; frame++)
+            Assert.True(Blue(frame / 10.0) == (frame / 10 % 2 == 1), $"Frame {frame} has the incorrect color.");
+
+        // A seek into the middle of the loop, then playback through the end of the loop.
+        Assert.True(Blue(3.5));
+        for (var frame = 36; frame < 70; frame++)
+            Assert.True(Blue(frame / 10.0) == (frame / 10 % 2 == 1), $"Frame {frame} after the seek has the incorrect color.");
+    }
+
+    [Fact]
+    public void A_frame_file_gives_each_frame_by_its_index_in_any_sequence()
+    {
+        var (_, bundle) = Compile(withoutFfmpeg: true);
         var path = bundle.Scenes[0].Nodes.Single(n => n.Kind == NodeKind.Video).Source;
         using var pack = new FramePack(path);
 

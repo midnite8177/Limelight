@@ -86,14 +86,7 @@ public sealed class FrameRenderer : IDisposable
                 _canvas.DrawImage(image, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
                 break;
             case NodeKind.Video:
-                if (!_videos.TryGetValue(node, out var video))
-                {
-                    var (width, height) = VideoSource.FrameSize(node);
-                    video = node.Source.EndsWith(FramePack.Extension, StringComparison.OrdinalIgnoreCase)
-                        ? new FramePack(node.Source)
-                        : new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
-                    _videos[node] = video;
-                }
+                var video = Video(node);
                 using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(node.Ambient ? time + drift : time, _timeline.Fps))))
                     _canvas.DrawImage(frame, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
                 break;
@@ -107,6 +100,26 @@ public sealed class FrameRenderer : IDisposable
                 break;
         }
         _canvas.Restore();
+    }
+
+    private IFrameSource Video(Node node)
+    {
+        if (_videos.TryGetValue(node, out var video)) return video;
+        var (width, height) = VideoSource.FrameSize(node);
+        var fps = _timeline.Fps;
+        return _videos[node] = node.Source.EndsWith(FramePack.Extension, StringComparison.OrdinalIgnoreCase)
+            ? new FramePack(node.Source)
+            : new VideoSource(node.Source, node.SourceStart, width, height, fps, node.Prepared, node.Loop ? node.SourceFrameCount(fps) : 0);
+    }
+
+    /// <summary>
+    /// Opens each video before the first frame, thus the first frame of a video node has no delay. A live player
+    /// calls this one time before the playback starts.
+    /// </summary>
+    public void Prepare()
+    {
+        foreach (var node in _timeline.Scenes.SelectMany(s => s.Nodes).Where(n => n.Kind == NodeKind.Video))
+            if (Video(node) is VideoSource source) source.Warm();
     }
 
     private static SKColor Color(string text) =>

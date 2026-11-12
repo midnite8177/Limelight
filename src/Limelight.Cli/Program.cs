@@ -14,8 +14,9 @@ public static class Cli
               Render the presentation to an MP4 file.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
-          limelight compile <script.js> [-o <bundle folder>]
+          limelight compile <script.js> [-o <bundle folder>] [--no-ffmpeg]
               Write a bundle: the timeline as data and the assets prepared for the live player.
+              With --no-ffmpeg, the bundle plays on a computer that has no ffmpeg, but it is many times larger.
           limelight present <source>
               Show the presentation in a full-screen live player.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
@@ -94,7 +95,7 @@ public static class Cli
                     return 0;
                 case "compile":
                     var folder = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".limelight");
-                    Bundle.Write(timeline, folder);
+                    Bundle.Write(timeline, folder, withoutFfmpeg: args.Contains("--no-ffmpeg"));
                     output.WriteLine($"Wrote {folder}: {Directory.GetFiles(folder).Length} files, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
                     return 0;
                 case "bench":

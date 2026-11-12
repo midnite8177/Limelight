@@ -16,6 +16,7 @@ public static class Bench
         var times = new double[timeline.FrameCount];
         using (var renderer = new FrameRenderer(timeline))
         {
+            renderer.Prepare();
             for (var frame = 0; frame < times.Length; frame++)
             {
                 var start = Stopwatch.GetTimestamp();

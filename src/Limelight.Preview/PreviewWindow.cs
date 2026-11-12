@@ -137,6 +137,7 @@ public static unsafe class PreviewWindow
                     shown = timeline;
                     frames?.Dispose();
                     frames = new FrameRenderer(timeline);
+                    if (present) frames.Prepare();
                     loaded = true;
                     if (audio.Load(timeline) is { } audioError) log.WriteLine(audioError);
                     if (resize)

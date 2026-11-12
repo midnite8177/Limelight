@@ -36,10 +36,16 @@ public static class Bundle
     public static bool IsBundle(string path) => File.Exists(Path.Combine(path, TimelineFile));
 
     /// <summary>
-    /// Writes the bundle. Each video part becomes a frame file at the size of its node and at the frame rate of the
-    /// timeline. Each audio part becomes a file of samples in the format of the mixer.
+    /// Writes the bundle. Each video part becomes a video file at the size of its node and at the frame rate of the
+    /// timeline, with only the frames of the part. Each audio part becomes a compressed audio file.
     /// </summary>
-    public static void Write(Timeline timeline, string folder)
+    /// <param name="timeline">The timeline to write.</param>
+    /// <param name="folder">The folder of the bundle.</param>
+    /// <param name="withoutFfmpeg">
+    /// True to write a bundle that plays on a computer with no ffmpeg. Each video part is then a frame file and each
+    /// audio part is a file of samples. These files are many times larger than compressed files.
+    /// </param>
+    public static void Write(Timeline timeline, string folder, bool withoutFfmpeg = false)
     {
         Directory.CreateDirectory(folder);
         var files = new Dictionary<string, string>();
@@ -62,11 +68,21 @@ public static class Bundle
             else if (node.Kind == NodeKind.Video)
             {
                 var (width, height) = VideoSource.FrameSize(node);
-                source = Prepare($"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}", FramePack.Extension, path =>
-                {
-                    using var frames = new VideoSource(node.Source, node.SourceStart, width, height, timeline.Fps);
-                    FramePack.Write(path, frames, width, height, node.SourceFrameCount(timeline.Fps));
-                });
+                var count = node.SourceFrameCount(timeline.Fps);
+                var key = $"video|{node.Source}|{N(node.SourceStart)}|{N(node.SourceEnd)}|{width}x{height}";
+                source = withoutFfmpeg
+                    ? Prepare(key, FramePack.Extension, path =>
+                    {
+                        using var frames = new VideoSource(node.Source, node.SourceStart, width, height, timeline.Fps);
+                        FramePack.Write(path, frames, width, height, count);
+                    })
+                    // The file has the exact frame count of the part, thus a loop of the file stays in step with the
+                    // timeline. A keyframe at each half second keeps a seek fast.
+                    : Prepare(key, ".mp4", path => Ffmpeg(
+                        "-ss", N(node.SourceStart), "-i", node.Source, "-an",
+                        "-vf", $"scale={width}:{height},fps={timeline.Fps},tpad=stop_mode=clone:stop=-1",
+                        "-frames:v", N(count), "-c:v", "libx264", "-crf", "18", "-bf", "0",
+                        "-g", N(Math.Max(1, timeline.Fps / 2)), "-pix_fmt", "yuv420p", path));
             }
             return new NodeData(node.Kind, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient,
@@ -76,9 +92,12 @@ public static class Bundle
 
         ClipData Clip(AudioClip clip)
         {
-            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", ".wav", path => Ffmpeg(
+            string[] codec = withoutFfmpeg ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", "192k"];
+            var source = Prepare($"audio|{clip.Source}|{N(clip.SourceStart)}|{N(clip.SourceEnd)}", withoutFfmpeg ? ".wav" : ".m4a", path => Ffmpeg(
+            [
                 "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
-                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-c:a", "pcm_s16le", path));
+                "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), .. codec, path,
+            ]));
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
         }
 
@@ -126,6 +145,7 @@ public static class Bundle
                 SourceEnd = node.SourceEnd,
                 Loop = node.Loop,
                 Ambient = node.Ambient,
+                Prepared = node.Kind == NodeKind.Video,
             };
             foreach (var (name, track) in node.Tracks)
             {

@@ -14,7 +14,9 @@ Limelight has three outputs.
 2. **The MP4 with frame control.** The same MP4 holds the marks in its manifest. A player can stop at the hold marks and repeat the loops in the file. Limelight does not have this player yet.
 3. **A live presentation.** `compile` writes a bundle folder, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
 
-A bundle holds each video part as a frame file and each audio part as samples. The live player thus needs no ffmpeg, and a loop, a seek and the first frame of a video all cost the same. A frame file is much larger than its video: about 1 MB for each second at 1280 by 720.
+A bundle is small enough to share. It holds each video part as a compressed video at the size of its node, with only the frames of the part, and each audio part as a compressed audio file. The live player decodes them with ffmpeg, which must be on PATH. It starts the ffmpeg process of each video before the playback starts, and one process plays a loop again and again, thus the start and the loop of a video have no delay.
+
+`compile --no-ffmpeg` writes a bundle that plays on a computer with no ffmpeg. It holds frame files and raw samples, and it is about seven times larger.
 
 `bench` draws each frame of a script or a bundle and prints the draw time. Use it to see if a presentation keeps its frame rate on a computer.
 
