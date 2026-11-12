@@ -11,7 +11,7 @@ public static class VideoEncoder
         if (timeline.FrameCount == 0)
             throw new ScriptException("The presentation has no frames. Add a scene that has a duration.");
 
-        var start = new ProcessStartInfo("ffmpeg")
+        var start = new ProcessStartInfo(Tools.Ffmpeg)
         {
             RedirectStandardInput = true,
             RedirectStandardError = true,
@@ -42,7 +42,7 @@ public static class VideoEncoder
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+            throw new ScriptException(Tools.Missing("ffmpeg"), e);
         }
 
         using (process)

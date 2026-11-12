@@ -12,11 +12,13 @@ Limelight has three outputs.
 
 1. **A linear MP4.** `render` writes it. It plays in all video players.
 2. **The MP4 with frame control.** The same MP4 holds the marks in its manifest. A player can stop at the hold marks and repeat the loops in the file. Limelight does not have this player yet.
-3. **A live presentation.** `compile` writes a bundle folder, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
+3. **A live presentation.** `compile` writes a bundle file, and `present` shows it in a full-screen player that draws each frame. Ambient videos and audio continue while the playback waits at a mark.
 
 A bundle is small enough to share. It holds each video part as a compressed video at the size of its node, with only the frames of the part, and each audio part as a compressed audio file. The live player decodes them with ffmpeg, which must be on PATH. It starts the ffmpeg process of each video before the playback starts, and one process plays a loop again and again, thus the start and the loop of a video have no delay.
 
 `compile --no-ffmpeg` writes a bundle that plays on a computer with no ffmpeg. It holds frame files and raw samples, and it is about seven times larger.
+
+A bundle is one file. `package` writes a folder for a computer that has no Limelight and no .NET: a player program for one platform, and the bundle file. A double click on the player starts the presentation. The player is about 44 MB, because it holds the .NET runtime.
 
 `bench` draws each frame of a script or a bundle and prints the draw time. Use it to see if a presentation keeps its frame rate on a computer.
 
@@ -32,6 +34,7 @@ limelight render examples/hello.js -o out/hello.mp4
 limelight render examples/media.js -o out/media.mp4   # an image, two video nodes, music and a sound
 limelight preview examples/space.js            # a scene that stays alive while it waits for an input
 limelight compile examples/space.js -o out/space.limelight
+limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight bench out/space.limelight             # the draw time of each frame
 limelight sheet examples/hello.js -o out/sheet.png

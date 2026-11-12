@@ -115,7 +115,7 @@ public sealed class AudioMixer
         if (clip.SourceStart == 0 && ReadWave(clip.Source) is { } wave)
             return wave.AsSpan(0, Math.Min(wave.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();
 
-        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         string[] arguments =
         [
             "-v", "error", "-nostdin",
@@ -137,7 +137,7 @@ public sealed class AudioMixer
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+            throw new ScriptException(Tools.Missing("ffmpeg"), e);
         }
     }
 

@@ -234,6 +234,51 @@ public class BundleTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
+    public void A_bundle_file_holds_the_full_bundle_in_one_file()
+    {
+        var script = ScriptHost.Record(Deck, media.Path);
+        var file = Path.Combine(_folder, "deck" + Bundle.Extension);
+
+        Bundle.WriteFile(script, file);
+        var bundle = Bundle.Read(file);
+
+        Assert.True(Bundle.IsBundle(file));
+        Assert.Single(Directory.GetFileSystemEntries(_folder));
+        Assert.Equal(script.Marks, bundle.Marks);
+        using var renderer = new FrameRenderer(bundle);
+        var pixels = renderer.Render(0.7);
+        Assert.True(pixels[(30 * 200 + 150) * 4 + 2] > 180);
+        Assert.Contains(AudioMix.Pcm(bundle), b => b != 0);
+    }
+
+    [Fact]
+    public void A_file_that_is_not_a_bundle_file_is_not_a_bundle()
+    {
+        var file = Path.Combine(_folder, "notes" + Bundle.Extension);
+        File.WriteAllText(file, "This is not an archive.");
+
+        Assert.False(Bundle.IsBundle(file));
+    }
+
+    [Fact]
+    public void A_player_finds_the_bundle_file_with_its_own_name_first()
+    {
+        File.WriteAllText(Path.Combine(_folder, "deck.limelight"), "");
+        File.WriteAllText(Path.Combine(_folder, "other.limelight"), "");
+
+        Assert.Equal(Path.Combine(_folder, "deck.limelight"), Player.FindBundle(_folder, Path.Combine(_folder, "deck.exe")));
+        Assert.Null(Player.FindBundle(_folder, Path.Combine(_folder, "player")));
+    }
+
+    [Fact]
+    public void A_player_finds_the_only_bundle_file_in_its_folder()
+    {
+        File.WriteAllText(Path.Combine(_folder, "deck.limelight"), "");
+
+        Assert.Equal(Path.Combine(_folder, "deck.limelight"), Player.FindBundle(_folder, Path.Combine(_folder, "player")));
+    }
+
+    [Fact]
     public void A_folder_that_is_not_a_bundle_gives_an_error()
     {
         var error = new StringWriter();

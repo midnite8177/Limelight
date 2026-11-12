@@ -26,6 +26,10 @@ public static unsafe class PreviewWindow
         Escape                       Close the presentation.
         """;
 
+    /// <summary>Shows an error message in a dialog. A player has no terminal, thus this is its only way to report an error.</summary>
+    public static void ShowError(string title, string message) =>
+        SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags.SDL_MESSAGEBOX_ERROR, title, message, null);
+
     private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(200);
 
     /// <param name="session">The session that holds the timeline.</param>
@@ -139,7 +143,11 @@ public static unsafe class PreviewWindow
                     frames = new FrameRenderer(timeline);
                     if (present) frames.Prepare();
                     loaded = true;
-                    if (audio.Load(timeline) is { } audioError) log.WriteLine(audioError);
+                    if (audio.Load(timeline) is { } audioError)
+                    {
+                        if (present) throw new ScriptException(audioError);
+                        log.WriteLine(audioError);
+                    }
                     if (resize)
                     {
                         if (texture != null) SDL_DestroyTexture(texture);

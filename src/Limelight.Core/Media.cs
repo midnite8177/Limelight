@@ -43,7 +43,7 @@ public static class MediaProbe
 
     private static JsonDocument Probe(string path, string stream, string entries)
     {
-        var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffprobe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in (string[])["-v", "error", "-select_streams", stream, "-show_entries", entries, "-of", "json", path])
             start.ArgumentList.Add(argument);
 
@@ -59,7 +59,7 @@ public static class MediaProbe
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            throw new ScriptException("Limelight cannot start ffprobe. Install ffmpeg and make sure that it is on PATH.", e);
+            throw new ScriptException(Tools.Missing("ffprobe"), e);
         }
 
         return JsonDocument.Parse(text);
@@ -159,7 +159,7 @@ public sealed class VideoSource : IFrameSource
     private void Restart(int index)
     {
         Stop();
-        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardOutput = true, UseShellExecute = false };
         var time = (_start + (double)index / _fps).ToString("0.######", CultureInfo.InvariantCulture);
         // ffmpeg cannot seek and play in a loop in one process: each loop then starts at the seek time.
         string[] input = _loopFrames > 0 && index == 0 ? ["-stream_loop", "-1", "-i", _path] : ["-ss", time, "-i", _path];
@@ -172,7 +172,7 @@ public sealed class VideoSource : IFrameSource
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+            throw new ScriptException(Tools.Missing("ffmpeg"), e);
         }
         _current = index - 1;
     }

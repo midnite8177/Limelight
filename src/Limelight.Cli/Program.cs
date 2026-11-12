@@ -8,15 +8,18 @@ public static class Cli
 {
     private const string Usage = """
         Usage:
-          A <source> is a script file or a bundle folder.
+          A <source> is a script file or a bundle file.
 
           limelight render <source> [-o <output.mp4>]
               Render the presentation to an MP4 file.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
-          limelight compile <script.js> [-o <bundle folder>] [--no-ffmpeg]
+          limelight compile <script.js> [-o <bundle file>] [--no-ffmpeg]
               Write a bundle: the timeline as data and the assets prepared for the live player.
               With --no-ffmpeg, the bundle plays on a computer that has no ffmpeg, but it is many times larger.
+          limelight package <source> [--target <win-x64|osx-arm64|linux-x64>] [-o <folder>] [--no-ffmpeg] [--ffmpeg <program>]
+              Write a folder with a player program and the presentation, for a computer that has no Limelight.
+              With --ffmpeg, copy that ffmpeg program into the folder. With --no-ffmpeg, the presentation needs no ffmpeg.
           limelight present <source>
               Show the presentation in a full-screen live player.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
@@ -42,7 +45,7 @@ public static class Cli
             var scriptPath = args[1];
             var isBundle = Bundle.IsBundle(scriptPath);
             if (!isBundle && !File.Exists(scriptPath))
-                throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle folder.");
+                throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle.");
             Timeline Load() => isBundle
                 ? Bundle.Read(scriptPath)
                 : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
@@ -94,12 +97,18 @@ public static class Cli
                     output.WriteLine($"Wrote {sheet}: {sheetTimes.Count} frames.");
                     return 0;
                 case "compile":
-                    var folder = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".limelight");
-                    Bundle.Write(timeline, folder, withoutFfmpeg: args.Contains("--no-ffmpeg"));
-                    output.WriteLine($"Wrote {folder}: {Directory.GetFiles(folder).Length} files, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
+                    var bundle = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, Bundle.Extension);
+                    Bundle.WriteFile(timeline, bundle, withoutFfmpeg: args.Contains("--no-ffmpeg"));
+                    output.WriteLine($"Wrote {bundle}: {new FileInfo(bundle).Length / 1024.0 / 1024.0:0.0} MB, {timeline.Scenes.Count} scenes, {timeline.Duration:0.##} seconds.");
                     return 0;
                 case "bench":
                     output.WriteLine(Bench.Run(timeline));
+                    return 0;
+                case "package":
+                    var target = Option(args, "--target") ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+                    var title = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(scriptPath));
+                    var package = Option(args, "-o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scriptPath))!, $"{title}-{target}");
+                    Packager.Write(timeline, title, target, package, args.Contains("--no-ffmpeg"), Option(args, "--ffmpeg"), output);
                     return 0;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at

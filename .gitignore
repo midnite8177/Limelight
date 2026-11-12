@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Limelight render output
 out/
+
+# Player programs that the package command builds
+artifacts/

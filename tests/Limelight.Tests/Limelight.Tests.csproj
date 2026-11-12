@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Limelight.Core\Limelight.Core.csproj" />
     <ProjectReference Include="..\..\src\Limelight.Cli\Limelight.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Limelight.Player\Limelight.Player.csproj" />
   </ItemGroup>
 
 </Project>

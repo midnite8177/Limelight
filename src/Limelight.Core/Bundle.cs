@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -33,7 +36,64 @@ public static class Bundle
         int Version, int Width, int Height, int Fps, string Background,
         List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio);
 
-    public static bool IsBundle(string path) => File.Exists(Path.Combine(path, TimelineFile));
+    /// <summary>The extension of a bundle file.</summary>
+    public const string Extension = ".limelight";
+
+    /// <summary>True if the path is a bundle file or a bundle folder.</summary>
+    public static bool IsBundle(string path) => File.Exists(Path.Combine(path, TimelineFile)) || IsBundleFile(path);
+
+    private static bool IsBundleFile(string path)
+    {
+        if (!File.Exists(path) || !path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            using var archive = ZipFile.OpenRead(path);
+            return archive.GetEntry(TimelineFile) is not null;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Writes the bundle as one file. The file is a ZIP archive of the bundle folder with no compression, because the
+    /// video and the audio in it are compressed already.
+    /// </summary>
+    public static void WriteFile(Timeline timeline, string file, bool withoutFfmpeg = false)
+    {
+        var folder = Directory.CreateTempSubdirectory("limelight-bundle").FullName;
+        try
+        {
+            Write(timeline, folder, withoutFfmpeg);
+            File.Delete(file);
+            ZipFile.CreateFromDirectory(folder, file, CompressionLevel.NoCompression, includeBaseDirectory: false);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Extracts a bundle file to a folder in the temporary directory of the computer and returns the folder. A file
+    /// that did not change since the last call uses the same folder again.
+    /// </summary>
+    private static string Extract(string file)
+    {
+        var info = new FileInfo(file);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}")))[..16];
+        var folder = Path.Combine(Path.GetTempPath(), "limelight", key);
+        if (File.Exists(Path.Combine(folder, TimelineFile))) return folder;
+
+        // The timeline file goes last, thus a folder that has it is complete.
+        var partial = folder + ".partial";
+        if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
+        ZipFile.ExtractToDirectory(file, partial);
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        Directory.Move(partial, folder);
+        return folder;
+    }
 
     /// <summary>
     /// Writes the bundle. Each video part becomes a video file at the size of its node and at the frame rate of the
@@ -108,9 +168,10 @@ public static class Bundle
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
-    /// <summary>Reads the timeline of a bundle.</summary>
+    /// <summary>Reads the timeline of a bundle file or a bundle folder.</summary>
     public static Timeline Read(string folder)
     {
+        if (IsBundleFile(folder)) folder = Extract(folder);
         var path = Path.Combine(folder, TimelineFile);
         if (!File.Exists(path))
             throw new ScriptException($"\"{folder}\" is not a bundle, because it has no {TimelineFile} file.");
@@ -165,7 +226,7 @@ public static class Bundle
 
     private static void Ffmpeg(params string[] arguments)
     {
-        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in (string[])["-v", "error", "-nostdin", "-y", .. arguments]) start.ArgumentList.Add(argument);
         try
         {
@@ -177,7 +238,7 @@ public static class Bundle
         }
         catch (System.ComponentModel.Win32Exception e)
         {
-            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+            throw new ScriptException(Tools.Missing("ffmpeg"), e);
         }
     }
 
