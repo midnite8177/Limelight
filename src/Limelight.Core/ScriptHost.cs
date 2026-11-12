@@ -72,6 +72,7 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Scene> _scenes = [];
     private readonly List<Mark> _marks = [];
     private readonly List<AudioClip> _audio = [];
+    private readonly List<Caption> _captions = [];
     private int _width = 1920, _height = 1080, _fps = 30;
     private string _background = "#000000";
     private double _cursor;
@@ -102,6 +103,8 @@ internal sealed class Recorder(string baseDirectory)
     {
         _scenes.Add(new Scene(scene.Name, scene.Start, scene.Cursor, scene.Nodes));
         _cursor = scene.Cursor;
+        // A caption with no duration stops at the end of its scene.
+        _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = scene.Cursor } : c));
         // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
         _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, scene.Cursor)));
     }
@@ -122,7 +125,20 @@ internal sealed class Recorder(string baseDirectory)
     private Timeline Timeline() => new(_width, _height, _fps, _background, _scenes, _marks)
     {
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
+        Captions = Captions(),
     };
+
+    /// <summary>Makes sure that only one caption shows at a time: a caption stops where the subsequent caption starts.</summary>
+    private Caption[] Captions()
+    {
+        var sorted = _captions.OrderBy(c => c.Start).ToArray();
+        for (var i = 0; i < sorted.Length; i++)
+        {
+            var end = Math.Min(sorted[i].End, i + 1 < sorted.Length ? sorted[i + 1].Start : _cursor);
+            sorted[i] = sorted[i] with { End = Math.Round(end, 6) };
+        }
+        return [.. sorted.Where(c => c.Text.Length > 0 && c.End > c.Start)];
+    }
 
     private static AudioClip Limit(AudioClip clip, double end) =>
         clip with { Duration = Math.Round(Math.Min(clip.Duration, end - clip.Time), 6) };
@@ -146,6 +162,7 @@ public sealed class SceneRecorder
     internal double Cursor { get; private set; }
     internal List<Node> Nodes { get; } = [];
     internal List<AudioClip> NodeAudio { get; } = [];
+    internal List<Caption> Captions { get; } = [];
 
     public NodeHandle Text(string text, JsValue? options = null) => Add(NodeKind.Text, text, options);
 
@@ -220,6 +237,17 @@ public sealed class SceneRecorder
     private void Advance(double seconds) => Cursor = Math.Round(Cursor + seconds, 6);
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
+
+    /// <summary>
+    /// Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the
+    /// subsequent caption or the end of the scene. An empty text stops the current caption.
+    /// </summary>
+    public void Caption(string text, JsValue? seconds = null)
+    {
+        var duration = seconds is not null && seconds.IsNumber() ? seconds.AsNumber() : double.PositiveInfinity;
+        if (duration <= 0) throw new ScriptException("caption() needs a duration of more than zero.");
+        Captions.Add(new Caption(text.Trim(), Cursor, Cursor + duration));
+    }
 
     /// <summary>
     /// Sets a choice mark at the cursor. The argument gives a scene name for each key. A key is one letter or one

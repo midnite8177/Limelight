@@ -17,6 +17,7 @@ public static unsafe class PreviewWindow
         Up, Down     Move to the earlier scene or to the next scene.
         Home         Move to the start.
         R            Run the script again.
+        C            Show or hide the captions.
         Letter or digit  Select a scene at a choice mark. Space continues with the scene that follows.
         Escape       Close the preview.
         """;
@@ -24,6 +25,7 @@ public static unsafe class PreviewWindow
     public const string PresentKeys = """
         Space, Right, Enter, click   Continue from a hold mark or from a loop.
         Letter or digit              Select a scene at a choice mark.
+        C                            Show or hide the captions.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -41,7 +43,8 @@ public static unsafe class PreviewWindow
     /// True for a presentation to an audience: full screen, no progress bar, no reload, and the playback starts
     /// immediately. False for a preview.
     /// </param>
-    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present)
+    /// <param name="captions">True to show the captions when the window opens. The C key changes this.</param>
+    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false)
     {
         var scriptPath = sourcePath;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
@@ -87,6 +90,12 @@ public static unsafe class PreviewWindow
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
                         && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
                         continue;
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_C)
+                    {
+                        captions = !captions;
+                        if (frames is not null) frames.ShowCaptions = captions;
+                        continue;
+                    }
                     if (present)
                     {
                         if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN) session.Continue();
@@ -146,7 +155,7 @@ public static unsafe class PreviewWindow
                     var resize = shown is null || shown.Width != timeline.Width || shown.Height != timeline.Height;
                     shown = timeline;
                     frames?.Dispose();
-                    frames = new FrameRenderer(timeline);
+                    frames = new FrameRenderer(timeline) { ShowCaptions = captions };
                     if (present) frames.Prepare();
                     loaded = true;
                     if (audio.Load(timeline) is { } audioError)

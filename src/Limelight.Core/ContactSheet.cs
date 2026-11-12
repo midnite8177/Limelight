@@ -22,7 +22,7 @@ public static class ContactSheet
             .Distinct().Order().ToArray();
     }
 
-    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4)
+    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4, bool captions = false)
     {
         if (times.Count == 0) throw new ScriptException("The sheet has no frames. Add a scene that has a duration.");
         columns = Math.Min(columns, times.Count);
@@ -33,7 +33,7 @@ public static class ContactSheet
 
         using var sheet = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using var canvas = new SKCanvas(sheet);
-        using var renderer = new FrameRenderer(timeline);
+        using var renderer = new FrameRenderer(timeline) { ShowCaptions = captions };
         using var font = new SKFont(Fonts.Default(), 16);
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var hold = new SKPaint { IsAntialias = true, Color = new SKColor(255, 176, 0) };

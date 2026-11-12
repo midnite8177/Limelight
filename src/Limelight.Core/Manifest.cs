@@ -25,6 +25,7 @@ public static class Manifest
         timeline.Duration,
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
+        captions = timeline.Captions.Count > 0 ? timeline.Captions : null,
         audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),
     }, Options);
 
@@ -36,6 +37,7 @@ public static class Manifest
         {
             time,
             scene = scene?.Name,
+            caption = timeline.CaptionAt(time)?.Text,
             mark = timeline.Marks.Where(m => m.Time == time).Select(m => (MarkKind?)m.Kind).FirstOrDefault(),
             loop = timeline.Marks.Where(m => m.LoopStart <= time && time < m.Time).Select(m => new { start = m.LoopStart, end = m.Time }).FirstOrDefault(),
             nodes = (scene?.Nodes ?? []).Select((node, index) => new

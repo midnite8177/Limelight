@@ -34,7 +34,7 @@ public static class Bundle
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background,
-        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio);
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions);
 
     /// <summary>The extension of a bundle file.</summary>
     public const string Extension = ".limelight";
@@ -179,7 +179,8 @@ public static class Bundle
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
             [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
             [.. timeline.Marks],
-            [.. timeline.Audio.Select(Clip)]);
+            [.. timeline.Audio.Select(Clip)],
+            [.. timeline.Captions]);
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
@@ -236,6 +237,7 @@ public static class Bundle
             [.. data.Scenes.Select(s => new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(Node)]))],
             data.Marks ?? [])
         {
+            Captions = data.Captions ?? [],
             Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
         };
     }

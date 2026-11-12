@@ -10,8 +10,10 @@ public static class Cli
         Usage:
           A <source> is a script file or a bundle file.
 
-          limelight render <source> [-o <output.mp4>]
-              Render the presentation to an MP4 file.
+          limelight render <source> [-o <output.mp4>] [--captions]
+              Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
+              With --captions, the captions are a part of the picture.
+              The preview, present, frame and sheet commands also accept --captions.
           limelight preview <script.js>
               Open a window that shows the presentation and runs the script again when the file changes.
           limelight compile <script.js> [-o <bundle file>]
@@ -25,6 +27,8 @@ public static class Cli
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
           limelight sheet <source> [--count <frames>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
+          limelight captions <source> [-o <file.srt or file.vtt>]
+              Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
           limelight bench <source>
@@ -64,10 +68,11 @@ public static class Cli
                 ? Bundle.Read(scriptPath)
                 : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
 
+            var showCaptions = args.Contains("--captions");
             if (args[0] == "preview")
             {
                 output.WriteLine(PreviewWindow.PreviewKeys);
-                PreviewWindow.Run(new PreviewSession(Load), scriptPath, output, present: false);
+                PreviewWindow.Run(new PreviewSession(Load), scriptPath, output, present: false, captions: showCaptions);
                 return 0;
             }
             if (args[0] == "present")
@@ -75,7 +80,7 @@ public static class Cli
                 var session = new PreviewSession(Load);
                 if (session.Error is not null) throw new ScriptException(session.Error);
                 output.WriteLine(PreviewWindow.PresentKeys);
-                PreviewWindow.Run(session, scriptPath, output, present: true);
+                PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions);
                 return 0;
             }
 
@@ -85,13 +90,13 @@ public static class Cli
             {
                 case "render":
                     var video = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".mp4");
-                    VideoEncoder.Encode(timeline, video);
+                    VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
                     return 0;
                 case "frame":
                     var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
-                    using (var renderer = new FrameRenderer(timeline))
+                    using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions })
                     {
                         foreach (var time in times)
                         {
@@ -107,8 +112,21 @@ public static class Cli
                     var count = Option(args, "--count") is { } text && int.TryParse(text, out var parsed) && parsed > 0 ? parsed : 12;
                     var sheet = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".sheet.png");
                     var sheetTimes = ContactSheet.Times(timeline, count);
-                    ContactSheet.Write(timeline, sheetTimes, sheet);
+                    ContactSheet.Write(timeline, sheetTimes, sheet, captions: showCaptions);
                     output.WriteLine($"Wrote {sheet}: {sheetTimes.Count} frames.");
+                    return 0;
+                case "captions":
+                    var vtt = Option(args, "-o") is { } name && name.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase);
+                    var captionText = vtt ? Captions.ToVtt(timeline) : Captions.ToSrt(timeline);
+                    if (Option(args, "-o") is { } captionFile)
+                    {
+                        File.WriteAllText(captionFile, captionText);
+                        output.WriteLine($"Wrote {captionFile}: {timeline.Captions.Count} captions.");
+                    }
+                    else
+                    {
+                        output.Write(captionText);
+                    }
                     return 0;
                 case "compile":
                     var bundle = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, Bundle.Extension);

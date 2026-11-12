@@ -6,7 +6,13 @@ namespace Limelight.Core;
 /// <summary>Renders all the frames of a timeline and sends them to the ffmpeg program, which writes the MP4.</summary>
 public static class VideoEncoder
 {
-    public static void Encode(Timeline timeline, string outputPath)
+    /// <param name="timeline">The timeline to render.</param>
+    /// <param name="outputPath">The path of the MP4 file.</param>
+    /// <param name="burnCaptions">
+    /// True to draw the captions into the frames. If false, the MP4 holds the captions as a subtitle stream, which a
+    /// video player can show or hide.
+    /// </param>
+    public static void Encode(Timeline timeline, string outputPath, bool burnCaptions = false)
     {
         if (timeline.FrameCount == 0)
             throw new ScriptException("The presentation has no frames. Add a scene that has a duration.");
@@ -21,19 +27,22 @@ public static class VideoEncoder
         var pcm = AudioMix.Pcm(timeline);
         var audioPath = pcm.Length > 0 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.pcm") : null;
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
+        var captionPath = timeline.Captions.Count > 0 && !burnCaptions ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.srt") : null;
+        if (captionPath is not null) File.WriteAllText(captionPath, Captions.ToSrt(timeline));
         try
         {
-            Run(start, timeline, outputPath, audioPath);
+            Run(start, timeline, outputPath, audioPath, captionPath, burnCaptions);
         }
         finally
         {
             if (audioPath is not null) File.Delete(audioPath);
+            if (captionPath is not null) File.Delete(captionPath);
         }
     }
 
-    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath)
+    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, bool burnCaptions)
     {
-        foreach (var argument in Arguments(timeline, outputPath, audioPath)) start.ArgumentList.Add(argument);
+        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath)) start.ArgumentList.Add(argument);
 
         Process process;
         try
@@ -50,7 +59,7 @@ public static class VideoEncoder
             var errors = process.StandardError.ReadToEndAsync();
             try
             {
-                using var renderer = new FrameRenderer(timeline);
+                using var renderer = new FrameRenderer(timeline) { ShowCaptions = burnCaptions };
                 using var input = process.StandardInput.BaseStream;
                 for (var frame = 0; frame < timeline.FrameCount; frame++)
                     input.Write(renderer.Render((double)frame / timeline.Fps));
@@ -65,8 +74,10 @@ public static class VideoEncoder
         }
     }
 
-    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath)
+    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath)
     {
+        // The frames are input 0. The audio mix and the captions follow, if the timeline has them.
+        var captionInput = audioPath is null ? 1 : 2;
         string[] arguments =
         [
             "-v", "error", "-y",
@@ -79,8 +90,13 @@ public static class VideoEncoder
                 [
                     "-f", "s16le", "-ar", AudioMix.SampleRate.ToString(CultureInfo.InvariantCulture),
                     "-ac", AudioMix.Channels.ToString(CultureInfo.InvariantCulture), "-i", audioPath,
-                    "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
                 ]
+                : [],
+            .. captionPath is not null ? (string[])["-i", captionPath] : [],
+            "-map", "0:v",
+            .. audioPath is not null ? (string[])["-map", "1:a", "-c:a", "aac", "-b:a", "192k"] : [],
+            .. captionPath is not null
+                ? (string[])["-map", $"{captionInput}:s", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
                 : [],
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-movflags", "+use_metadata_tags+faststart",

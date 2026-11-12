@@ -67,10 +67,19 @@ scene("intro", s => {
 - `s.wait(seconds)` moves the cursor.
 - `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
+- `s.caption(text, seconds)` starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. `s.caption("")` stops the current caption.
 - `s.choice({ 1: "details", 2: "summary" })` sets a choice mark. The playback stops there until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit.
 - `s.goTo("menu")` sets a jump mark, which sends the playback to the start of a scene. Put it at the end of a scene. A scene with no `goTo` continues with the scene that follows. Audio that sounds before and after a choice or a jump continues with no break.
 - `s.video(path, { loop: true, ambient: true })` makes a video that continues to play while the playback waits at a mark. Audio clips also continue at a mark.
 - The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
+
+## Captions
+
+- The MP4 holds the captions as a subtitle stream, which a video player can show or hide.
+- `render --captions` draws the captions into the picture, for a service that does not show a subtitle stream.
+- In the preview and in the live player, the C key shows or hides the captions. `--captions` shows them from the start.
+- `limelight captions deck.js -o deck.srt` writes an SRT file. With a `.vtt` name, it writes a WebVTT file. A video service accepts these files.
+- `frame --captions` and `sheet --captions` show the captions, thus an LLM can check them.
 
 ## The declarations of the script API
 

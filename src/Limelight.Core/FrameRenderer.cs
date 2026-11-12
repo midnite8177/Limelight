@@ -22,6 +22,9 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Draws the frame and returns its pixels. The next call to Render overwrites the returned memory.</summary>
     /// <param name="time">The time of the timeline.</param>
     /// <param name="drift">The time that the playback spent at marks. Ambient nodes add it to the time.</param>
+    /// <summary>True to draw the caption of the frame time at the bottom of each frame.</summary>
+    public bool ShowCaptions { get; set; }
+
     public ReadOnlySpan<byte> Render(double time, double drift = 0)
     {
         Draw(time, drift);
@@ -50,7 +53,28 @@ public sealed class FrameRenderer : IDisposable
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
         foreach (var node in scene.Nodes) DrawNode(node, time, drift);
+        if (ShowCaptions && _timeline.CaptionAt(time) is { } caption) DrawCaption(caption);
         _canvas.Flush();
+    }
+
+    /// <summary>Draws a caption at the bottom center, as white text on a dark box.</summary>
+    private void DrawCaption(Caption caption)
+    {
+        var size = _timeline.Height / 22f;
+        using var font = new SKFont(Fonts.Default(), size);
+        using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
+        using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 190) };
+
+        var lines = caption.Text.Split('\n');
+        var lineHeight = size * 1.3f;
+        var width = lines.Max(line => font.MeasureText(line));
+        float padding = size * 0.5f, bottom = _timeline.Height - size * 1.2f;
+        var top = bottom - lines.Length * lineHeight - padding;
+        var center = _timeline.Width / 2f;
+
+        _canvas.DrawRoundRect(new SKRect(center - width / 2 - padding, top, center + width / 2 + padding, bottom), size * 0.3f, size * 0.3f, box);
+        for (var i = 0; i < lines.Length; i++)
+            _canvas.DrawText(lines[i], center, top + padding / 2 + (i + 0.78f) * lineHeight, SKTextAlign.Center, font, text);
     }
 
     private void DrawNode(Node node, double time, double drift)

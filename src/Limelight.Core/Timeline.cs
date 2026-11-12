@@ -120,6 +120,11 @@ public sealed record Timeline(
 {
     public IReadOnlyList<AudioClip> Audio { get; init; } = [];
 
+    /// <summary>The captions in the sequence of their start times. Only one caption shows at a time.</summary>
+    public IReadOnlyList<Caption> Captions { get; init; } = [];
+
+    public Caption? CaptionAt(double time) => Captions.FirstOrDefault(c => c.Start <= time && time < c.End);
+
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
 
     public int FrameCount => (int)Math.Round(Duration * Fps);
