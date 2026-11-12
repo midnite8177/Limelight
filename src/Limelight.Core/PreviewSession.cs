@@ -8,17 +8,22 @@ public sealed class PreviewSession
 {
     private static readonly Timeline Empty = new(1280, 720, 30, "#000000", [], []);
 
-    private readonly Func<Timeline> _load;
+    private readonly Func<ICollection<string>, Timeline> _load;
     private Mark? _released;
 
     /// <summary>Makes a session for a script. Each reload runs the script again.</summary>
     public PreviewSession(Func<string> readScript, string? baseDirectory = null)
-        : this(() => ScriptHost.Record(readScript(), baseDirectory))
+        : this(imports => ScriptHost.Record(readScript(), baseDirectory, imports))
     {
     }
 
     /// <summary>Makes a session for a timeline from a different origin, for example a bundle.</summary>
     public PreviewSession(Func<Timeline> load)
+        : this(_ => load())
+    {
+    }
+
+    private PreviewSession(Func<ICollection<string>, Timeline> load)
     {
         _load = load;
         Timeline = Empty;
@@ -27,6 +32,12 @@ public sealed class PreviewSession
 
     /// <summary>The timeline from the last run of the script that had no error.</summary>
     public Timeline Timeline { get; private set; }
+
+    /// <summary>
+    /// The files that the last run of the script imported, also if that run had an error. A preview looks at these
+    /// files to know when to run the script again.
+    /// </summary>
+    public IReadOnlyList<string> Imports { get; private set; } = [];
 
     /// <summary>The error from the last run of the script, or null if that run had no error.</summary>
     public string? Error { get; private set; }
@@ -90,7 +101,9 @@ public sealed class PreviewSession
     {
         try
         {
-            Timeline = _load();
+            var imports = new List<string>();
+            Imports = imports;
+            Timeline = _load(imports);
             Error = null;
         }
         catch (ScriptException e)

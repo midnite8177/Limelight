@@ -71,7 +71,9 @@ public static unsafe class PreviewWindow
         FrameRenderer? frames = null;
         SDL_Texture* texture = null;
         Timeline? shown = null;
-        var written = LastWrite(scriptPath);
+        // The time of the last change of the script or of a file that the script imports.
+        DateTime Changed() => session.Imports.Append(scriptPath).Max(LastWrite);
+        var written = Changed();
         var clock = Stopwatch.StartNew();
         var lastTick = clock.Elapsed;
         var lastWatch = clock.Elapsed;
@@ -139,11 +141,11 @@ public static unsafe class PreviewWindow
                 if (!present && now - lastWatch >= WatchInterval)
                 {
                     lastWatch = now;
-                    var current = LastWrite(scriptPath);
-                    if (current != written)
+                    if (Changed() != written)
                     {
-                        written = current;
                         session.Reload();
+                        // The reload can change the list of imported files.
+                        written = Changed();
                         Report(session, log);
                     }
                 }

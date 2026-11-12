@@ -2,6 +2,7 @@ using Jint;
 using Jint.Native;
 using Jint.Runtime;
 using Jint.Runtime.Interop;
+using Jint.Runtime.Modules;
 using SkiaSharp;
 
 namespace Limelight.Core;
@@ -9,8 +10,6 @@ namespace Limelight.Core;
 /// <summary>Runs a presentation script one time and records the timeline that the script describes.</summary>
 public static class ScriptHost
 {
-    /// <param name="script">The text of the script.</param>
-    /// <param name="baseDirectory">The directory that the asset paths in the script are relative to.</param>
     /// <summary>The TypeScript declarations of the script API, for editors and for an LLM that writes a script.</summary>
     public static string Declarations()
     {
@@ -19,10 +18,16 @@ public static class ScriptHost
         return reader.ReadToEnd();
     }
 
-    public static Timeline Record(string script, string? baseDirectory = null)
+    /// <summary>Runs a script one time and returns the timeline that it records.</summary>
+    /// <param name="script">The text of the script.</param>
+    /// <param name="baseDirectory">The directory that the asset paths and the import paths in the script are relative to.</param>
+    /// <param name="imports">If not null, it gets the full path of each file that the script imports, also if the script fails.</param>
+    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null)
     {
-        var recorder = new Recorder(baseDirectory ?? Directory.GetCurrentDirectory());
-        var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)));
+        baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
+        var recorder = new Recorder(baseDirectory);
+        var loader = new ImportLoader(baseDirectory, imports);
+        var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)).EnableModules(loader));
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
         // The scene function accepts (name, body) and (name, options, body).
         engine.SetValue("scene", new ClrFunction(engine, "scene", (_, arguments) =>
@@ -38,11 +43,16 @@ public static class ScriptHost
 
         try
         {
-            engine.Execute(script);
+            // The script runs as a module, thus it can import functions from other files.
+            engine.Modules.Add(ImportLoader.MainName, script);
+            engine.Modules.Import(ImportLoader.MainName);
         }
         catch (JavaScriptException e)
         {
-            throw new ScriptException($"The script failed at line {e.Location.Start.Line}: {e.Message}", e);
+            var file = e.Location.SourceFile is { Length: > 0 } source && !source.EndsWith(ImportLoader.MainName, StringComparison.Ordinal)
+                ? $" of {Path.GetFileName(source)}"
+                : "";
+            throw new ScriptException($"The script failed at line {e.Location.Start.Line}{file}: {e.Message}", e);
         }
         catch (Exception e) when (e is not ScriptException)
         {
@@ -71,6 +81,32 @@ public static class ScriptHost
         if (options is null || !options.IsObject()) return fallback;
         var value = options.AsObject().Get(name);
         return value.IsString() ? value.AsString() : fallback;
+    }
+}
+
+/// <summary>
+/// Loads the files that a script imports, with paths relative to the file that has the import. It records each file,
+/// thus the preview can run the script again when one of them changes.
+/// </summary>
+internal sealed class ImportLoader(string baseDirectory, ICollection<string>? imports) : IModuleLoader
+{
+    /// <summary>The module name of the script itself.</summary>
+    public const string MainName = "limelight-script";
+
+    private readonly DefaultModuleLoader _files = new(baseDirectory, restrictToBasePath: false);
+
+    public ResolvedSpecifier Resolve(string? referencingModuleLocation, ModuleRequest moduleRequest) =>
+        _files.Resolve(referencingModuleLocation, moduleRequest);
+
+    public Module LoadModule(Engine engine, ResolvedSpecifier resolved)
+    {
+        if (resolved.Uri is { IsFile: true } uri)
+        {
+            if (!File.Exists(uri.LocalPath))
+                throw new ScriptException($"The script imports \"{resolved.ModuleRequest.Specifier}\", but the file {uri.LocalPath} does not exist.");
+            imports?.Add(uri.LocalPath);
+        }
+        return _files.LoadModule(engine, resolved);
     }
 }
 

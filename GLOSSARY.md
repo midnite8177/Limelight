@@ -7,6 +7,7 @@
 - **Node.** One thing that a scene draws: text, a rectangle, an ellipse, a line, an image or a video. A group is also a node. Avoid: element, layer, sprite.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container, layer.
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.
+- **Template.** A JavaScript function that adds nodes or a scene. A script imports it from a shared file. Avoid: theme, layout, master.
 - **Asset.** A media file that a script names with a path relative to the script. Avoid: resource.
 - **Source part.** The part of an asset, between a start and an end, that a video node or an audio clip plays.
 - **Audio clip.** One sound on the timeline, from an audio file or from the audio of a video file. Avoid: sound, track.

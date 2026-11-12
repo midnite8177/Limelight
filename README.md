@@ -40,6 +40,7 @@ limelight render examples/media.js -o out/media.mp4   # an image, two video node
 limelight preview examples/space.js            # a scene that stays alive while it waits for an input
 limelight preview examples/menu.js             # a menu with a choice: press 1, 2 or Q
 limelight preview examples/cube.js             # a cube that turns, with a video on each face
+limelight preview examples/templated.js        # scenes from templates in a shared file
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
@@ -89,6 +90,23 @@ scene("intro", s => {
 - `s.goTo("menu")` sets a jump mark, which sends the playback to the start of a scene. Put it at the end of a scene. A scene with no `goTo` continues with the scene that follows. Audio that sounds before and after a choice or a jump continues with no break.
 - `s.video(path, { loop: true, ambient: true })` makes a video that continues to play while the playback waits at a mark. Audio clips also continue at a mark.
 - The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
+
+## Templates
+
+A template is a JavaScript function that adds nodes or a full scene. A script imports templates from a different file, with a path relative to the script:
+
+```js
+import { titleScene, listScene } from "./templates/slides.js";
+
+titleScene("title", "Templates", "A scene is a function call.");
+listScene("why", "Why templates", ["The first point.", "The second point."]);
+```
+
+- `examples/templates/slides.js` has three templates, and `examples/templated.js` uses them.
+- The preview runs the script again when an imported file changes.
+- An error in an imported file names that file and its line.
+- An asset path in a template is relative to the script, not to the template file.
+- A script runs as a JavaScript module, thus it is in strict mode.
 
 ## Captions
 
