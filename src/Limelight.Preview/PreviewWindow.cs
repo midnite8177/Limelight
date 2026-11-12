@@ -12,7 +12,7 @@ namespace Limelight.Preview;
 public static unsafe class PreviewWindow
 {
     public const string Keys = """
-        Space        Start or stop the playback. Continue from a hold mark.
+        Space        Start or stop the playback. Continue from a hold mark or from a loop.
         Left, Right  Move one frame. Hold Shift to move one second.
         Up, Down     Move to the earlier scene or to the next scene.
         Home         Move to the start.
@@ -38,7 +38,7 @@ public static unsafe class PreviewWindow
         if (renderer == null) throw Failure("make the renderer");
         SDL_SetRenderVSync(renderer, 1);
 
-        var audio = new PreviewAudio();
+        var audio = new PreviewAudio(session);
         if (!audio.Available) log.WriteLine("The preview has no audio, because it cannot open an audio device.");
         FrameRenderer? frames = null;
         SDL_Texture* texture = null;
@@ -116,7 +116,7 @@ public static unsafe class PreviewWindow
                 string? drawError = null;
                 try
                 {
-                    fixed (byte* pixels = frames!.Render(frameTime))
+                    fixed (byte* pixels = frames!.Render(frameTime, session.Drift))
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
                 }
                 catch (ScriptException error)
@@ -124,7 +124,7 @@ public static unsafe class PreviewWindow
                     drawError = error.Message;
                 }
 
-                audio.Update(session.Playing, session.Time);
+                audio.Update();
 
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
                 SDL_RenderClear(renderer);
@@ -162,7 +162,11 @@ public static unsafe class PreviewWindow
         foreach (var scene in timeline.Scenes.Skip(1))
             Fill(renderer, (float)(scene.Start / timeline.Duration) * width - 1, height - bar * 2, 2, bar * 2, 255, 255, 255, 200);
         foreach (var mark in timeline.Marks)
+        {
+            if (mark.LoopStart is { } start)
+                Fill(renderer, (float)(start / timeline.Duration) * width, height - bar * 1.5f, (float)((mark.Time - start) / timeline.Duration) * width, bar / 2, 255, 176, 0, 255);
             Fill(renderer, (float)(mark.Time / timeline.Duration) * width - bar / 2, height - bar * 2, bar, bar, 255, 176, 0, 255);
+        }
     }
 
     private static void Fill(SDL_Renderer* renderer, float x, float y, float w, float h, byte r, byte g, byte b, byte a)
@@ -175,7 +179,7 @@ public static unsafe class PreviewWindow
 
     private static string Title(string name, PreviewSession session, string? drawError)
     {
-        var state = session.Playing ? "play" : session.Holding ? "hold: press Space" : "pause";
+        var state = session.Looping ? "loop: press Space" : session.Playing ? "play" : session.Holding ? "hold: press Space" : "pause";
         var scene = session.Scene?.Name ?? "no scene";
         var text = $"{name} | {session.Time:0.00} / {session.Timeline.Duration:0.00} s | {scene} | {state}";
         var error = session.Error ?? drawError;

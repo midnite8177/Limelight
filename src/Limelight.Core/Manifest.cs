@@ -13,6 +13,7 @@ public static class Manifest
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     public static string ToJson(Timeline timeline) => JsonSerializer.Serialize(new
@@ -23,7 +24,7 @@ public static class Manifest
         timeline.Fps,
         timeline.Duration,
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
-        marks = timeline.Marks.Select(m => new { m.Kind, m.Time }),
+        marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart }),
         audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),
     }, Options);
 
@@ -35,11 +36,13 @@ public static class Manifest
         {
             time,
             scene = scene?.Name,
-            holds = timeline.Marks.Where(m => m.Kind == MarkKind.Hold && m.Time == time).Any(),
+            mark = timeline.Marks.Where(m => m.Time == time).Select(m => (MarkKind?)m.Kind).FirstOrDefault(),
+            loop = timeline.Marks.Where(m => m.LoopStart <= time && time < m.Time).Select(m => new { start = m.LoopStart, end = m.Time }).FirstOrDefault(),
             nodes = (scene?.Nodes ?? []).Select((node, index) => new
             {
                 index,
                 node.Kind,
+                ambient = node.Ambient ? true : (bool?)null,
                 text = node.Kind == NodeKind.Text ? node.Text : null,
                 fill = node.Kind is NodeKind.Image or NodeKind.Video ? null : node.Fill,
                 source = node.Source.Length > 0 ? node.Source : null,

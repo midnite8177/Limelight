@@ -17,7 +17,23 @@ public static class VideoEncoder
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var argument in Arguments(timeline, outputPath)) start.ArgumentList.Add(argument);
+        // ffmpeg reads the frames from its standard input, thus the audio mix goes through a file.
+        var pcm = AudioMix.Pcm(timeline);
+        var audioPath = pcm.Length > 0 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.pcm") : null;
+        if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
+        try
+        {
+            Run(start, timeline, outputPath, audioPath);
+        }
+        finally
+        {
+            if (audioPath is not null) File.Delete(audioPath);
+        }
+    }
+
+    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath)
+    {
+        foreach (var argument in Arguments(timeline, outputPath, audioPath)) start.ArgumentList.Add(argument);
 
         Process process;
         try
@@ -49,7 +65,7 @@ public static class VideoEncoder
         }
     }
 
-    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath)
+    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath)
     {
         string[] arguments =
         [
@@ -58,9 +74,13 @@ public static class VideoEncoder
             "-s", $"{timeline.Width}x{timeline.Height}",
             "-r", timeline.Fps.ToString(CultureInfo.InvariantCulture),
             "-i", "-",
-            .. AudioMix.Inputs(timeline),
-            .. timeline.Audio.Count > 0
-                ? (string[])["-filter_complex", AudioMix.Filter(timeline, 1), "-map", "0:v", "-map", AudioMix.Output, "-c:a", "aac", "-b:a", "192k"]
+            .. audioPath is not null
+                ? (string[])
+                [
+                    "-f", "s16le", "-ar", AudioMix.SampleRate.ToString(CultureInfo.InvariantCulture),
+                    "-ac", AudioMix.Channels.ToString(CultureInfo.InvariantCulture), "-i", audioPath,
+                    "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
+                ]
                 : [],
             "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-movflags", "+use_metadata_tags+faststart",
@@ -69,7 +89,7 @@ public static class VideoEncoder
         foreach (var argument in arguments) yield return argument;
 
         // A keyframe at each mark lets the player seek to the mark with no decode of earlier frames.
-        var times = timeline.Marks.Select(m => m.Time).Concat(timeline.Scenes.Select(s => s.Start))
+        var times = timeline.Marks.SelectMany(m => (double[])[m.Time, m.LoopStart ?? m.Time]).Concat(timeline.Scenes.Select(s => s.Start))
             .Where(t => t > 0).Distinct().Order()
             .Select(t => t.ToString("0.######", CultureInfo.InvariantCulture)).ToArray();
         if (times.Length > 0)

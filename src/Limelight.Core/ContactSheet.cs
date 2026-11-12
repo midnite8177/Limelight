@@ -11,7 +11,7 @@ public static class ContactSheet
     public static IReadOnlyList<double> Times(Timeline timeline, int count)
     {
         var even = Enumerable.Range(0, count).Select(i => (i + 0.5) * timeline.Duration / count);
-        return even.Concat(timeline.Marks.Select(m => m.Time))
+        return even.Concat(timeline.Marks.SelectMany(m => (double[])[m.Time, m.LoopStart ?? m.Time]))
             .Select(t => Math.Round(Math.Floor(t * timeline.Fps + 1e-9) / timeline.Fps, 6))
             .Distinct().Order().ToArray();
     }
@@ -40,9 +40,13 @@ public static class ContactSheet
             float y = Gap + i / columns * (cellHeight + LabelHeight + Gap);
             renderer.DrawTo(canvas, time, new SKRect(x, y, x + CellWidth, y + cellHeight));
 
-            var onHold = timeline.Marks.Any(m => m.Kind == MarkKind.Hold && Math.Abs(m.Time - time) < 0.5 / timeline.Fps);
-            var label = $"{time:0.00} s | {timeline.SceneAt(time)?.Name}{(onHold ? " | hold" : "")}";
-            canvas.DrawText(label, x, y + cellHeight + 20, SKTextAlign.Left, font, onHold ? hold : text);
+            bool Near(double? other) => other is { } value && Math.Abs(value - time) < 0.5 / timeline.Fps;
+            var mark = timeline.Marks.Any(m => m.Kind == MarkKind.Hold && Near(m.Time)) ? " | hold"
+                : timeline.Marks.Any(m => Near(m.LoopStart)) ? " | loop start"
+                : timeline.Marks.Any(m => m.Kind == MarkKind.Loop && Near(m.Time)) ? " | loop end"
+                : "";
+            var label = $"{time:0.00} s | {timeline.SceneAt(time)?.Name}{mark}";
+            canvas.DrawText(label, x, y + cellHeight + 20, SKTextAlign.Left, font, mark.Length > 0 ? hold : text);
         }
 
         canvas.Flush();

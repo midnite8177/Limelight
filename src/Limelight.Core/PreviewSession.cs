@@ -10,6 +10,7 @@ public sealed class PreviewSession
 
     private readonly Func<string> _readScript;
     private readonly string? _baseDirectory;
+    private Mark? _released;
 
     public PreviewSession(Func<string> readScript, string? baseDirectory = null)
     {
@@ -27,12 +28,33 @@ public sealed class PreviewSession
 
     public double Time { get; private set; }
 
+    /// <summary>
+    /// The time that the playback spent at marks: the time at hold marks, and the time of each completed loop. The
+    /// time plus the drift is the elapsed clock, which ambient nodes and audio clips follow.
+    /// </summary>
+    public double Drift { get; private set; }
+
     public bool Playing { get; private set; }
 
     /// <summary>True when the time position is on a hold mark and the playback does not move.</summary>
     public bool Holding => !Playing && Timeline.Marks.Any(m => m.Kind == MarkKind.Hold && m.Time == Time);
 
+    /// <summary>True when the playback is in a loop and waits for the input that lets it continue after the loop.</summary>
+    public bool Looping => Playing && Loop is not null;
+
+    /// <summary>True when the presentation shows to an audience: the playback moves, or it waits at a hold mark.</summary>
+    public bool Presenting => Playing || Holding;
+
     public Scene? Scene => Timeline.SceneAt(Time);
+
+    /// <summary>Occurs when the time position moves to a different place, other than by playback.</summary>
+    public event Action? Jumped;
+
+    /// <summary>Occurs when the playback goes back to the start of a loop. The argument is the loop start.</summary>
+    public event Action<double>? Wrapped;
+
+    private Mark? Loop => Timeline.Marks.FirstOrDefault(m =>
+        m.Kind == MarkKind.Loop && m.LoopStart <= Time && Time < m.Time && m != _released);
 
     /// <summary>
     /// Runs the script again. The time position stays the same. If the script has an error, the session keeps the
@@ -54,38 +76,60 @@ public sealed class PreviewSession
             Error = $"Limelight cannot read the script: {e.Message}";
         }
         Time = Math.Min(Time, Timeline.Duration);
+        _released = null;
+        Jumped?.Invoke();
         return Error is null;
     }
 
-    /// <summary>Moves the time position forward if the playback is on. The playback stops at a hold mark and at the end.</summary>
+    /// <summary>
+    /// Moves the time position forward if the playback is on. The playback stops at a hold mark and at the end. At a
+    /// loop mark, the playback goes back to the loop start unless the input came.
+    /// </summary>
     public void Advance(double seconds)
     {
-        if (!Playing) return;
-        var target = Time + seconds;
-        var hold = Timeline.Marks
-            .Where(m => m.Kind == MarkKind.Hold && m.Time > Time && m.Time <= target)
-            .Select(m => (double?)m.Time)
-            .Min();
-        if (hold is { } stop)
+        if (!Playing)
         {
-            Time = stop;
+            if (Holding) Drift += seconds;
+            return;
+        }
+
+        var target = Time + seconds;
+        var mark = Timeline.Marks.Where(m => m.Time > Time && m.Time <= target).MinBy(m => m.Time);
+        if (mark is { Kind: MarkKind.Hold })
+        {
+            Time = mark.Time;
             Playing = false;
         }
-        else if (target >= Timeline.Duration)
+        else if (mark is { Kind: MarkKind.Loop, LoopStart: { } start } && mark != _released)
         {
-            Time = Timeline.Duration;
-            Playing = false;
+            Time = start + (target - mark.Time) % (mark.Time - start);
+            Drift += target - Time;
+            Wrapped?.Invoke(start);
         }
         else
         {
-            Time = target;
+            if (mark is not null) _released = null;
+            Time = Math.Min(target, Timeline.Duration);
+            Playing = Time < Timeline.Duration;
         }
     }
 
-    /// <summary>Starts or stops the playback. At the end of the timeline, the playback starts again from zero.</summary>
+    /// <summary>
+    /// The input of the presenter. In a loop, it lets the playback continue after the loop. If not, it starts or
+    /// stops the playback. At the end of the timeline, the playback starts again from zero.
+    /// </summary>
     public void TogglePlay()
     {
-        if (!Playing && Time >= Timeline.Duration) Time = 0;
+        if (Looping)
+        {
+            _released = Loop;
+            return;
+        }
+        if (!Playing && Time >= Timeline.Duration)
+        {
+            Time = 0;
+            Jumped?.Invoke();
+        }
         Playing = !Playing && Timeline.Duration > 0;
     }
 
@@ -105,6 +149,8 @@ public sealed class PreviewSession
     public void Seek(double time)
     {
         Playing = false;
+        _released = null;
         Time = Math.Clamp(time, 0, Timeline.Duration);
+        Jumped?.Invoke();
     }
 }

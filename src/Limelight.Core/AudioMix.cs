@@ -1,12 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Limelight.Core;
 
 /// <summary>
 /// One sound on the timeline. The source part is the part of the file, in seconds of the file, that the clip plays.
-/// The duration is the time that the clip sounds in the timeline. A clip with a loop starts its source part again
-/// until the duration ends.
+/// The duration is the time of the timeline that the clip can sound for. A clip with a loop starts its source part
+/// again until the duration ends.
 /// </summary>
 public sealed record AudioClip(
     string Source,
@@ -19,68 +20,104 @@ public sealed record AudioClip(
     double FadeIn,
     double FadeOut);
 
-/// <summary>Makes the ffmpeg inputs and the ffmpeg filter graph that mix the audio clips of a timeline.</summary>
-public static class AudioMix
+/// <summary>
+/// Mixes the audio clips of a timeline. The render uses it for the full timeline. The preview uses it in small parts
+/// while the playback runs.
+///
+/// The mixer works on the elapsed clock, which is the time of the timeline plus the drift. The drift is the time
+/// that the playback spent at marks. A clip that sounds when the playback stops at a mark thus continues to sound.
+/// </summary>
+public sealed class AudioMixer
 {
-    public const int SampleRate = 48000;
-    public const int Channels = 2;
-
-    /// <summary>The name of the output of the filter graph.</summary>
-    public const string Output = "[mix]";
-
-    /// <summary>The ffmpeg arguments that open one input for each clip.</summary>
-    public static IEnumerable<string> Inputs(Timeline timeline) =>
-        timeline.Audio.SelectMany(clip => (string[])["-i", clip.Source]);
-
-    /// <summary>
-    /// The filter graph that puts each clip at its time and mixes the clips into one stereo stream with the duration
-    /// of the timeline.
-    /// </summary>
-    /// <param name="firstInput">The index of the ffmpeg input of the first clip.</param>
-    public static string Filter(Timeline timeline, int firstInput)
+    private sealed class Voice(AudioClip clip, short[] samples)
     {
-        var parts = new List<string>();
-        var names = "";
-        for (var i = 0; i < timeline.Audio.Count; i++)
-        {
-            var clip = timeline.Audio[i];
-            var chain = new List<string>
-            {
-                $"aresample={SampleRate}",
-                "aformat=sample_fmts=fltp:channel_layouts=stereo",
-                $"atrim=start={N(clip.SourceStart)}:end={N(clip.SourceEnd)}",
-                "asetpts=PTS-STARTPTS",
-            };
-            if (clip.Loop)
-                chain.Add($"aloop=loop=-1:size={(long)Math.Round((clip.SourceEnd - clip.SourceStart) * SampleRate)}");
-            chain.Add($"atrim=duration={N(clip.Duration)}");
-            if (clip.FadeIn > 0) chain.Add($"afade=t=in:st=0:d={N(clip.FadeIn)}");
-            if (clip.FadeOut > 0) chain.Add($"afade=t=out:st={N(Math.Max(0, clip.Duration - clip.FadeOut))}:d={N(clip.FadeOut)}");
-            chain.Add($"volume={N(clip.Volume)}");
-            chain.Add($"adelay={(long)Math.Round(clip.Time * 1000)}:all=1");
-            parts.Add($"[{firstInput + i}:a]{string.Join(",", chain)}[a{i}]");
-            names += $"[a{i}]";
-        }
+        public AudioClip Clip { get; } = clip;
+        public short[] Samples { get; } = samples;
 
-        var mix = timeline.Audio.Count > 1 ? $"amix=inputs={timeline.Audio.Count}:normalize=0:dropout_transition=0," : "";
-        parts.Add($"{names}{mix}apad=whole_dur={N(timeline.Duration)},atrim=duration={N(timeline.Duration)}{Output}");
-        return string.Join(";", parts);
+        /// <summary>The drift at the time when the clip started, or the current drift if the clip is in the future.</summary>
+        public double StartDrift { get; set; }
     }
 
-    /// <summary>
-    /// Mixes the clips and returns the samples: signed 16 bits, little endian, stereo, at <see cref="SampleRate"/>.
-    /// A timeline with no clips gives no samples.
-    /// </summary>
-    public static byte[] Pcm(Timeline timeline)
-    {
-        if (timeline.Audio.Count == 0 || timeline.Duration <= 0) return [];
+    private readonly List<Voice> _voices = [];
 
+    public AudioMixer(Timeline timeline)
+    {
+        var decoded = new Dictionary<(string, double, double), short[]>();
+        foreach (var clip in timeline.Audio)
+        {
+            var key = (clip.Source, clip.SourceStart, clip.SourceEnd);
+            if (!decoded.TryGetValue(key, out var samples)) decoded[key] = samples = Decode(clip);
+            _voices.Add(new Voice(clip, samples));
+        }
+    }
+
+    public bool Silent => _voices.Count == 0;
+
+    /// <summary>Tells the mixer that the time position moved to a different place. Each clip then follows the timeline again.</summary>
+    public void Seek(double drift)
+    {
+        foreach (var voice in _voices) voice.StartDrift = drift;
+    }
+
+    /// <summary>Tells the mixer that the playback went back to the start of a loop. The clips in the loop start again.</summary>
+    public void Wrap(double loopStart, double drift)
+    {
+        foreach (var voice in _voices)
+            if (voice.Clip.Time >= loopStart) voice.StartDrift = drift;
+    }
+
+    /// <summary>Keeps the clips that are in the future on the timeline, thus they do not start while the playback stops at a mark.</summary>
+    public void Track(double time, double drift)
+    {
+        foreach (var voice in _voices)
+            if (voice.Clip.Time > time) voice.StartDrift = drift;
+    }
+
+    /// <summary>Writes stereo samples that start at a time of the elapsed clock.</summary>
+    public void Mix(double elapsed, double drift, Span<short> output)
+    {
+        output.Clear();
+        var frames = output.Length / AudioMix.Channels;
+        var first = (long)Math.Round(elapsed * AudioMix.SampleRate);
+
+        foreach (var voice in _voices)
+        {
+            var clip = voice.Clip;
+            var length = voice.Samples.Length / AudioMix.Channels;
+            if (length == 0) continue;
+            var start = (long)Math.Round((clip.Time + voice.StartDrift) * AudioMix.SampleRate);
+            var held = drift - voice.StartDrift;
+
+            for (var i = (int)Math.Max(0, start - first); i < frames; i++)
+            {
+                var position = first + i - start;
+                var onTimeline = (double)position / AudioMix.SampleRate - held;
+                if (onTimeline >= clip.Duration) break;
+                var source = clip.Loop ? position % length : position;
+                if (source >= length) break;
+
+                var gain = clip.Volume;
+                if (clip.FadeIn > 0) gain *= Math.Min(1, (double)position / AudioMix.SampleRate / clip.FadeIn);
+                if (clip.FadeOut > 0) gain *= Math.Clamp((clip.Duration - onTimeline) / clip.FadeOut, 0, 1);
+
+                for (var channel = 0; channel < AudioMix.Channels; channel++)
+                {
+                    var index = i * AudioMix.Channels + channel;
+                    var sum = output[index] + voice.Samples[source * AudioMix.Channels + channel] * gain;
+                    output[index] = (short)Math.Clamp(Math.Round(sum), short.MinValue, short.MaxValue);
+                }
+            }
+        }
+    }
+
+    private static short[] Decode(AudioClip clip)
+    {
         var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         string[] arguments =
         [
-            "-v", "error", "-nostdin", .. Inputs(timeline),
-            "-filter_complex", Filter(timeline, 0), "-map", Output,
-            "-f", "s16le", "-ac", Channels.ToString(CultureInfo.InvariantCulture), "-ar", SampleRate.ToString(CultureInfo.InvariantCulture), "-",
+            "-v", "error", "-nostdin",
+            "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
+            "-f", "s16le", "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), "-",
         ];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
 
@@ -88,12 +125,12 @@ public static class AudioMix
         {
             using var process = Process.Start(start)!;
             var errors = process.StandardError.ReadToEndAsync();
-            using var samples = new MemoryStream();
-            process.StandardOutput.BaseStream.CopyTo(samples);
+            using var bytes = new MemoryStream();
+            process.StandardOutput.BaseStream.CopyTo(bytes);
             process.WaitForExit();
             if (process.ExitCode != 0)
-                throw new ScriptException($"ffmpeg failed to mix the audio:\n{errors.Result.Trim()}");
-            return samples.ToArray();
+                throw new ScriptException($"ffmpeg failed to read the audio of \"{clip.Source}\":\n{errors.Result.Trim()}");
+            return MemoryMarshal.Cast<byte, short>(bytes.GetBuffer().AsSpan(0, (int)bytes.Length / 4 * 4)).ToArray();
         }
         catch (System.ComponentModel.Win32Exception e)
         {
@@ -102,4 +139,22 @@ public static class AudioMix
     }
 
     private static string N(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+}
+
+public static class AudioMix
+{
+    public const int SampleRate = 48000;
+    public const int Channels = 2;
+
+    /// <summary>
+    /// Mixes the clips of the full timeline and returns the samples: signed 16 bits, little endian, stereo, at
+    /// <see cref="SampleRate"/>. A timeline with no clips gives no samples.
+    /// </summary>
+    public static byte[] Pcm(Timeline timeline)
+    {
+        if (timeline.Audio.Count == 0 || timeline.Duration <= 0) return [];
+        var samples = new short[(int)Math.Round(timeline.Duration * SampleRate) * Channels];
+        new AudioMixer(timeline).Mix(0, 0, samples);
+        return MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
+    }
 }

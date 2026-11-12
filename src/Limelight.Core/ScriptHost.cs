@@ -204,6 +204,19 @@ public sealed class SceneRecorder
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
 
+    /// <summary>
+    /// Records the calls of the body as a loop. The playback does the loop again and again until the presenter gives
+    /// an input. Then the playback completes the loop and continues.
+    /// </summary>
+    public void LoopUntilInput(JsValue body)
+    {
+        var start = Cursor;
+        body.Call();
+        if (Cursor <= start)
+            throw new ScriptException("loopUntilInput() needs a body that has a duration. Add a play() or a wait() to the body.");
+        _recorder.AddMark(new Mark(MarkKind.Loop, Cursor, start));
+    }
+
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
@@ -230,6 +243,7 @@ public sealed class SceneRecorder
             SourceStart = sourceStart,
             SourceEnd = sourceEnd,
             Loop = ScriptHost.Flag(options, "loop", false),
+            Ambient = ScriptHost.Flag(options, "ambient", false),
             Size = ScriptHost.Number(options, "size", 48),
             Fill = ScriptHost.Text(options, "fill", "#ffffff"),
         };

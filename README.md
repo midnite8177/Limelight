@@ -14,6 +14,7 @@ alias limelight='dotnet run --project src/Limelight.Cli --'
 limelight preview examples/hello.js            # a window that reloads the script on save
 limelight render examples/hello.js -o out/hello.mp4
 limelight render examples/media.js -o out/media.mp4   # an image, two video nodes, music and a sound
+limelight preview examples/space.js            # a scene that stays alive while it waits for an input
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight inspect examples/hello.js
@@ -41,7 +42,9 @@ scene("intro", s => {
 - `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `opacity`, `scale` and `rotation`.
 - `s.play(...animations)` starts the animations at the same time, then moves the cursor to the end of the longest one.
 - `s.wait(seconds)` moves the cursor.
-- `s.waitForInput()` sets a hold mark at the cursor.
+- `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
+- `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
+- `s.video(path, { loop: true, ambient: true })` makes a video that continues to play while the playback waits at a mark. Audio clips also continue at a mark.
 - The easing names are `linear`, `easeInCubic`, `easeOutCubic` and `easeInOutCubic`.
 
 ## How an LLM examines its work

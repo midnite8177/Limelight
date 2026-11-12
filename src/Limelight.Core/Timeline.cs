@@ -2,10 +2,13 @@ namespace Limelight.Core;
 
 public enum NodeKind { Text, Rect, Ellipse, Image, Video }
 
-public enum MarkKind { Hold }
+public enum MarkKind { Hold, Loop }
 
-/// <summary>A point in time where the player stops until the presenter gives an input.</summary>
-public sealed record Mark(MarkKind Kind, double Time);
+/// <summary>
+/// A time where the playback waits for an input from the presenter. At a hold mark, the playback stops. At a loop
+/// mark, the playback goes back to the loop start, and it continues after the mark only when the input came.
+/// </summary>
+public sealed record Mark(MarkKind Kind, double Time, double? LoopStart = null);
 
 /// <summary>One change of a property value between two times.</summary>
 public sealed record Segment(double Start, double End, double From, double To, Func<double, double> Ease);
@@ -56,6 +59,12 @@ public sealed class Node
 
     /// <summary>True if a video node starts its part again at the end. If false, the last frame stays.</summary>
     public bool Loop { get; init; }
+
+    /// <summary>
+    /// True if a video node continues to play while the playback waits at a mark. The node then follows the elapsed
+    /// clock, which is the time of the timeline plus the drift.
+    /// </summary>
+    public bool Ambient { get; init; }
 
     /// <summary>The index of the frame of the source part that a video node shows at a time.</summary>
     public int SourceFrame(double time, int fps)

@@ -11,7 +11,12 @@
 - **Mix.** The one audio stream that the encoder makes from all the audio clips.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.
-- **Mark.** A time where the player does something other than play forward. A hold mark stops the playback until the presenter gives an input. Avoid: cue, breakpoint.
+- **Mark.** A time where the playback waits for an input from the presenter. Avoid: cue, breakpoint.
+- **Hold mark.** A mark where the playback stops until the input.
+- **Loop mark.** A mark at the end of a loop. The playback goes back to the loop start until the input, then it completes the loop and continues.
+- **Drift.** The time that the playback spent at marks: the time at hold marks and the time of each completed loop.
+- **Elapsed clock.** The time of the timeline plus the drift. Audio clips and ambient nodes follow it, thus they continue while the playback waits at a mark.
+- **Ambient.** A video node that follows the elapsed clock.
 - **Manifest.** The JSON data that the player needs: the scenes and the marks. It lives in the `limelight` metadata tag of the MP4.
 - **Renderer.** The part that draws a frame from the timeline.
 - **Encoder.** The part that sends frames to the ffmpeg program to write the MP4.

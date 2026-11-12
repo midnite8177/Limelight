@@ -20,9 +20,11 @@ public sealed class FrameRenderer : IDisposable
     }
 
     /// <summary>Draws the frame and returns its pixels. The next call to Render overwrites the returned memory.</summary>
-    public ReadOnlySpan<byte> Render(double time)
+    /// <param name="time">The time of the timeline.</param>
+    /// <param name="drift">The time that the playback spent at marks. Ambient nodes add it to the time.</param>
+    public ReadOnlySpan<byte> Render(double time, double drift = 0)
     {
-        Draw(time);
+        Draw(time, drift);
         return _bitmap.GetPixelSpan();
     }
 
@@ -42,16 +44,16 @@ public sealed class FrameRenderer : IDisposable
         canvas.DrawImage(image, destination, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
     }
 
-    private void Draw(double time)
+    private void Draw(double time, double drift = 0)
     {
         _canvas.Clear(Color(_timeline.Background));
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
-        foreach (var node in scene.Nodes) DrawNode(node, time);
+        foreach (var node in scene.Nodes) DrawNode(node, time, drift);
         _canvas.Flush();
     }
 
-    private void DrawNode(Node node, double time)
+    private void DrawNode(Node node, double time, double drift)
     {
         var opacity = Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
         if (opacity <= 0) return;
@@ -91,7 +93,7 @@ public sealed class FrameRenderer : IDisposable
                     video = new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
                     _videos[node] = video;
                 }
-                using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(time, _timeline.Fps))))
+                using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(node.Ambient ? time + drift : time, _timeline.Fps))))
                     _canvas.DrawImage(frame, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
                 break;
             case NodeKind.Text:
