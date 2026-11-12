@@ -68,15 +68,21 @@ This section overrides the Beads block above and the `bd prime` output.
 
 
 
+## Traps
+
+- Do not publish the player with `EnableCompressionInSingleFile`. On osx-arm64 with .NET 10, a compressed single-file program fails with an access violation in about 30 of 100 starts when it uses `Parallel.For`.
+- After a change to the player, to the package command or to a decoder, run `scripts/stress-player.sh <player program>`. A failure that occurs in 4 of 100 starts does not show in one manual run.
+- Do not capture the screen of the user. Use `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` to run a window program with no window and no sound.
+
 ## Build & Test
 
-_Add your build and test commands here_
-
 ```bash
-# Example:
-# npm install
-# npm test
+dotnet build
+dotnet test
+dotnet run --project src/Limelight.Cli -- <command> <source>
 ```
+
+The tests need `ffmpeg` and `ffprobe` on PATH.
 
 ## Architecture Overview
 

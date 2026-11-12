@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using ICSharpCode.SharpZipLib.BZip2;
@@ -226,37 +227,37 @@ public sealed unsafe class H264Video : IFrameSource
     /// </summary>
     private void Convert(BufferInfo info)
     {
-        int width = _bitmap.Width, height = _bitmap.Height;
+        int width = _bitmap.Width, height = _bitmap.Height, rowBytes = _bitmap.RowBytes;
         var pixels = (byte*)_bitmap.GetPixels();
-        var rowBytes = _bitmap.RowBytes;
 
-        // Each pair of rows uses one row of the color planes.
-        void Rows(int pair)
-        {
-            var u = info.U + pair * info.StrideChroma;
-            var v = info.V + pair * info.StrideChroma;
-            for (var row = pair * 2; row < Math.Min(height, pair * 2 + 2); row++)
-            {
-                var y = info.Y + row * info.StrideLuma;
-                var target = pixels + row * rowBytes;
-                for (var x = 0; x < width; x++)
-                {
-                    var c = 298 * (y[x] - 16) + 128;
-                    int d = u[x >> 1] - 128, e = v[x >> 1] - 128;
-                    target[0] = Clamp((c + 459 * e) >> 8);
-                    target[1] = Clamp((c - 55 * d - 136 * e) >> 8);
-                    target[2] = Clamp((c + 541 * d) >> 8);
-                    target[3] = 255;
-                    target += 4;
-                }
-            }
-        }
-
+        // Each pair of rows uses one row of the color planes. A large picture uses all processor cores.
         var pairs = (height + 1) / 2;
         if (width * height < 500_000)
-            for (var pair = 0; pair < pairs; pair++) Rows(pair);
+            for (var pair = 0; pair < pairs; pair++) ConvertRows(info, pixels, rowBytes, width, height, pair);
         else
-            Parallel.For(0, pairs, Rows);
+            Parallel.For(0, pairs, pair => ConvertRows(info, pixels, rowBytes, width, height, pair));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void ConvertRows(BufferInfo info, byte* pixels, int rowBytes, int width, int height, int pair)
+    {
+        var u = info.U + pair * info.StrideChroma;
+        var v = info.V + pair * info.StrideChroma;
+        for (var row = pair * 2; row < Math.Min(height, pair * 2 + 2); row++)
+        {
+            var y = info.Y + row * info.StrideLuma;
+            var target = pixels + row * rowBytes;
+            for (var x = 0; x < width; x++)
+            {
+                var c = 298 * (y[x] - 16) + 128;
+                int d = u[x >> 1] - 128, e = v[x >> 1] - 128;
+                target[0] = Clamp((c + 459 * e) >> 8);
+                target[1] = Clamp((c - 55 * d - 136 * e) >> 8);
+                target[2] = Clamp((c + 541 * d) >> 8);
+                target[3] = 255;
+                target += 4;
+            }
+        }
     }
 
     private static byte Clamp(int value) => (byte)(value < 0 ? 0 : value > 255 ? 255 : value);

@@ -39,7 +39,13 @@ public static class Packager
         string[] arguments =
         [
             "publish", Path.Combine(root.FullName, PlayerProject), "-c", "Release", "-r", target, "--self-contained", "-o", result,
-            "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true",
+            // The single file has no compression. With EnableCompressionInSingleFile, a program on osx-arm64 with
+            // .NET 10 fails with an access violation in about 30 of 100 starts when it uses Parallel.For.
+            "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
+            // The trim removes the parts of .NET that the player does not use. It keeps the Limelight assemblies
+            // complete, and the bundle reader needs reflection for JSON.
+            "-p:PublishTrimmed=true", "-p:TrimMode=partial", "-p:JsonSerializerIsReflectionEnabledByDefault=true",
+            "-p:SuppressTrimAnalysisWarnings=true",
             "-p:DebugType=none", "-nologo", "-v", "quiet",
         ];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);

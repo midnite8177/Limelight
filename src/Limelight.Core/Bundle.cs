@@ -94,11 +94,19 @@ public static class Bundle
         if (File.Exists(Path.Combine(folder, TimelineFile))) return folder;
 
         // The timeline file goes last, thus a folder that has it is complete.
-        var partial = folder + ".partial";
+        var partial = $"{folder}.{Environment.ProcessId}.partial";
         if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
         ZipFile.ExtractToDirectory(file, partial);
-        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        Directory.Move(partial, folder);
+        try
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            Directory.Move(partial, folder);
+        }
+        catch (IOException) when (File.Exists(Path.Combine(folder, TimelineFile)))
+        {
+            // A different process extracted the same bundle at the same time, and its folder is complete.
+            Directory.Delete(partial, recursive: true);
+        }
         return folder;
     }
 

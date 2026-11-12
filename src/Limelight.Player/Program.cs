@@ -21,6 +21,8 @@ public static class Player
         }
         catch (Exception e) when (e is ScriptException or InvalidOperationException or IOException)
         {
+            // A terminal shows the error output, and the dialog is for a start with a double click.
+            Console.Error.WriteLine(e.Message);
             PreviewWindow.ShowError("Limelight", e.Message);
             return 1;
         }
