@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Limelight.Cli/Limelight.Cli.csproj" />
+    <Project Path="src/Limelight.Core/Limelight.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Limelight.Tests/Limelight.Tests.csproj" />
+  </Folder>
+</Solution>
