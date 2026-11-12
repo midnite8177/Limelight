@@ -64,7 +64,20 @@ public sealed class FrameRenderer : IDisposable
         _canvas.Clear(Color(_timeline.Background));
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
-        DrawNodes(scene.Nodes.Where(n => n.Parent is null), time, drift, Matrix4x4.Identity, 1, sort: false);
+        var roots = scene.Nodes.Where(n => n.Parent is null);
+        var fade = scene.Opacity(time);
+        if (fade >= 1)
+        {
+            DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
+        }
+        else if (fade > 0)
+        {
+            // The scene draws into one layer, and the layer gets the opacity of the fade.
+            using var layer = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(fade * 255)) };
+            _canvas.SaveLayer(layer);
+            DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
+            _canvas.Restore();
+        }
         if (ShowCaptions && _timeline.CaptionAt(time) is { } caption) DrawCaption(caption);
         _canvas.Flush();
     }

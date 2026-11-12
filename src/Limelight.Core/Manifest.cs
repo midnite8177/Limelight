@@ -23,7 +23,7 @@ public static class Manifest
         timeline.Height,
         timeline.Fps,
         timeline.Duration,
-        scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End }),
+        scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End, fadeIn = s.FadeIn > 0 ? s.FadeIn : (double?)null, fadeOut = s.FadeOut > 0 ? s.FadeOut : (double?)null }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
         captions = timeline.Captions.Count > 0 ? timeline.Captions : null,
         audio = timeline.Audio.Select(a => new { source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume }),

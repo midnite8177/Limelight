@@ -1,6 +1,7 @@
 using Jint;
 using Jint.Native;
 using Jint.Runtime;
+using Jint.Runtime.Interop;
 using SkiaSharp;
 
 namespace Limelight.Core;
@@ -23,11 +24,16 @@ public static class ScriptHost
         var recorder = new Recorder(baseDirectory ?? Directory.GetCurrentDirectory());
         var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)));
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
-        engine.SetValue("scene", new Action<string, JsValue>((name, body) =>
+        // The scene function accepts (name, body) and (name, options, body).
+        engine.SetValue("scene", new ClrFunction(engine, "scene", (_, arguments) =>
         {
-            var scene = recorder.StartScene(name);
-            engine.Invoke(body, scene);
+            if (arguments.Length < 2 || !arguments[0].IsString())
+                throw new ScriptException("scene() needs a name and a body, for example scene(\"intro\", s => { ... }).");
+            var options = arguments.Length > 2 ? arguments[1] : null;
+            var scene = recorder.StartScene(arguments[0].AsString(), options);
+            engine.Invoke(arguments[^1], scene);
             recorder.EndScene(scene);
+            return JsValue.Undefined;
         }));
 
         try
@@ -75,7 +81,7 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<AudioClip> _audio = [];
     private readonly List<Caption> _captions = [];
     private int _width = 1920, _height = 1080, _fps = 30;
-    private double _perspective;
+    private double _perspective, _fadeIn, _fadeOut;
     private string _background = "#000000";
     private double _cursor;
 
@@ -86,6 +92,9 @@ internal sealed class Recorder(string baseDirectory)
         _fps = (int)ScriptHost.Number(options, "fps", _fps);
         _background = ScriptHost.Text(options, "background", _background);
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
+        _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
+        _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
+        if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
         if (_perspective < 0) throw new ScriptException("The perspective must be zero or more.");
         if (_width <= 0 || _height <= 0 || _fps <= 0)
             throw new ScriptException("The width, the height, and the fps must be more than zero.");
@@ -101,12 +110,23 @@ internal sealed class Recorder(string baseDirectory)
         return File.Exists(full) ? full : throw new ScriptException($"The asset \"{path}\" does not exist. Limelight looked for {full}.");
     }
 
-    public SceneRecorder StartScene(string name) => new(this, name, _cursor);
+    public SceneRecorder StartScene(string name, JsValue? options)
+    {
+        double fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn), fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
+        if (fadeIn < 0 || fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut of a scene must be zero or more.");
+        return new SceneRecorder(this, name, _cursor) { FadeIn = fadeIn, FadeOut = fadeOut };
+    }
 
     public void EndScene(SceneRecorder scene)
     {
-        _scenes.Add(new Scene(scene.Name, scene.Start, scene.Cursor, scene.Nodes));
-        _cursor = scene.Cursor;
+        // The fade out adds its duration to the scene, thus it does not cover the last part of the content. A jump
+        // mark at the end of the content moves to the end of the fade, thus the fade shows before the jump.
+        var end = Math.Round(scene.Cursor + scene.FadeOut, 6);
+        for (var i = 0; i < _marks.Count; i++)
+            if (_marks[i] is { Kind: MarkKind.Jump } jump && jump.Time == scene.Cursor && jump.Time > scene.Start)
+                _marks[i] = jump with { Time = end };
+        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut });
+        _cursor = end;
         // A caption with no duration stops at the end of its scene.
         _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = scene.Cursor } : c));
         // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
@@ -165,6 +185,8 @@ public sealed class SceneRecorder
     internal string Name { get; }
     internal double Start { get; }
     internal double Cursor { get; private set; }
+    internal double FadeIn { get; init; }
+    internal double FadeOut { get; init; }
     internal List<Node> Nodes { get; } = [];
     internal List<AudioClip> NodeAudio { get; } = [];
     internal List<Caption> Captions { get; } = [];
@@ -254,6 +276,24 @@ public sealed class SceneRecorder
                 throw new ScriptException("play() accepts only animations. Make an animation with node.to().");
             animation.Apply(Cursor);
             longest = Math.Max(longest, animation.Duration);
+        }
+        Advance(longest);
+    }
+
+    /// <summary>
+    /// Starts the animations one after the other, with the given time between two starts. Then it moves the cursor
+    /// to the end of the animation that ends last.
+    /// </summary>
+    public void Stagger(double seconds, params object[] animations)
+    {
+        if (seconds < 0) throw new ScriptException("stagger() needs a time of zero or more.");
+        double longest = 0;
+        for (var i = 0; i < animations.Length; i++)
+        {
+            if (animations[i] is not Animation animation)
+                throw new ScriptException("stagger() accepts a time, then only animations. Make an animation with node.to().");
+            animation.Apply(Cursor + i * seconds);
+            longest = Math.Max(longest, i * seconds + animation.Duration);
         }
         Advance(longest);
     }
@@ -475,4 +515,11 @@ public sealed class Animation
     internal double Duration { get; }
 
     internal void Apply(double start) => _apply(start);
+
+    /// <summary>Makes the same animation with a wait before its start. The wait is a part of its duration.</summary>
+    public Animation Delay(double seconds)
+    {
+        if (seconds < 0) throw new ScriptException("delay() needs a time of zero or more.");
+        return new Animation(Duration + seconds, start => _apply(start + seconds));
+    }
 }

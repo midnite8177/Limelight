@@ -31,7 +31,7 @@ public static class Bundle
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
         double Radius, string? Stroke, double StrokeWidth, double EndX, double EndY, bool Arrow, Dictionary<string, TrackData> Tracks);
-    private sealed record SceneData(string Name, double Start, double End, List<NodeData> Nodes);
+    private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, double Perspective,
@@ -173,7 +173,7 @@ public static class Bundle
         }
 
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background, timeline.Perspective,
-            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
+            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions]);
@@ -241,7 +241,7 @@ public static class Bundle
         }
 
         return new Timeline(data.Width, data.Height, data.Fps, data.Background,
-            [.. data.Scenes.Select(s => { var nodes = new List<Node>(); return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes))]); })],
+            [.. data.Scenes.Select(s => { var nodes = new List<Node>(); return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut }; })],
             data.Marks ?? [])
         {
             Captions = data.Captions ?? [],

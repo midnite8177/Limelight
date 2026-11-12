@@ -158,7 +158,22 @@ public sealed class Node
     public double Value(string property, double time) => Tracks[property].At(time);
 }
 
-public sealed record Scene(string Name, double Start, double End, IReadOnlyList<Node> Nodes);
+public sealed record Scene(string Name, double Start, double End, IReadOnlyList<Node> Nodes)
+{
+    /// <summary>The time at the start of the scene in which the scene fades in from the background color.</summary>
+    public double FadeIn { get; init; }
+
+    /// <summary>The time at the end of the scene in which the scene fades out to the background color.</summary>
+    public double FadeOut { get; init; }
+
+    /// <summary>The opacity of the full scene at a time, from its fade in and its fade out.</summary>
+    public double Opacity(double time)
+    {
+        var fadeIn = FadeIn > 0 ? (time - Start) / FadeIn : 1;
+        var fadeOut = FadeOut > 0 ? (End - time) / FadeOut : 1;
+        return Math.Clamp(Math.Min(fadeIn, fadeOut), 0, 1);
+    }
+}
 
 /// <summary>The full record of a presentation. A frame is a function of the timeline and a time.</summary>
 public sealed record Timeline(

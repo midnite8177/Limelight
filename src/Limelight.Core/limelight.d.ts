@@ -13,10 +13,23 @@ declare function presentation(options: {
   background?: string;
   /** The distance from the viewer to the frame in pixels, for nodes with a z, a rotationX or a rotationY. A small distance gives a strong perspective. The default is two times the height. */
   perspective?: number;
+  /** The fade in of each scene that does not set its own, in seconds. */
+  fadeIn?: number;
+  /** The fade out of each scene that does not set its own, in seconds. */
+  fadeOut?: number;
 }): void;
 
 /** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
 declare function scene(name: string, body: (s: Scene) => void): void;
+/** Adds a scene with options. */
+declare function scene(name: string, options: SceneOptions, body: (s: Scene) => void): void;
+
+interface SceneOptions {
+  /** The time in seconds in which the scene fades in from the background color. The nodes move in that time. */
+  fadeIn?: number;
+  /** The time in seconds in which the scene fades out to the background color. This time comes after the last call of the body, thus it makes the scene longer. */
+  fadeOut?: number;
+}
 
 /** The names of the easing functions. */
 type Easing = "linear" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic";
@@ -129,8 +142,11 @@ interface AudioOptions {
   duration?: number;
 }
 
-/** An animation that play() starts. */
-interface Animation {}
+/** An animation that play() or stagger() starts. */
+interface Animation {
+  /** Makes the same animation with a wait before its start. */
+  delay(seconds: number): Animation;
+}
 
 interface SceneNode {
   /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
@@ -165,6 +181,8 @@ interface Scene {
   audio(path: string, options?: AudioOptions): void;
   /** Starts all the animations at the cursor, then moves the cursor to the end of the longest one. */
   play(...animations: Animation[]): void;
+  /** Starts the animations one after the other, with the given time between two starts. Then it moves the cursor to the end of the animation that ends last. */
+  stagger(seconds: number, ...animations: Animation[]): void;
   /** Moves the cursor. */
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
