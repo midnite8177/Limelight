@@ -43,6 +43,16 @@ public class DeclarationTests
     }
 
     [Fact]
+    public void Each_text_function_in_the_declarations_exists_in_a_script()
+    {
+        var members = Members("TextNode");
+        Assert.Contains("lineBox", members);
+
+        foreach (var member in members)
+            ScriptHost.Record($"scene('one', s => {{ if (typeof s.text('x').{member} !== 'function') throw new Error('{member} is missing'); }});");
+    }
+
+    [Fact]
     public void Each_easing_name_in_the_declarations_is_valid_in_a_script()
     {
         var names = Regex.Match(ScriptHost.Declarations(), @"type Easing = (.*);").Groups[1].Value
@@ -58,7 +68,7 @@ public class DeclarationTests
     {
         var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(11, names.Length);
+        Assert.Equal(12, names.Length);
 
         foreach (var name in names)
             ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ {name}: 1 }}, 1)); }});");

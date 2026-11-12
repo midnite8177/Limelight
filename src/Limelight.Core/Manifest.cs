@@ -57,10 +57,13 @@ public static class Manifest
                 fill = node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Group ? null
                     : node.Fill == Node.NoFill ? Node.NoFill
                     : $"#{Part(node, Node.FillRed, time):x2}{Part(node, Node.FillGreen, time):x2}{Part(node, Node.FillBlue, time):x2}",
-                stroke = node.Stroke.Length > 0 ? node.Stroke : null,
+                stroke = node.Stroke.Length > 0 ? $"#{Part(node, Node.StrokeRed, time):x2}{Part(node, Node.StrokeGreen, time):x2}{Part(node, Node.StrokeBlue, time):x2}" : null,
                 radius = node.Radius > 0 ? node.Radius : (double?)null,
-                x2 = node.Kind == NodeKind.Line ? node.Value(Node.X, time) + node.EndX : (double?)null,
-                y2 = node.Kind == NodeKind.Line ? node.Value(Node.Y, time) + node.EndY : (double?)null,
+                x2 = node.Kind == NodeKind.Line ? node.Value(Node.X, time) + node.Points[^1].X : (double?)null,
+                y2 = node.Kind == NodeKind.Line ? node.Value(Node.Y, time) + node.Points[^1].Y : (double?)null,
+                points = node.Kind == NodeKind.Line && node.Points.Count > 1 ? node.Points.Count + 1 : (int?)null,
+                anchor = (node.AnchorX, node.AnchorY) == (0, 0) ? null : $"{node.AnchorX},{node.AnchorY}",
+                reveal = node.Kind == NodeKind.Text && node.Value(Node.Reveal, time) < 1 ? node.Value(Node.Reveal, time) : (double?)null,
                 progress = node.Kind == NodeKind.Line ? node.Value(Node.Progress, time) : (double?)null,
                 source = node.Source.Length > 0 ? node.Source : null,
                 sourceFrame = node.Kind == NodeKind.Video ? node.SourceFrame(time, timeline.Fps) : (int?)null,

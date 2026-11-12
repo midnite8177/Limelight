@@ -56,12 +56,16 @@ interface Animated {
   height?: number;
   /** The part of a line node that shows, from 0 (nothing) to 1 (the full line). An animation from 0 to 1 makes the line grow from its start. */
   progress?: number;
+  /** The part of the characters of a text node that shows, from 0 (nothing) to 1 (the full text). An animation from 0 to 1 with the linear easing types the text on the screen. */
+  reveal?: number;
 }
 
 /** The properties that an animation can change: the numbers of Animated, and the fill color. */
 interface AnimationTarget extends Animated {
   /** A hex color. The color changes in steps from the current color to this color. */
   fill?: string;
+  /** A hex color for the outline of a node that has a stroke. */
+  stroke?: string;
 }
 
 /** The options that each node accepts. */
@@ -70,23 +74,34 @@ interface NodeOptions extends Animated {
   only?: "live" | "video";
 }
 
-interface ShapeOptions extends NodeOptions {
-  /** A hex color such as "#ff8800". The default is white. "none" gives no fill, for a node that has only an outline. */
-  fill?: string;
-  /** The radius of the corners of a rectangle, in pixels. */
+/** The point of a node that is at its x and y. */
+type Anchor = "center" | "left" | "right" | "top" | "bottom" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+/** The options for the outline, the corners and the anchor of a rectangle, an ellipse, an image and a video. */
+interface BoxOptions extends NodeOptions {
+  /** The radius of the corners in pixels. An ellipse ignores it. */
   radius?: number;
   /** The hex color of the outline. With no stroke, the node has no outline. */
   stroke?: string;
   /** The width of the outline in pixels. The default is 4. */
   strokeWidth?: number;
+  /** The point of the node that is at x and y. The default is "center". With "left", an animation of the width makes the node grow to the right. The scale and the rotation also use this point. */
+  anchor?: Anchor;
 }
 
-/** A line from (x1, y1) to (x2, y2). The x and the y of an animation move its start, and the full line moves with it. */
+interface ShapeOptions extends BoxOptions {
+  /** A hex color such as "#ff8800". The default is white. "none" gives no fill, for a node that has only an outline. */
+  fill?: string;
+}
+
+/** A line from (x1, y1) to (x2, y2), or through a list of points. The x and the y of an animation move its start, and the full line moves with it. */
 interface LineOptions extends NodeOptions {
   x1?: number;
   y1?: number;
   x2?: number;
   y2?: number;
+  /** Three points or more, each as [x, y], for a line with corners. It replaces x1, y1, x2 and y2. The progress follows the full length, and the arrow head points along the last part. */
+  points?: [number, number][];
   /** A hex color. The default is white. */
   fill?: string;
   /** The thickness in pixels. The default is 4. The ends of a line are round. A line with an arrow has a flat start. */
@@ -115,7 +130,7 @@ interface TextOptions extends NodeOptions {
 }
 
 /** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */
-interface ImageOptions extends NodeOptions {
+interface ImageOptions extends BoxOptions {
 }
 
 interface VideoOptions extends ImageOptions {
@@ -159,9 +174,27 @@ interface SceneNode {
   to(properties: AnimationTarget, seconds?: number, easing?: Easing): Animation;
 }
 
+/** The center and the size of a box. A rectangle that gets this object covers the box: s.rect({ ...text.lineBox(2), fill: "#335533" }). */
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A text node. */
+interface TextNode extends SceneNode {
+  /** The box of one line of the text. The first line is 0. The box is for the position of the node when the script made it. */
+  lineBox(index: number): Box;
+  /** The box of the full text. */
+  box(): Box;
+  /** The value of the reveal property that shows the given number of lines: text.to({ reveal: text.revealFor(2) }, 1). */
+  revealFor(lines: number): number;
+}
+
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
-  text(text: string, options?: TextOptions): SceneNode;
+  text(text: string, options?: TextOptions): TextNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   line(options?: LineOptions): SceneNode;
@@ -172,7 +205,7 @@ interface Group extends SceneNode {
 
 /** The object that the body of a scene gets. Each call adds to the timeline at the cursor. */
 interface Scene {
-  text(text: string, options?: TextOptions): SceneNode;
+  text(text: string, options?: TextOptions): TextNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */
@@ -187,8 +220,12 @@ interface Scene {
   audio(path: string, options?: AudioOptions): void;
   /** Starts all the animations at the cursor, then moves the cursor to the end of the longest one. */
   play(...animations: Animation[]): void;
-  /** Starts the animations one after the other, with the given time between two starts. Then it moves the cursor to the end of the animation that ends last. */
-  stagger(seconds: number, ...animations: Animation[]): void;
+  /** Starts the animations one after the other, with the given time between two starts. Then it moves the cursor to the end of the animation that ends last. A list of animations is one step: its animations start together. */
+  stagger(seconds: number, ...animations: (Animation | Animation[])[]): void;
+  /** Makes one animation that runs the given animations together. It does not start them: give the result to play() or stagger(). */
+  all(...animations: Animation[]): Animation;
+  /** Makes one animation that runs the given animations one after the other. It does not start them: give the result to play() or stagger(). */
+  sequence(...animations: Animation[]): Animation;
   /** Moves the cursor. */
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */

@@ -28,6 +28,7 @@ public static class ScriptHost
         var recorder = new Recorder(baseDirectory);
         var loader = new ImportLoader(baseDirectory, imports);
         var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)).EnableModules(loader));
+        recorder.Engine = engine;
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
         // The scene function accepts (name, body) and (name, options, body).
         engine.SetValue("scene", new ClrFunction(engine, "scene", (_, arguments) =>
@@ -113,6 +114,9 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
 internal sealed class Recorder(string baseDirectory)
 {
     private readonly List<Scene> _scenes = [];
+    /// <summary>The script engine, which makes the objects that a function of the script API returns.</summary>
+    public Engine Engine { get; set; } = null!;
+
     private readonly List<Mark> _marks = [];
     private readonly List<AudioClip> _audio = [];
     private readonly List<Caption> _captions = [];
@@ -251,7 +255,7 @@ public sealed class SceneRecorder
 
     internal NodeHandle Line(Node? parent, JsValue? options) => Add(NodeKind.Line, "", options, parent: parent);
 
-    internal GroupHandle Group(Node? parent, JsValue? options) => new(this, Add(NodeKind.Group, "", options, parent: parent).Node);
+    internal GroupHandle Group(Node? parent, JsValue? options) => new(this, Add(NodeKind.Group, "", options, parent: parent).Node, _recorder.Engine);
 
     /// <summary>Adds an image. With no size, the node has the size of the image. With one side, the other side keeps the shape.</summary>
     public NodeHandle Image(string path, JsValue? options = null) => Image(null, path, options);
@@ -316,6 +320,36 @@ public sealed class SceneRecorder
         Advance(longest);
     }
 
+    /// <summary>Makes one animation that runs the given animations together. Its duration is the longest duration.</summary>
+    public Animation All(params object[] animations)
+    {
+        var parts = Animations(animations, "all()");
+        return new Animation(parts.Select(a => a.Duration).DefaultIfEmpty(0).Max(), start =>
+        {
+            foreach (var part in parts) part.Apply(start);
+        });
+    }
+
+    /// <summary>Makes one animation that runs the given animations one after the other. Its duration is the sum of the durations.</summary>
+    public Animation Sequence(params object[] animations)
+    {
+        var parts = Animations(animations, "sequence()");
+        return new Animation(parts.Sum(a => a.Duration), start =>
+        {
+            foreach (var part in parts)
+            {
+                part.Apply(start);
+                start += part.Duration;
+            }
+        });
+    }
+
+    private static Animation[] Animations(object[] items, string function) =>
+    [
+        .. items.Select(item => item as Animation
+            ?? throw new ScriptException($"{function} accepts only animations. Make an animation with node.to()."))
+    ];
+
     /// <summary>
     /// Starts the animations one after the other, with the given time between two starts. Then it moves the cursor
     /// to the end of the animation that ends last.
@@ -326,8 +360,13 @@ public sealed class SceneRecorder
         double longest = 0;
         for (var i = 0; i < animations.Length; i++)
         {
-            if (animations[i] is not Animation animation)
-                throw new ScriptException("stagger() accepts a time, then only animations. Make an animation with node.to().");
+            // A list of animations is one step: its animations start together.
+            var animation = animations[i] switch
+            {
+                Animation single => single,
+                object[] list => All(list),
+                _ => throw new ScriptException("stagger() accepts a time, then animations or lists of animations. Make an animation with node.to()."),
+            };
             animation.Apply(Cursor + i * seconds);
             longest = Math.Max(longest, i * seconds + animation.Duration);
         }
@@ -415,6 +454,30 @@ public sealed class SceneRecorder
         var stroke = ScriptHost.Text(options, "stroke", "");
         if (stroke.Length > 0) Color(stroke);
         double x1 = ScriptHost.Number(options, "x1", 0), y1 = ScriptHost.Number(options, "y1", 0);
+        var points = new List<(double X, double Y)> { (ScriptHost.Number(options, "x2", x1) - x1, ScriptHost.Number(options, "y2", y1) - y1) };
+        if (kind == NodeKind.Line && options is not null && options.IsObject() && options.AsObject().Get("points") is { } list && list.IsArray())
+        {
+            var absolute = list.AsArray().Select(point => point.IsArray() && point.AsArray().Length == 2
+                ? (X: TypeConverter.ToNumber(point.AsArray()[0]), Y: TypeConverter.ToNumber(point.AsArray()[1]))
+                : throw new ScriptException("Each point of a line is a list of two numbers, for example points: [[0, 0], [100, 0], [100, 50]].")).ToArray();
+            if (absolute.Length < 2) throw new ScriptException("A line needs two points or more.");
+            (x1, y1) = absolute[0];
+            points = [.. absolute.Skip(1).Select(point => (point.X - x1, point.Y - y1))];
+        }
+        var anchor = ScriptHost.Text(options, "anchor", "center");
+        var (anchorX, anchorY) = anchor switch
+        {
+            "center" => (0, 0),
+            "left" => (-1, 0),
+            "right" => (1, 0),
+            "top" => (0, -1),
+            "bottom" => (0, 1),
+            "top-left" => (-1, -1),
+            "top-right" => (1, -1),
+            "bottom-left" => (-1, 1),
+            "bottom-right" => (1, 1),
+            _ => throw new ScriptException($"The anchor \"{anchor}\" is not valid. Use center, left, right, top, bottom, top-left, top-right, bottom-left or bottom-right."),
+        };
 
         var node = new Node
         {
@@ -441,8 +504,9 @@ public sealed class SceneRecorder
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
             StrokeWidth = ScriptHost.Number(options, kind == NodeKind.Line ? "thickness" : "strokeWidth", kind == NodeKind.Line || stroke.Length > 0 ? 4 : 0),
-            EndX = ScriptHost.Number(options, "x2", x1) - x1,
-            EndY = ScriptHost.Number(options, "y2", y1) - y1,
+            Points = points,
+            AnchorX = anchorX,
+            AnchorY = anchorY,
             Arrow = ScriptHost.Flag(options, "arrow", false),
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
@@ -465,13 +529,17 @@ public sealed class SceneRecorder
         node.Tracks[Node.FillRed] = new Track(color.Red);
         node.Tracks[Node.FillGreen] = new Track(color.Green);
         node.Tracks[Node.FillBlue] = new Track(color.Blue);
+        var edge = stroke.Length > 0 ? Color(stroke) : SKColors.White;
+        node.Tracks[Node.StrokeRed] = new Track(edge.Red);
+        node.Tracks[Node.StrokeGreen] = new Track(edge.Green);
+        node.Tracks[Node.StrokeBlue] = new Track(edge.Blue);
         if (kind == NodeKind.Line)
         {
             node.Tracks[Node.X] = new Track(x1);
             node.Tracks[Node.Y] = new Track(y1);
         }
         Nodes.Add(node);
-        return new NodeHandle(node);
+        return new NodeHandle(node, _recorder.Engine);
     }
 }
 
@@ -483,10 +551,65 @@ public class NodeHandle
     internal Node Node => _node;
     private readonly Dictionary<string, double> _latest;
 
-    internal NodeHandle(Node node)
+    private readonly Engine _engine;
+
+    internal NodeHandle(Node node, Engine engine)
     {
         _node = node;
+        _engine = engine;
         _latest = node.Tracks.ToDictionary(p => p.Key, p => p.Value.Initial);
+    }
+
+    /// <summary>
+    /// The box of one line of a text node, as an object with the x and the y of its center, its width and its
+    /// height. A rectangle that gets this object covers the line.
+    /// </summary>
+    public JsValue LineBox(int index)
+    {
+        var (block, widths) = Measure();
+        if (index < 0 || index >= block.Lines.Count)
+            throw new ScriptException($"lineBox({index}) is not valid, because the text has {block.Lines.Count} lines. The first line is 0.");
+        var y = _node.Tracks[Node.Y].Initial - block.Height / 2 + (index + 0.5) * block.LineHeight;
+        return Box(widths[index], block.LineHeight, y);
+    }
+
+    /// <summary>The box of the full text of a text node, as an object with the x and the y of its center, its width and its height.</summary>
+    public JsValue Box()
+    {
+        var (block, _) = Measure();
+        return Box(block.Width, block.Height, _node.Tracks[Node.Y].Initial);
+    }
+
+    /// <summary>The value of the reveal property that shows the given number of lines of a text node.</summary>
+    public double RevealFor(int lines)
+    {
+        var (block, _) = Measure();
+        var total = block.Lines.Sum(line => line.Length);
+        return total == 0 ? 1 : Math.Clamp((double)block.Lines.Take(lines).Sum(line => line.Length) / total, 0, 1);
+    }
+
+    private (TextBlock Block, float[] Widths) Measure()
+    {
+        if (_node.Kind != NodeKind.Text) throw new ScriptException("Only a text node has lines and a measured box.");
+        using var font = Fonts.For(_node);
+        var block = TextLayout.Of(_node, font);
+        return (block, [.. block.Lines.Select(line => font.MeasureText(line))]);
+    }
+
+    private JsValue Box(double width, double height, double y)
+    {
+        var x = _node.Tracks[Node.X].Initial + _node.Align switch
+        {
+            TextAlign.Left => width / 2,
+            TextAlign.Right => -width / 2,
+            _ => 0,
+        };
+        var box = new JsObject(_engine);
+        box.Set("x", x);
+        box.Set("y", y);
+        box.Set("width", width);
+        box.Set("height", height);
+        return box;
     }
 
     /// <summary>Makes an animation that changes the given properties to new values during the duration.</summary>
@@ -499,17 +622,17 @@ public class NodeHandle
         foreach (var (key, value) in properties.AsObject().GetOwnProperties())
         {
             var name = key.ToString();
-            if (name == "fill")
+            if (name is "fill" or "stroke")
             {
                 // A color changes as three numbers: its red, green and blue parts.
                 var color = SceneRecorder.Color(TypeConverter.ToString(value.Value));
-                targets[Node.FillRed] = color.Red;
-                targets[Node.FillGreen] = color.Green;
-                targets[Node.FillBlue] = color.Blue;
+                targets[name == "fill" ? Node.FillRed : Node.StrokeRed] = color.Red;
+                targets[name == "fill" ? Node.FillGreen : Node.StrokeGreen] = color.Green;
+                targets[name == "fill" ? Node.FillBlue : Node.StrokeBlue] = color.Blue;
                 continue;
             }
-            if (!_node.Tracks.ContainsKey(name) || name.StartsWith("fill", StringComparison.Ordinal))
-                throw new ScriptException($"The property \"{name}\" cannot change with time. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !k.StartsWith("fill", StringComparison.Ordinal)))} or fill.");
+            if (!_node.Tracks.ContainsKey(name) || Node.ColorTracks.Contains(name))
+                throw new ScriptException($"The property \"{name}\" cannot change with time. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !Node.ColorTracks.Contains(k)))}, fill or stroke.");
             targets[name] = TypeConverter.ToNumber(value.Value);
         }
         return new Animation(duration, start =>
@@ -528,7 +651,7 @@ public sealed class GroupHandle : NodeHandle
 {
     private readonly SceneRecorder _scene;
 
-    internal GroupHandle(SceneRecorder scene, Node node) : base(node) => _scene = scene;
+    internal GroupHandle(SceneRecorder scene, Node node, Engine engine) : base(node, engine) => _scene = scene;
 
     public NodeHandle Text(string text, JsValue? options = null) => _scene.Text(Node, text, options);
 

@@ -58,6 +58,11 @@ public sealed class Node
     public const string Rotation = "rotation", RotationX = "rotationX", RotationY = "rotationY";
     public const string WidthTrack = "width", HeightTrack = "height", Progress = "progress";
     public const string FillRed = "fillRed", FillGreen = "fillGreen", FillBlue = "fillBlue";
+    public const string StrokeRed = "strokeRed", StrokeGreen = "strokeGreen", StrokeBlue = "strokeBlue";
+    public const string Reveal = "reveal";
+
+    /// <summary>The tracks that hold the parts of a color. A script changes them through the fill and the stroke.</summary>
+    public static readonly IReadOnlySet<string> ColorTracks = new HashSet<string> { FillRed, FillGreen, FillBlue, StrokeRed, StrokeGreen, StrokeBlue };
 
     /// <summary>The value of the fill option for a node that has only an outline.</summary>
     public const string NoFill = "none";
@@ -97,9 +102,18 @@ public sealed class Node
     /// <summary>The width of the outline, and the thickness of a line node, in pixels.</summary>
     public double StrokeWidth { get; init; }
 
-    /// <summary>The end of a line node, relative to its position, which is its start.</summary>
-    public double EndX { get; init; }
-    public double EndY { get; init; }
+    /// <summary>
+    /// The points of a line node after its start, relative to its position, which is its start. A line from one
+    /// point to a different point has one entry.
+    /// </summary>
+    public IReadOnlyList<(double X, double Y)> Points { get; init; } = [];
+
+    /// <summary>
+    /// The point of a rectangle, an ellipse, an image or a video that is at its position: -1 is the left edge or the
+    /// top edge, 0 is the center, and 1 is the right edge or the bottom edge. The scale and the rotation use that point.
+    /// </summary>
+    public int AnchorX { get; init; }
+    public int AnchorY { get; init; }
 
     /// <summary>True if a line node has an arrow head at its end.</summary>
     public bool Arrow { get; init; }
@@ -162,6 +176,10 @@ public sealed class Node
         [FillRed] = new Track(255),
         [FillGreen] = new Track(255),
         [FillBlue] = new Track(255),
+        [StrokeRed] = new Track(255),
+        [StrokeGreen] = new Track(255),
+        [StrokeBlue] = new Track(255),
+        [Reveal] = new Track(1),
     };
 
     public double Value(string property, double time) => Tracks[property].At(time);

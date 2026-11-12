@@ -75,8 +75,14 @@ scene("intro", s => {
 - `s.video(path, options)` adds a video that starts its playback at the cursor. `start` and `end` select a part of the source in seconds. With `loop: true`, the part starts again at its end. With no loop, the last frame stays.
 - `s.video(path, { audio: true })` also plays the audio of the video. That audio stops at the end of the scene.
 - `s.audio(path, options)` adds an audio clip at the cursor. The file can be an audio file or a video file. The clip does not move the cursor, and it can continue into the subsequent scenes. The options are `volume`, `fadeIn`, `fadeOut`, `start`, `end`, `loop` and `duration`. A clip with a loop and no duration plays to the end of the presentation.
-- `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `z`, `opacity`, `scale`, `rotation`, `rotationX`, `rotationY`, `width`, `height`, `fill`, and `progress` for a line.
+- `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `z`, `opacity`, `scale`, `rotation`, `rotationX`, `rotationY`, `width`, `height`, `fill`, `stroke`, `progress` for a line, and `reveal` for a text.
 - `s.play(...animations)` starts the animations at the same time, then moves the cursor to the end of the longest one.
+- `text.lineBox(index)` gives the center and the size of one line of a text node, and `text.box()` those of the full text. A rectangle that gets the object covers the line: `s.rect({ ...code.lineBox(2), fill: "#2c4a2c" })`.
+- An animation of `reveal` from 0 to 1 types a text on the screen. `text.revealFor(2)` gives the value that shows two lines.
+- `anchor: "left"` puts the left edge of a rectangle, an ellipse, an image or a video at its position, thus an animation of the width makes a bar grow to the right. The other values are `right`, `top`, `bottom`, `center` and the four corners such as `top-left`.
+- An image and a video also accept `radius`, `stroke` and `strokeWidth`. An animation can change the `stroke` color.
+- `s.line({ points: [[x, y], [x, y], [x, y]], arrow: true })` adds a line with corners.
+- `s.all(...animations)` makes one animation that runs its animations together, and `s.sequence(...animations)` one that runs them one after the other. A list in a stagger is one step: `s.stagger(0.3, [dotA, textA], [dotB, textB])`.
 - `animation.delay(seconds)` makes an animation start later: `s.play(a.to({ x: 100 }, 1).delay(0.5))`.
 - `s.stagger(seconds, ...animations)` starts the animations one after the other, with that time between two starts.
 - `scene("name", { fadeIn: 0.4, fadeOut: 0.4 }, s => { ... })` fades a scene in from the background color and out to it. The fade out comes after the last call of the body. `presentation({ fadeIn, fadeOut })` sets the two for all scenes.
