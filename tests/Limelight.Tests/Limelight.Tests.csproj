@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\src\Limelight.Player\Limelight.Player.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Media/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

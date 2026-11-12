@@ -57,6 +57,7 @@ scene("intro", s => {
 ```
 
 - `s.text(text, options)`, `s.rect(options)` and `s.ellipse(options)` add a node to the scene. The position of a node is its center.
+- Text uses the Inter typeface, which is inside Limelight, thus text has the same shapes and the same layout on each platform. `s.text(text, { bold: true })` uses the bold weight. `s.text(text, { font: "assets/MyFont.ttf" })` uses a font file.
 - `s.image(path, options)` adds an image. The path is relative to the script. With no size, the node has the size of the image. With only `width` or only `height`, the other side keeps the shape.
 - `s.video(path, options)` adds a video that starts its playback at the cursor. `start` and `end` select a part of the source in seconds. With `loop: true`, the part starts again at its end. With no loop, the last frame stays.
 - `s.video(path, { audio: true })` also plays the audio of the video. That audio stops at the end of the scene.

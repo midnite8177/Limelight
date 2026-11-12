@@ -44,6 +44,8 @@ public static class Manifest
                 node.Kind,
                 ambient = node.Ambient ? true : (bool?)null,
                 text = node.Kind == NodeKind.Text ? node.Text : null,
+                font = node.Font.Length > 0 ? Path.GetFileName(node.Font) : null,
+                bold = node.Bold ? true : (bool?)null,
                 fill = node.Kind is NodeKind.Image or NodeKind.Video ? null : node.Fill,
                 source = node.Source.Length > 0 ? node.Source : null,
                 sourceFrame = node.Kind == NodeKind.Video ? node.SourceFrame(time, timeline.Fps) : (int?)null,

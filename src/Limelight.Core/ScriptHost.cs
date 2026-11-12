@@ -246,6 +246,8 @@ public sealed class SceneRecorder
             Ambient = ScriptHost.Flag(options, "ambient", false),
             Size = ScriptHost.Number(options, "size", 48),
             Fill = ScriptHost.Text(options, "fill", "#ffffff"),
+            Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
+            Bold = ScriptHost.Flag(options, "bold", false),
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));

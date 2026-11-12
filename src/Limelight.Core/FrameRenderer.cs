@@ -91,7 +91,7 @@ public sealed class FrameRenderer : IDisposable
                     _canvas.DrawImage(frame, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
                 break;
             case NodeKind.Text:
-                using (var font = new SKFont(SKTypeface.Default, (float)node.Size))
+                using (var font = Fonts.For(node))
                 {
                     var metrics = font.Metrics;
                     var baseline = -(metrics.Ascent + metrics.Descent) / 2;

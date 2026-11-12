@@ -52,6 +52,11 @@ public sealed class Node
     public double Size { get; init; } = 48;
     public string Fill { get; init; } = "#ffffff";
 
+    /// <summary>The full path of the font file of a text node. An empty value selects the default typeface.</summary>
+    public string Font { get; init; } = "";
+
+    public bool Bold { get; init; }
+
     /// <summary>The time in the timeline where the script made the node. A video node starts its playback there.</summary>
     public double Start { get; init; }
 

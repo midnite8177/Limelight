@@ -28,7 +28,7 @@ public static class ContactSheet
         using var sheet = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using var canvas = new SKCanvas(sheet);
         using var renderer = new FrameRenderer(timeline);
-        using var font = new SKFont(SKTypeface.Default, 16);
+        using var font = new SKFont(Fonts.Default(), 16);
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var hold = new SKPaint { IsAntialias = true, Color = new SKColor(255, 176, 0) };
         canvas.Clear(new SKColor(32, 32, 32));

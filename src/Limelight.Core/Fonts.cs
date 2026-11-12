@@ -1,0 +1,36 @@
+using System.Collections.Concurrent;
+using SkiaSharp;
+
+namespace Limelight.Core;
+
+/// <summary>
+/// Gives the typeface of a text node. The default typeface is Inter, which is inside Limelight, thus text has the
+/// same shapes and the same layout on each platform. A node can also name a font file.
+/// </summary>
+public static class Fonts
+{
+    private static readonly ConcurrentDictionary<string, SKTypeface> Files = new();
+    private static readonly Lazy<SKTypeface> Regular = new(() => Embedded("Inter-Regular.ttf"));
+    private static readonly Lazy<SKTypeface> Bold = new(() => Embedded("Inter-Bold.ttf"));
+
+    /// <summary>The default typeface.</summary>
+    public static SKTypeface Default(bool bold = false) => bold ? Bold.Value : Regular.Value;
+
+    /// <summary>Makes the font of a text node at its size.</summary>
+    public static SKFont For(Node node)
+    {
+        if (node.Font.Length == 0) return new SKFont(Default(node.Bold), (float)node.Size);
+
+        var typeface = Files.GetOrAdd(node.Font, path => SKTypeface.FromFile(path)
+            ?? throw new ScriptException($"Limelight cannot read the font \"{path}\"."));
+        // A font file holds one weight, thus Skia makes the bold form of its shapes.
+        return new SKFont(typeface, (float)node.Size) { Embolden = node.Bold };
+    }
+
+    private static SKTypeface Embedded(string name)
+    {
+        using var stream = typeof(Fonts).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"The font {name} is not in the Limelight assembly.");
+        return SKTypeface.FromStream(stream);
+    }
+}
