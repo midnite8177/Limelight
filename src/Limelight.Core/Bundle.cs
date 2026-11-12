@@ -29,7 +29,7 @@ public static class Bundle
     private sealed record TrackData(double Initial, List<SegmentData>? Segments);
     private sealed record NodeData(
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
-        string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, Dictionary<string, TrackData> Tracks);
+        string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight, Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
@@ -155,7 +155,7 @@ public static class Bundle
             var font = node.Font.Length == 0 ? null
                 : Prepare($"font|{node.Font}", Path.GetExtension(node.Font), path => File.Copy(node.Font, path, overwrite: true));
             return new NodeData(node.Kind, node.Parent is null ? null : nodes.Index().First(n => n.Item == node.Parent).Index, node.Kind == NodeKind.Text ? node.Text : null, node.Width, node.Height, node.Size,
-                source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold,
+                source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold, node.Mono, node.Align, node.LineHeight,
                 node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
                     p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))])));
         }
@@ -219,6 +219,9 @@ public static class Bundle
                 Ambient = node.Ambient,
                 Font = Source(node.Font),
                 Bold = node.Bold,
+                Mono = node.Mono,
+                Align = node.Align,
+                LineHeight = node.LineHeight,
             };
             foreach (var (name, track) in node.Tracks)
             {

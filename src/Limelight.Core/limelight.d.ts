@@ -55,6 +55,14 @@ interface TextOptions extends Animated {
   bold?: boolean;
   /** The path of a font file, relative to the script. With no font, text uses the Inter typeface. */
   font?: string;
+  /** True for the monospace typeface, for code. Each character has the same width. */
+  mono?: boolean;
+  /** The side of the text that is at x. With "left", x is the left edge of each line. With "right", x is the right edge. The default is "center". The text is always centered on y. */
+  align?: "left" | "center" | "right";
+  /** The width in pixels where a line goes on to a new line at a space. With no width, only a line break (\n) in the text starts a new line. */
+  width?: number;
+  /** The distance between lines, as a multiple of the size. The default is 1.25. */
+  lineHeight?: number;
 }
 
 /** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */

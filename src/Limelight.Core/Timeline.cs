@@ -63,6 +63,7 @@ public sealed class Node
     public Node? Parent { get; init; }
 
     public string Text { get; init; } = "";
+    /// <summary>The width of the node. For a text node, it is the width where the text goes on to a new line, or zero.</summary>
     public double Width { get; init; }
     public double Height { get; init; }
     public double Size { get; init; } = 48;
@@ -72,6 +73,18 @@ public sealed class Node
     public string Font { get; init; } = "";
 
     public bool Bold { get; init; }
+
+    /// <summary>True if a text node with no font file uses the monospace typeface, for code.</summary>
+    public bool Mono { get; init; }
+
+    /// <summary>
+    /// The side of a text node that is at its position. With left, x is the left edge of each line. With right, x is
+    /// the right edge. The text is always centered on y.
+    /// </summary>
+    public TextAlign Align { get; init; }
+
+    /// <summary>The distance between the lines of a text node, as a multiple of its size.</summary>
+    public double LineHeight { get; init; } = 1.25;
 
     /// <summary>The time in the timeline where the script made the node. A video node starts its playback there.</summary>
     public double Start { get; init; }

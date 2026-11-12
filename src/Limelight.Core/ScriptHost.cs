@@ -326,7 +326,7 @@ public sealed class SceneRecorder
             Kind = kind,
             Parent = parent,
             Text = text,
-            Width = double.IsNaN(width) ? 100 : width,
+            Width = double.IsNaN(width) ? (kind == NodeKind.Text ? 0 : 100) : width,
             Height = double.IsNaN(height) ? 100 : height,
             Start = Cursor,
             Source = source,
@@ -338,6 +338,15 @@ public sealed class SceneRecorder
             Fill = ScriptHost.Text(options, "fill", "#ffffff"),
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
+            Mono = ScriptHost.Flag(options, "mono", false),
+            Align = ScriptHost.Text(options, "align", "center") switch
+            {
+                "center" => TextAlign.Center,
+                "left" => TextAlign.Left,
+                "right" => TextAlign.Right,
+                var other => throw new ScriptException($"The align \"{other}\" is not valid. Use left, center or right."),
+            },
+            LineHeight = ScriptHost.Number(options, "lineHeight", 1.25),
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));

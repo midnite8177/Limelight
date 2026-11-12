@@ -77,15 +77,17 @@ public sealed class FrameRenderer : IDisposable
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 190) };
 
-        var lines = caption.Text.Split('\n');
+        // A caption that is wider than 80 % of the frame goes on to a new line.
         var lineHeight = size * 1.3f;
-        var width = lines.Max(line => font.MeasureText(line));
+        var block = TextLayout.Of(caption.Text, font, _timeline.Width * 0.8f, lineHeight);
+        var lines = block.Lines;
+        var width = block.Width;
         float padding = size * 0.5f, bottom = _timeline.Height - size * 1.2f;
-        var top = bottom - lines.Length * lineHeight - padding;
+        var top = bottom - lines.Count * lineHeight - padding;
         var center = _timeline.Width / 2f;
 
         _canvas.DrawRoundRect(new SKRect(center - width / 2 - padding, top, center + width / 2 + padding, bottom), size * 0.3f, size * 0.3f, box);
-        for (var i = 0; i < lines.Length; i++)
+        for (var i = 0; i < lines.Count; i++)
             _canvas.DrawText(lines[i], center, top + padding / 2 + (i + 0.78f) * lineHeight, SKTextAlign.Center, font, text);
     }
 
@@ -221,9 +223,20 @@ public sealed class FrameRenderer : IDisposable
             case NodeKind.Text:
                 using (var font = Fonts.For(node))
                 {
+                    var block = TextLayout.Of(node, font);
                     var metrics = font.Metrics;
-                    var baseline = -(metrics.Ascent + metrics.Descent) / 2;
-                    _canvas.DrawText(node.Text, 0, baseline, SKTextAlign.Center, font, paint);
+                    var align = node.Align switch
+                    {
+                        TextAlign.Left => SKTextAlign.Left,
+                        TextAlign.Right => SKTextAlign.Right,
+                        _ => SKTextAlign.Center,
+                    };
+                    // The block of lines is centered on the position. Each line is centered in its own row.
+                    for (var i = 0; i < block.Lines.Count; i++)
+                    {
+                        var middle = -block.Height / 2 + (i + 0.5f) * block.LineHeight;
+                        _canvas.DrawText(block.Lines[i], 0, middle - (metrics.Ascent + metrics.Descent) / 2, align, font, paint);
+                    }
                 }
                 break;
         }

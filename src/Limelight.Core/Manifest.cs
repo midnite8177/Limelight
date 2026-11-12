@@ -60,11 +60,20 @@ public static class Manifest
                 rotationX = node.Value(Node.RotationX, time) is var rx and not 0 ? rx : (double?)null,
                 rotationY = node.Value(Node.RotationY, time) is var ry and not 0 ? ry : (double?)null,
                 group = node.Parent is null ? (int?)null : scene!.Nodes.Index().First(n => n.Item == node.Parent).Index,
-                width = node.Kind == NodeKind.Text ? (double?)null : node.Width,
-                height = node.Kind == NodeKind.Text ? (double?)null : node.Height,
+                width = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Width, 1) : node.Width,
+                height = node.Kind == NodeKind.Text ? Math.Round(TextSize(node).Height, 1) : node.Height,
+                align = node.Kind == NodeKind.Text && node.Align != TextAlign.Center ? node.Align : (TextAlign?)null,
+                lines = node.Kind == NodeKind.Text && TextSize(node).Lines.Count > 1 ? TextSize(node).Lines.Count : (int?)null,
                 size = node.Kind == NodeKind.Text ? node.Size : (double?)null,
             }),
         }, StateOptions);
+    }
+
+    /// <summary>The measured lines of a text node, with its own font.</summary>
+    private static TextBlock TextSize(Node node)
+    {
+        using var font = Fonts.For(node);
+        return TextLayout.Of(node, font);
     }
 
     private static readonly JsonSerializerOptions StateOptions = new(Options)
