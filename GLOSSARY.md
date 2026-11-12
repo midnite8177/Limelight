@@ -4,7 +4,9 @@
 - **Script.** The JavaScript file that describes a presentation. It runs one time, and it records a timeline.
 - **Timeline.** The record of a presentation: its scenes, nodes, animations and marks. A frame is a function of the timeline and a time.
 - **Scene.** A named part of the timeline with a start time and an end time. Scenes follow each other. Avoid: slide.
-- **Node.** One thing that a scene draws: text, a rectangle or an ellipse. Avoid: element, layer, sprite.
+- **Node.** One thing that a scene draws: text, a rectangle, an ellipse, an image or a video. Avoid: element, layer, sprite.
+- **Asset.** A media file that a script names with a path relative to the script. Avoid: resource.
+- **Source part.** The part of a video asset, between a start and an end, that a video node plays.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.
 - **Mark.** A time where the player does something other than play forward. A hold mark stops the playback until the presenter gives an input. Avoid: cue, breakpoint.

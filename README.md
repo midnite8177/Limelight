@@ -13,6 +13,7 @@ alias limelight='dotnet run --project src/Limelight.Cli --'
 
 limelight preview examples/hello.js            # a window that reloads the script on save
 limelight render examples/hello.js -o out/hello.mp4
+limelight render examples/media.js -o out/media.mp4   # an image and two video nodes
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight inspect examples/hello.js
@@ -33,6 +34,8 @@ scene("intro", s => {
 ```
 
 - `s.text(text, options)`, `s.rect(options)` and `s.ellipse(options)` add a node to the scene. The position of a node is its center.
+- `s.image(path, options)` adds an image. The path is relative to the script. With no size, the node has the size of the image. With only `width` or only `height`, the other side keeps the shape.
+- `s.video(path, options)` adds a video that starts its playback at the cursor. `start` and `end` select a part of the source in seconds. With `loop: true`, the part starts again at its end. With no loop, the last frame stays.
 - `node.to(properties, seconds, easing)` makes an animation. The properties are `x`, `y`, `opacity`, `scale` and `rotation`.
 - `s.play(...animations)` starts the animations at the same time, then moves the cursor to the end of the longest one.
 - `s.wait(seconds)` moves the cursor.

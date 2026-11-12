@@ -1,6 +1,6 @@
 namespace Limelight.Core;
 
-public enum NodeKind { Text, Rect, Ellipse }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video }
 
 public enum MarkKind { Hold }
 
@@ -43,6 +43,27 @@ public sealed class Node
     public double Height { get; init; }
     public double Size { get; init; } = 48;
     public string Fill { get; init; } = "#ffffff";
+
+    /// <summary>The time in the timeline where the script made the node. A video node starts its playback there.</summary>
+    public double Start { get; init; }
+
+    /// <summary>The full path of the file of an image node or a video node.</summary>
+    public string Source { get; init; } = "";
+
+    /// <summary>The part of the source that a video node plays, in seconds of the source.</summary>
+    public double SourceStart { get; init; }
+    public double SourceEnd { get; init; }
+
+    /// <summary>True if a video node starts its part again at the end. If false, the last frame stays.</summary>
+    public bool Loop { get; init; }
+
+    /// <summary>The index of the frame of the source part that a video node shows at a time.</summary>
+    public int SourceFrame(double time, int fps)
+    {
+        var count = Math.Max(1, (int)Math.Round((SourceEnd - SourceStart) * fps));
+        var index = Math.Max(0, (int)Math.Round((time - Start) * fps));
+        return Loop ? index % count : Math.Min(index, count - 1);
+    }
 
     public Dictionary<string, Track> Tracks { get; } = new()
     {

@@ -7,9 +7,11 @@ namespace Limelight.Core;
 /// <summary>Runs a presentation script one time and records the timeline that the script describes.</summary>
 public static class ScriptHost
 {
-    public static Timeline Record(string script)
+    /// <param name="script">The text of the script.</param>
+    /// <param name="baseDirectory">The directory that the asset paths in the script are relative to.</param>
+    public static Timeline Record(string script, string? baseDirectory = null)
     {
-        var recorder = new Recorder();
+        var recorder = new Recorder(baseDirectory ?? Directory.GetCurrentDirectory());
         var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)));
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
         engine.SetValue("scene", new Action<string, JsValue>((name, body) =>
@@ -35,22 +37,29 @@ public static class ScriptHost
         return recorder.Build();
     }
 
-    internal static double Number(JsValue options, string name, double fallback)
+    internal static double Number(JsValue? options, string name, double fallback)
     {
-        if (!options.IsObject()) return fallback;
+        if (options is null || !options.IsObject()) return fallback;
         var value = options.AsObject().Get(name);
         return value.IsNumber() ? value.AsNumber() : fallback;
     }
 
-    internal static string Text(JsValue options, string name, string fallback)
+    internal static bool Flag(JsValue? options, string name, bool fallback)
     {
-        if (!options.IsObject()) return fallback;
+        if (options is null || !options.IsObject()) return fallback;
+        var value = options.AsObject().Get(name);
+        return value.IsBoolean() ? value.AsBoolean() : fallback;
+    }
+
+    internal static string Text(JsValue? options, string name, string fallback)
+    {
+        if (options is null || !options.IsObject()) return fallback;
         var value = options.AsObject().Get(name);
         return value.IsString() ? value.AsString() : fallback;
     }
 }
 
-internal sealed class Recorder
+internal sealed class Recorder(string baseDirectory)
 {
     private readonly List<Scene> _scenes = [];
     private readonly List<Mark> _marks = [];
@@ -68,6 +77,14 @@ internal sealed class Recorder
             throw new ScriptException("The width, the height, and the fps must be more than zero.");
         if (_width % 2 != 0 || _height % 2 != 0)
             throw new ScriptException("The width and the height must be even numbers.");
+    }
+
+    public int Fps => _fps;
+
+    public string AssetPath(string path)
+    {
+        var full = Path.GetFullPath(path, baseDirectory);
+        return File.Exists(full) ? full : throw new ScriptException($"The asset \"{path}\" does not exist. Limelight looked for {full}.");
     }
 
     public SceneRecorder StartScene(string name) => new(this, name, _cursor);
@@ -101,11 +118,25 @@ public sealed class SceneRecorder
     internal double Cursor { get; private set; }
     internal List<Node> Nodes { get; } = [];
 
-    public NodeHandle Text(string text, JsValue options) => Add(NodeKind.Text, text, options);
+    public NodeHandle Text(string text, JsValue? options = null) => Add(NodeKind.Text, text, options);
 
-    public NodeHandle Rect(JsValue options) => Add(NodeKind.Rect, "", options);
+    public NodeHandle Rect(JsValue? options = null) => Add(NodeKind.Rect, "", options);
 
-    public NodeHandle Ellipse(JsValue options) => Add(NodeKind.Ellipse, "", options);
+    /// <summary>Adds an image. With no size, the node has the size of the image. With one side, the other side keeps the shape.</summary>
+    public NodeHandle Image(string path, JsValue? options = null)
+    {
+        var source = _recorder.AssetPath(path);
+        return Add(NodeKind.Image, "", options, source, MediaProbe.Image(source));
+    }
+
+    /// <summary>Adds a video that starts its playback at the cursor.</summary>
+    public NodeHandle Video(string path, JsValue? options = null)
+    {
+        var source = _recorder.AssetPath(path);
+        return Add(NodeKind.Video, "", options, source, MediaProbe.Video(source));
+    }
+
+    public NodeHandle Ellipse(JsValue? options = null) => Add(NodeKind.Ellipse, "", options);
 
     /// <summary>Starts all the given animations at the cursor, then moves the cursor to the end of the longest one.</summary>
     public void Play(params object[] animations)
@@ -132,14 +163,32 @@ public sealed class SceneRecorder
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
 
-    private NodeHandle Add(NodeKind kind, string text, JsValue options)
+    private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null)
     {
+        double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
+        if (media is not null)
+        {
+            var shape = (double)media.Width / media.Height;
+            if (double.IsNaN(width)) width = double.IsNaN(height) ? media.Width : height * shape;
+            if (double.IsNaN(height)) height = width / shape;
+        }
+
+        var sourceStart = ScriptHost.Number(options, "start", 0);
+        var sourceEnd = ScriptHost.Number(options, "end", media?.Duration ?? 0);
+        if (kind == NodeKind.Video && (sourceStart < 0 || sourceEnd <= sourceStart))
+            throw new ScriptException("video() needs a start of zero or more, and an end that is after the start.");
+
         var node = new Node
         {
             Kind = kind,
             Text = text,
-            Width = ScriptHost.Number(options, "width", 100),
-            Height = ScriptHost.Number(options, "height", 100),
+            Width = double.IsNaN(width) ? 100 : width,
+            Height = double.IsNaN(height) ? 100 : height,
+            Start = Cursor,
+            Source = source,
+            SourceStart = sourceStart,
+            SourceEnd = sourceEnd,
+            Loop = ScriptHost.Flag(options, "loop", false),
             Size = ScriptHost.Number(options, "size", 48),
             Fill = ScriptHost.Text(options, "fill", "#ffffff"),
         };

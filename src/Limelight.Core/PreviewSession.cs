@@ -9,10 +9,12 @@ public sealed class PreviewSession
     private static readonly Timeline Empty = new(1280, 720, 30, "#000000", [], []);
 
     private readonly Func<string> _readScript;
+    private readonly string? _baseDirectory;
 
-    public PreviewSession(Func<string> readScript)
+    public PreviewSession(Func<string> readScript, string? baseDirectory = null)
     {
         _readScript = readScript;
+        _baseDirectory = baseDirectory;
         Timeline = Empty;
         Reload();
     }
@@ -40,7 +42,7 @@ public sealed class PreviewSession
     {
         try
         {
-            Timeline = ScriptHost.Record(_readScript());
+            Timeline = ScriptHost.Record(_readScript(), _baseDirectory);
             Error = null;
         }
         catch (ScriptException e)

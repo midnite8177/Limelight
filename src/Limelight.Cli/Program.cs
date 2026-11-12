@@ -39,7 +39,7 @@ public static class Cli
                 return 0;
             }
 
-            var timeline = ScriptHost.Record(File.ReadAllText(scriptPath));
+            var timeline = ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
 
             switch (args[0])
             {

@@ -8,6 +8,9 @@ public sealed class FrameRenderer : IDisposable
     private readonly Timeline _timeline;
     private readonly SKBitmap _bitmap;
     private readonly SKCanvas _canvas;
+    private readonly Dictionary<Node, SKImage> _images = [];
+    private readonly Dictionary<Node, VideoSource> _videos = [];
+    private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     public FrameRenderer(Timeline timeline)
     {
@@ -53,7 +56,7 @@ public sealed class FrameRenderer : IDisposable
         var opacity = Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
         if (opacity <= 0) return;
 
-        using var paint = new SKPaint { IsAntialias = true, Color = Color(node.Fill).WithAlpha((byte)Math.Round(opacity * 255)) };
+        using var paint = new SKPaint { IsAntialias = true, Color = Color(node.Kind is NodeKind.Image or NodeKind.Video ? "#ffffff" : node.Fill).WithAlpha((byte)Math.Round(opacity * 255)) };
         var scale = (float)node.Value(Node.Scale, time);
 
         _canvas.Save();
@@ -70,6 +73,26 @@ public sealed class FrameRenderer : IDisposable
                 break;
             case NodeKind.Ellipse:
                 _canvas.DrawOval(0, 0, halfWidth, halfHeight, paint);
+                break;
+            case NodeKind.Image:
+                if (!_images.TryGetValue(node, out var image))
+                {
+                    image = SKImage.FromEncodedData(node.Source)
+                        ?? throw new ScriptException($"Limelight cannot read the image \"{node.Source}\".");
+                    _images[node] = image;
+                }
+                _canvas.DrawImage(image, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
+                break;
+            case NodeKind.Video:
+                if (!_videos.TryGetValue(node, out var video))
+                {
+                    // ffmpeg scales the frames to the size of the node. Even sides keep the scale filter exact.
+                    int width = Math.Max(2, (int)Math.Round(node.Width) / 2 * 2), height = Math.Max(2, (int)Math.Round(node.Height) / 2 * 2);
+                    video = new VideoSource(node.Source, node.SourceStart, width, height, _timeline.Fps);
+                    _videos[node] = video;
+                }
+                using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(time, _timeline.Fps))))
+                    _canvas.DrawImage(frame, new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight), Sampling, paint);
                 break;
             case NodeKind.Text:
                 using (var font = new SKFont(SKTypeface.Default, (float)node.Size))
@@ -90,6 +113,8 @@ public sealed class FrameRenderer : IDisposable
 
     public void Dispose()
     {
+        foreach (var image in _images.Values) image.Dispose();
+        foreach (var video in _videos.Values) video.Dispose();
         _canvas.Dispose();
         _bitmap.Dispose();
     }

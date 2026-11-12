@@ -1,0 +1,146 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using SkiaSharp;
+
+namespace Limelight.Core;
+
+/// <summary>The size and the duration of a media file. An image has a duration of zero.</summary>
+public sealed record MediaInfo(int Width, int Height, double Duration);
+
+public static class MediaProbe
+{
+    public static MediaInfo Image(string path)
+    {
+        using var codec = SKCodec.Create(path)
+            ?? throw new ScriptException($"Limelight cannot read the image \"{path}\".");
+        return new MediaInfo(codec.Info.Width, codec.Info.Height, 0);
+    }
+
+    public static MediaInfo Video(string path)
+    {
+        var start = new ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in (string[])["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", path])
+            start.ArgumentList.Add(argument);
+
+        string text;
+        try
+        {
+            using var process = Process.Start(start)!;
+            var errors = process.StandardError.ReadToEndAsync();
+            text = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+                throw new ScriptException($"Limelight cannot read the video \"{path}\": {errors.Result.Trim()}");
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new ScriptException("Limelight cannot start ffprobe. Install ffmpeg and make sure that it is on PATH.", e);
+        }
+
+        using var json = JsonDocument.Parse(text);
+        var streams = json.RootElement.GetProperty("streams");
+        if (streams.GetArrayLength() == 0)
+            throw new ScriptException($"The file \"{path}\" has no video stream.");
+        var duration = json.RootElement.GetProperty("format").TryGetProperty("duration", out var value)
+            ? double.Parse(value.GetString()!, CultureInfo.InvariantCulture)
+            : 0;
+        return new MediaInfo(streams[0].GetProperty("width").GetInt32(), streams[0].GetProperty("height").GetInt32(), duration);
+    }
+}
+
+/// <summary>
+/// Gives the frames of a video file by index, at a fixed size and a fixed frame rate. An ffmpeg process decodes the
+/// frames in sequence, thus a request for the next frame is fast. A request for an earlier frame or for a frame far
+/// ahead starts the process again at that frame.
+/// </summary>
+public sealed class VideoSource : IDisposable
+{
+    private readonly string _path;
+    private readonly double _start;
+    private readonly int _fps;
+    private readonly byte[] _buffer;
+    private readonly SKBitmap _bitmap;
+    private Process? _process;
+    private int _current = -1;
+
+    public VideoSource(string path, double start, int width, int height, int fps)
+    {
+        _path = path;
+        _start = start;
+        _fps = fps;
+        _bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        _buffer = new byte[width * height * 4];
+    }
+
+    /// <summary>Returns the frame at the index. The next call overwrites the returned bitmap.</summary>
+    public SKBitmap Frame(int index)
+    {
+        if (index == _current) return _bitmap;
+        if (_process is null || index < _current || index - _current > _fps * 2) Restart(index);
+
+        var stream = _process!.StandardOutput.BaseStream;
+        while (_current < index)
+        {
+            try
+            {
+                stream.ReadExactly(_buffer);
+            }
+            catch (EndOfStreamException)
+            {
+                // The source has no more frames, thus the last frame stays.
+                _current = index;
+                return _bitmap;
+            }
+            _current++;
+        }
+        Marshal.Copy(_buffer, 0, _bitmap.GetPixels(), _buffer.Length);
+        return _bitmap;
+    }
+
+    private void Restart(int index)
+    {
+        Stop();
+        var start = new ProcessStartInfo("ffmpeg") { RedirectStandardOutput = true, UseShellExecute = false };
+        string[] arguments =
+        [
+            "-v", "error", "-nostdin",
+            "-ss", (_start + (double)index / _fps).ToString("0.######", CultureInfo.InvariantCulture),
+            "-i", _path, "-an",
+            "-vf", $"scale={_bitmap.Width}:{_bitmap.Height},fps={_fps}",
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-",
+        ];
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        try
+        {
+            _process = Process.Start(start)!;
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new ScriptException("Limelight cannot start ffmpeg. Install ffmpeg and make sure that it is on PATH.", e);
+        }
+        _current = index - 1;
+    }
+
+    private void Stop()
+    {
+        if (_process is null) return;
+        try
+        {
+            if (!_process.HasExited) _process.Kill();
+        }
+        catch (InvalidOperationException)
+        {
+            // The process ended between the check and the stop.
+        }
+        _process.Dispose();
+        _process = null;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _bitmap.Dispose();
+    }
+}

@@ -24,7 +24,7 @@ public static unsafe class PreviewWindow
 
     public static void Run(string scriptPath, TextWriter log)
     {
-        var session = new PreviewSession(() => File.ReadAllText(scriptPath));
+        var session = new PreviewSession(() => File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
         var name = Path.GetFileName(scriptPath);
         Report(session, log);
 
