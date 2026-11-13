@@ -62,6 +62,7 @@ limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight check examples/explainer.js           # find layout faults with no picture
 limelight inspect examples/hello.js
 limelight inspect examples/hello.js --at 1.5
+limelight review examples/explainer.js           # one report for an LLM, and a sheet of frames
 limelight diff examples/hello.js -o out/diff.png # the scenes that changed since the last commit
 ```
 
@@ -236,13 +237,13 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 These commands need no window, and each one runs the script again.
 
-1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, a caption that shows for too short a time, and a caption that covers a text. Each finding has the scene, the time span, the node and the line of the script that made the node. The exit code is 1 if there is a finding.
-2. Run `inspect` to read the scenes, the marks and the duration.
-3. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
-4. Run `frame --at` to look at one time at full size.
-5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time, with the line of the script that made the node.
-
-6. Run `diff` after a change. It compares the script with the last git commit, or with `--base <commit or script file>`, and prints the scenes that changed with their lines. It compares the frames at times from the start of each scene, thus a scene that only moved in time has no change. `-o diff.png` writes the old frame and the new frame of each scene that changed.
+1. Run `review` for one report of the full presentation: each scene with its line, its duration, its marks and its notes, the pace, and the result of the check. It also writes a PNG with one frame for each scene and each wait. The pace part finds a scene that shows more words than an audience can read in its time, and a scene that is very short.
+2. Run `check` for only the layout faults. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, a caption that shows for too short a time, and a caption that covers a text. Each finding has the scene, the time span, the node and the line of the script that made the node. The exit code is 1 if there is a finding.
+3. Run `inspect` to read the scenes, the marks and the duration.
+4. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
+5. Run `frame --at` to look at one time at full size.
+6. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time, with the line of the script that made the node.
+7. Run `diff` after a change. It compares the script with the last git commit, or with `--base <commit or script file>`, and prints the scenes that changed with their lines. It compares the frames at times from the start of each scene, thus a scene that only moved in time has no change. `-o diff.png` writes the old frame and the new frame of each scene that changed.
 
 A script error goes to the error output with exit code 1. The message gives the line of the script.
 

@@ -50,6 +50,9 @@ public static class Cli
               Find layout faults with no picture: text outside the frame, text that covers other text, text that is wider
               than the box below it, small text, low contrast, and a caption that shows for too short a time.
               The exit code is 1 if the check finds a fault.
+          limelight review <source> [-o <output.png>]
+              Print one report of the presentation: each scene with its line, its duration, its marks and its
+              notes, the pace, and the result of the check. Write a PNG with one frame for each scene and each wait.
           limelight diff <script.js> [--base <commit or script file>] [-o <output.png>]
               Compare the script with an earlier version, scene by scene, and print the scenes that changed.
               The base is a git commit (the default is HEAD) or a different script file. With -o, write a PNG with
@@ -216,6 +219,18 @@ public static class Cli
                     var findings = Checker.Check(timeline, limits);
                     output.WriteLine(Checker.Format(findings));
                     return findings.Count == 0 ? 0 : 1;
+                case "review":
+                    var reviewSheet = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".review.png");
+                    output.WriteLine($"Review of {scriptPath}");
+                    output.WriteLine(Review.Text(timeline, Checker.Check(timeline)));
+                    var reviewTimes = Review.SheetTimes(timeline);
+                    if (reviewTimes.Count > 0)
+                    {
+                        ContactSheet.Write(timeline, reviewTimes, reviewSheet, 4, showCaptions, 480, args.Contains("--live"));
+                        output.WriteLine();
+                        output.WriteLine($"Wrote {reviewSheet}: {reviewTimes.Count} frames, one for each scene and each wait. Look at it.");
+                    }
+                    return 0;
                 case "diff":
                     var baseName = Option(args, "--base") ?? "HEAD";
                     var folder = Path.GetDirectoryName(Path.GetFullPath(scriptPath))!;
