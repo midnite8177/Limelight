@@ -137,6 +137,10 @@ public static unsafe class PreviewWindow
         var forPresenter = false;
         // The time on the clock of the program where the clock of the presenter view is zero.
         var clockStart = TimeSpan.Zero;
+        // The practice: the scene of the last frame, the time when the presenter came to it, and the time in each scene.
+        var sceneNow = -1;
+        var sceneEntered = TimeSpan.Zero;
+        var used = new Dictionary<int, double>();
 
         int CurrentScene()
         {
@@ -260,7 +264,8 @@ public static unsafe class PreviewWindow
                     }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_T)
                     {
-                        clockStart = clock.Elapsed;
+                        clockStart = sceneEntered = clock.Elapsed;
+                        used.Clear();
                         continue;
                     }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_C)
@@ -325,7 +330,10 @@ public static unsafe class PreviewWindow
                         case "next": session.Continue(); break;
                         case "back" when present: Act("back"); break;
                         case "back": session.Back(); break;
-                        case "clock": clockStart = clock.Elapsed; break;
+                        case "clock":
+                            clockStart = sceneEntered = clock.Elapsed;
+                            used.Clear();
+                            break;
                         case "choose" when present: Act("choose", command.Argument); break;
                         case "choose": session.Choose(command.Argument); break;
                         case "scene" when present: Act("scene", command.Argument); break;
@@ -347,6 +355,9 @@ public static unsafe class PreviewWindow
                 }
 
                 if (overview is null) session.Advance((now - lastTick).TotalSeconds);
+                if (CurrentScene() is var sceneIndex && sceneIndex != sceneNow) (sceneNow, sceneEntered) = (sceneIndex, now);
+                if (sceneNow >= 0 && !loaded) used[sceneNow] = used.GetValueOrDefault(sceneNow) + (now - lastTick).TotalSeconds;
+                var inScene = now - sceneEntered;
                 lastTick = now;
 
                 var timeline = session.Timeline;
@@ -395,10 +406,10 @@ public static unsafe class PreviewWindow
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
                     if (server is not null)
                     {
-                        server.Publish(RemoteState.From(session, clock.Elapsed - clockStart, DateTime.Now));
+                        server.Publish(RemoteState.From(session, clock.Elapsed - clockStart, DateTime.Now, inScene));
                         server.PublishFrame(frame, timeline.Width, timeline.Height);
                     }
-                    var state = PresenterState.From(session, clock.Elapsed - clockStart, DateTime.Now);
+                    var state = PresenterState.From(session, clock.Elapsed - clockStart, DateTime.Now, inScene);
                     if (overview is not null && forPresenter) notes?.Show(overview.Draw(selected, CurrentScene()), state, full: true);
                     else notes?.Show(frame, state, full: false);
                 }
@@ -447,6 +458,8 @@ public static unsafe class PreviewWindow
         }
         finally
         {
+            // The report of the practice: the time in each scene against its target.
+            if (present && used.Count > 0 && used.Values.Sum() >= 1) log.WriteLine(Practice.Report(session.Timeline, used));
             if (recording is not null)
             {
                 voice?.Dispose();

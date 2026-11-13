@@ -10,9 +10,16 @@ namespace Limelight.Core;
 /// <param name="Waits">True if the playback waits for the presenter.</param>
 /// <param name="Seconds">The time since the start of the presentation, in full seconds.</param>
 /// <param name="Clock">The time of day.</param>
-public sealed record PresenterState(int Scene, string Note, string Status, bool Waits, int Seconds, string Clock)
+/// <param name="SceneSeconds">The time since the presenter came to the current scene, in full seconds.</param>
+/// <param name="Target">The time that the presenter plans for the current scene, in full seconds, or zero for no plan.</param>
+/// <param name="Late">
+/// The time that the presenter is behind the plan, in full seconds. A negative number is a time ahead of the plan.
+/// Null if the presentation has no plan.
+/// </param>
+public sealed record PresenterState(int Scene, string Note, string Status, bool Waits, int Seconds, string Clock, int SceneSeconds = 0, int Target = 0, int? Late = null)
 {
-    public static PresenterState From(PreviewSession session, TimeSpan elapsed, DateTime now)
+    /// <param name="inScene">The time since the presenter came to the current scene.</param>
+    public static PresenterState From(PreviewSession session, TimeSpan elapsed, DateTime now, TimeSpan inScene = default)
     {
         var timeline = session.Timeline;
         var scene = -1;
@@ -25,8 +32,14 @@ public sealed record PresenterState(int Scene, string Note, string Status, bool 
             : session.Holding ? ("Wait: press Space to continue", true)
             : session.Time >= timeline.Duration ? ("End of the presentation", false)
             : ("Pause", false);
+        // The plan at this moment: the targets of the scenes before the current one, and the time in the current
+        // scene up to its target. The presenter is behind by the time since the start that is more than the plan.
+        var target = scene >= 0 ? timeline.Scenes[scene].Target : 0;
+        int? late = timeline.Scenes.Any(s => s.Target > 0) && scene >= 0
+            ? (int)Math.Round(elapsed.TotalSeconds - timeline.Scenes.Take(scene).Sum(s => s.Target) - Math.Min(inScene.TotalSeconds, target > 0 ? target : inScene.TotalSeconds))
+            : null;
         return new PresenterState(scene, timeline.NoteAt(session.Time, session.Holding || session.Choice is not null)?.Text ?? "", status, waits,
-            (int)elapsed.TotalSeconds, now.ToString("HH:mm", CultureInfo.InvariantCulture));
+            (int)elapsed.TotalSeconds, now.ToString("HH:mm", CultureInfo.InvariantCulture), (int)inScene.TotalSeconds, (int)Math.Round(target), late);
     }
 }
 
@@ -73,7 +86,11 @@ public sealed class PresenterView : IDisposable
         var scenes = _timeline.Scenes;
         var current = state.Scene >= 0 ? $"{state.Scene + 1} of {scenes.Count}: {scenes[state.Scene].Label}" : "";
         Line("NOW", label, Dim, 40, 54);
-        Line(current, name, Bright, 40 + label.MeasureText("NOW") + 16, 54, CurrentArea.Right);
+        // The time in the current scene against its target. The color changes when the time is more than the target.
+        var sceneTime = state.Target > 0 ? $"{Minutes(state.SceneSeconds)} of {Minutes(state.Target)}" : "";
+        var sceneLeft = CurrentArea.Right - name.MeasureText(sceneTime);
+        if (sceneTime.Length > 0) Line(sceneTime, name, state.SceneSeconds > state.Target ? Wait : Dim, sceneLeft, 54);
+        Line(current, name, Bright, 40 + label.MeasureText("NOW") + 16, 54, sceneTime.Length > 0 ? sceneLeft - 20 : CurrentArea.Right);
         paint.Color = SKColors.Black;
         _canvas.DrawRect(FrameBox, paint);
 
@@ -100,11 +117,17 @@ public sealed class PresenterView : IDisposable
         Line(elapsed, large, Bright, NextArea.Left, 520);
         Line(state.Clock, medium, Dim, NextArea.Right - medium.MeasureText(state.Clock), 520);
         using var status = new SKFont(Fonts.Default(bold: true), 30);
-        Line(state.Status, status, state.Waits ? Wait : state.Status == "Play" ? Go : Dim, NextArea.Left, 571, NextArea.Right);
+        // The time behind the plan or ahead of the plan, at the right of the state.
+        var plan = state.Late is not { } late ? "" : late >= 5 ? $"{Minutes(late)} behind" : late <= -5 ? $"{Minutes(-late)} ahead" : "On time";
+        var planLeft = NextArea.Right - name.MeasureText(plan);
+        if (plan.Length > 0) Line(plan, name, state.Late >= 5 ? Wait : Go, planLeft, 571);
+        Line(state.Status, status, state.Waits ? Wait : state.Status == "Play" ? Go : Dim, NextArea.Left, 571, plan.Length > 0 ? planLeft - 20 : NextArea.Right);
 
         Line("NOTES", label, Dim, NoteArea.Left, 628);
         DrawNote(state.Note);
         return _bitmap.GetPixelSpan();
+
+        static string Minutes(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
 
         void Line(string text, SKFont font, SKColor color, float x, float y, float right = Width)
         {
@@ -165,5 +188,27 @@ public sealed class PresenterView : IDisposable
         _pictures.Dispose();
         _canvas.Dispose();
         _bitmap.Dispose();
+    }
+}
+
+/// <summary>The report of a practice: the time that the presenter used in each scene, against the target of the scene.</summary>
+public static class Practice
+{
+    /// <param name="used">The time in each scene in seconds, by the index of the scene.</param>
+    public static string Report(Timeline timeline, IReadOnlyDictionary<int, double> used)
+    {
+        static string Minutes(double seconds) => $"{(int)Math.Round(seconds) / 60}:{(int)Math.Round(seconds) % 60:00}";
+        var lines = new List<string> { "The time in each scene:" };
+        for (var i = 0; i < timeline.Scenes.Count; i++)
+        {
+            if (!used.TryGetValue(i, out var seconds)) continue;
+            var scene = timeline.Scenes[i];
+            var target = scene.Target > 0 ? $" of {Minutes(scene.Target)}" + (seconds > scene.Target + 5 ? $", {Minutes(seconds - scene.Target)} more than the target" : "") : "";
+            lines.Add($"  {i + 1}. {scene.Label}: {Minutes(seconds)}{target}");
+        }
+        var total = used.Values.Sum();
+        var plan = timeline.Scenes.Sum(s => s.Target);
+        lines.Add($"  Total: {Minutes(total)}{(plan > 0 ? $" of {Minutes(plan)}" : "")}");
+        return string.Join("\n", lines);
     }
 }

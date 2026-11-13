@@ -206,6 +206,8 @@ internal sealed class Recorder(string baseDirectory)
     /// <summary>The loudness of the MP4 in LUFS, or zero for no change of the loudness.</summary>
     public double Loudness { get; private set; }
 
+    // The time that the presenter plans for the full talk, in seconds, or zero.
+    private double _talkTime;
     private string _transition = "";
     private double _transitionTime = 0.6, _moveTime = 0.6;
     // The transition that the scene before the current one asked for, to the current scene.
@@ -232,6 +234,8 @@ internal sealed class Recorder(string baseDirectory)
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
+        _talkTime = ScriptHost.Number(options, "talkTime", _talkTime);
+        if (_talkTime < 0) throw new ScriptException("The talkTime must be zero or more seconds.");
         Duck = ScriptHost.Number(options, "duck", Duck);
         Loudness = ScriptHost.Number(options, "loudness", Loudness);
         if (Duck is < 0 or > 1) throw new ScriptException("The duck value must be from 0 to 1.");
@@ -298,6 +302,7 @@ internal sealed class Recorder(string baseDirectory)
             FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line, MoveTime = moveTime,
             Arrive = arrive, Leave = (leave, leave.Length > 0 ? transitionTime : 0),
             Title = ScriptHost.Text(options, "title", "").Trim(),
+            Target = ScriptHost.Number(options, "target", 0) is var target and >= 0 ? target : throw new ScriptException("The target of a scene must be zero or more seconds."),
         };
     }
 
@@ -313,7 +318,7 @@ internal sealed class Recorder(string baseDirectory)
         _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes)
         {
             FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine,
-            Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time, Title = scene.Title,
+            Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time, Title = scene.Title, Target = scene.Target,
         });
         _pending = scene.Leave;
         _cursor = end;
@@ -384,7 +389,20 @@ internal sealed class Recorder(string baseDirectory)
         foreach (var target in _marks.SelectMany(m => (m.Choices?.Values ?? []).Append(m.Target)).OfType<string>())
             if (!names.Contains(target))
                 throw new ScriptException($"The scene \"{target}\" does not exist. The scenes are {string.Join(", ", names)}.");
+        ShareTalkTime();
         return Timeline();
+    }
+
+    /// <summary>
+    /// Gives each scene with no target an equal part of the talk time that the scenes with a target do not use.
+    /// </summary>
+    private void ShareTalkTime()
+    {
+        var open = _scenes.Count(s => s.Target == 0);
+        var rest = _talkTime - _scenes.Sum(s => s.Target);
+        if (_talkTime <= 0 || open == 0 || rest <= 0) return;
+        for (var i = 0; i < _scenes.Count; i++)
+            if (_scenes[i].Target == 0) _scenes[i] = _scenes[i] with { Target = Math.Round(rest / open, 1) };
     }
 
     private Timeline Timeline() => new(_width, _height, _fps, _background, _scenes, _marks)
@@ -445,6 +463,7 @@ public sealed class SceneRecorder
     internal int ScriptLine { get; init; }
     internal double MoveTime { get; init; }
     internal string Title { get; init; } = "";
+    internal double Target { get; init; }
     /// <summary>The transition from the scene before this one, and the transition to the scene after this one.</summary>
     internal (string Name, double Time) Arrive { get; init; }
     internal (string Name, double Time) Leave { get; init; }

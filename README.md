@@ -241,6 +241,18 @@ scene("intro", s => {
 - Each scene function of the library of parts accepts the option `presenterNote`, for example `listScene("why", "Why", items, { presenterNote: "Give an example." })`.
 - `examples/hello.js` has three notes.
 
+## Practice with target times
+
+```js
+presentation({ talkTime: 600 });                       // a talk of ten minutes
+scene("intro", { target: 60 }, s => { /* ... */ });    // one minute for this scene
+```
+
+- `target` is the time in seconds that you plan to talk in a scene. `talkTime` is the time for the full talk: each scene with no target gets an equal part of the time that the scenes with a target do not use.
+- The presenter view and the remote show the time in the current scene against its target, such as `1:15 of 1:00`, and how far you are behind the plan or ahead of it.
+- When the live player closes, the terminal shows the time that you used in each scene against its target.
+- The `T` key sets the clock and these times to zero, for a new practice.
+
 ## A record of a talk
 
 ```bash

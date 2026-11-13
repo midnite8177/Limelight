@@ -25,6 +25,8 @@ declare function presentation(options: {
   fadeIn?: number;
   /** The fade out of each scene that does not set its own, in seconds. */
   fadeOut?: number;
+  /** The time that the presenter plans for the full talk, in seconds. Each scene with no target gets an equal part of the time that the scenes with a target do not use. */
+  talkTime?: number;
   /** The volume of each audio clip while a sentence of a say call sounds, as a part of its volume. The default is 0.35, thus music goes down under speech. Use 1 for no change. */
   duck?: number;
   /** The loudness of the MP4 in LUFS, such as -16 for a video on the web. With no value, the loudness does not change. */
@@ -46,6 +48,8 @@ declare function scene(name: string, body: (s: Scene) => void): void;
 declare function scene(name: string, options: SceneOptions, body: (s: Scene) => void): void;
 
 interface SceneOptions {
+  /** The time that the presenter plans to talk in the scene, in seconds. The presenter view shows the time in the scene against it, and how far the presenter is behind the plan. */
+  target?: number;
   /** The title of the scene for a person, such as "Why a script". The chapter marks of the MP4 and the handout show it. With no title, they show the name of the scene. */
   title?: string;
   /** The time in seconds in which the scene fades in from the background color. The nodes move in that time. */

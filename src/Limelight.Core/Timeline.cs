@@ -243,6 +243,9 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
     /// <summary>The title of the scene for a person, or an empty text. The chapter marks and the handout show it.</summary>
     public string Title { get; init; } = "";
 
+    /// <summary>The time that the presenter plans to talk in the scene, in seconds, or zero for no plan.</summary>
+    public double Target { get; init; }
+
     /// <summary>The title of the scene, or its name if it has no title.</summary>
     public string Label => Title.Length > 0 ? Title : Name;
 

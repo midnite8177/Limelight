@@ -190,7 +190,7 @@ public static class Cli
                                 // The view shows the state of a live player that the presenter moved to the time.
                                 var session = new PreviewSession(() => timeline);
                                 session.Seek(time);
-                                view.WritePng(PresenterState.From(session, TimeSpan.FromSeconds(time), DateTime.Now), renderer.Render(session.FrameTime), path);
+                                view.WritePng(PresenterState.From(session, TimeSpan.FromSeconds(time), DateTime.Now, TimeSpan.FromSeconds(time - (session.Scene?.Start ?? 0))), renderer.Render(session.FrameTime), path);
                                 output.WriteLine($"Wrote {path}: the presenter view at {time:0.###} seconds.");
                                 continue;
                             }

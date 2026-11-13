@@ -18,8 +18,8 @@ public sealed record RemoteCommand(string Name, string Argument = "");
 /// <param name="Choices">The keys of the choice mark where the playback waits, each with its scene. Empty if the playback does not wait at a choice mark.</param>
 public sealed record RemoteState(PresenterState Presenter, IReadOnlyList<string> Scenes, IReadOnlyDictionary<string, string> Choices)
 {
-    public static RemoteState From(PreviewSession session, TimeSpan elapsed, DateTime now) => new(
-        PresenterState.From(session, elapsed, now),
+    public static RemoteState From(PreviewSession session, TimeSpan elapsed, DateTime now, TimeSpan inScene = default) => new(
+        PresenterState.From(session, elapsed, now, inScene),
         [.. session.Timeline.Scenes.Select(s => s.Label)],
         session.Choice?.Choices ?? new Dictionary<string, string>());
 }
@@ -93,6 +93,9 @@ public sealed class RemoteServer : IDisposable
             waits = presenter.Waits,
             seconds = presenter.Seconds,
             clock = presenter.Clock,
+            sceneSeconds = presenter.SceneSeconds,
+            target = presenter.Target,
+            late = presenter.Late,
             choices = state.Choices,
             frame = _version,
         });
@@ -295,7 +298,10 @@ public sealed class RemoteServer : IDisposable
             const s = state.seconds;
             $("time").textContent = (s >= 3600 ? Math.floor(s / 3600) + ":" : "") + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
             $("clock").textContent = state.clock;
-            $("scene").textContent = state.scene >= 0 ? (state.scene + 1) + " of " + state.scenes.length : "";
+            const minutes = n => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+            const plan = state.late == null ? "" : state.late >= 5 ? ", " + minutes(state.late) + " behind" : state.late <= -5 ? ", " + minutes(-state.late) + " ahead" : ", on time";
+            $("scene").textContent = (state.scene >= 0 ? (state.scene + 1) + " of " + state.scenes.length : "")
+              + (state.target > 0 ? ", " + minutes(state.sceneSeconds) + " of " + minutes(state.target) : "") + plan;
             $("status").textContent = state.status;
             $("status").className = state.waits ? "waits" : "";
             $("note").textContent = state.note || "";
