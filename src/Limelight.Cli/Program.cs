@@ -59,6 +59,10 @@ public static class Cli
               Write a first script from a Markdown outline. A heading of the first level becomes a title scene.
               Below each other heading, a list becomes a list scene, a code block becomes a code scene, and an
               image becomes an image scene. With --force, the command replaces a script that exists.
+          limelight record <script> [--all]
+              Record the voice of the author for the sentences of the say() calls. A window shows each sentence
+              that has no recording, and the microphone records it. With --all, record each sentence again.
+              presentation({ speech: "recorded" }) uses the recordings in place of a speech program.
           limelight voices [<text>]
               Print the Piper voices that say() can use, or only the voices that have the text in their names.
               presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
@@ -243,6 +247,22 @@ public static class Cli
                     var handout = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".pdf");
                     var pages = Handout.Write(timeline, handout, Option(args, "--paper") ?? "letter", notes: !args.Contains("--no-notes"));
                     output.WriteLine($"Wrote {handout}: {pages} {(pages == 1 ? "page" : "pages")}.");
+                    return 0;
+                case "record":
+                    var sentences = timeline.Sentences.Distinct().ToArray();
+                    if (sentences.Length == 0) throw new ScriptException("The script has no say() call, thus it has no sentence to record.");
+                    var todo = args.Contains("--all") ? sentences : VoiceRecordings.Missing(timeline.Recordings, sentences);
+                    if (todo.Count == 0)
+                    {
+                        output.WriteLine($"Each of the {sentences.Length} sentences has a recording in {timeline.Recordings}. Use --all to record them again.");
+                        return 0;
+                    }
+                    output.WriteLine($"{todo.Count} of {sentences.Length} sentences to record into {timeline.Recordings}.");
+                    output.WriteLine(RecordWindow.Keys);
+                    var recorded = RecordWindow.Run(todo, timeline.Recordings, output);
+                    var left = VoiceRecordings.Missing(timeline.Recordings, sentences).Count;
+                    output.WriteLine($"Recorded {recorded} {(recorded == 1 ? "sentence" : "sentences")}. {(left == 0 ? "Each sentence has a recording." : $"{left} {(left == 1 ? "sentence has" : "sentences have")} no recording.")}");
+                    output.WriteLine("To use the recordings: presentation({ speech: \"recorded\" }).");
                     return 0;
                 case "compile":
                     var bundle = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, Bundle.Extension);

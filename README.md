@@ -187,6 +187,24 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
 
+## Your own voice
+
+```bash
+limelight record talk.js       # a window shows each sentence, and the microphone records it
+```
+
+```js
+presentation({ speech: "recorded" });
+```
+
+- `limelight record` shows each sentence of the `say` calls that has no recording. Press `Space`, say the sentence, and press `Space` again. `P` plays the recording, `Enter` goes to the next sentence, and `Space` records the sentence again.
+- Limelight removes the silence before and after your voice, and writes one WAV file for each sentence into the folder `voice` beside the script. `recordings: "takes"` in the presentation selects a different folder.
+- `presentation({ speech: "recorded" })` uses the recordings in place of a speech program. The timing of each sentence then comes from your voice, and a cue in a sentence finds its word in your recording.
+- The name of a file comes from its sentence. A sentence that did not change keeps its recording, and after a change of the script, `limelight record` asks only for the new sentences. `--all` records each sentence again.
+- A sentence with no recording has no speech: it keeps its caption and a duration from the number of its words. Thus you hear which sentences are not recorded.
+- The file `sentences.json` in the folder tells which file has which sentence.
+- The operating system asks for permission to use the microphone at the first record.
+
 ## Your own Piper voice
 
 A Piper voice is a folder with three things: a model file with the extension `.onnx`, the file `tokens.txt`, and the folder `espeak-ng-data`. `presentation({ speech: "piper", voice: "./my-voice" })` uses such a folder, and Limelight does not download it.

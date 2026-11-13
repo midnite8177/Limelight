@@ -24,6 +24,7 @@
 - **Shared node.** A node with an id that a node of the scene before also has. It moves from the place of that other node. Avoid: magic move, morph.
 - **Note.** A text for the presenter, from a note call. Only the presenter view shows it. Avoid: speaker note, comment.
 - **Presenter view.** A second window of the live player for the presenter: the current frame, the note, the scene that follows, the time and the state of the playback. Avoid: presenter mode, notes window.
+- **Recording.** A WAV file with the voice of the author for one sentence of a say call, from the record command. Avoid: take, voice-over.
 - **Record of a talk.** A file with each action of the presenter and its time in one live presentation, and the voice of the presenter in a file beside it. The render command makes an MP4 from it. Avoid: recording, capture, session.
 - **Remote.** A page on a phone that controls a live presentation and shows the note. The live player serves it with the remote option. Avoid: clicker, controller.
 - **Scene overview.** A picture of all scenes in a grid. The presenter selects a scene there to go to it. Avoid: slide sorter, grid view.

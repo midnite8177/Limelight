@@ -302,7 +302,8 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         Speech = new SpeechSettings(
             ScriptHost.Text(options, "speech", Speech.Engine),
             VoicePath(ScriptHost.Text(options, "voice", Speech.Voice)),
-            ScriptHost.Number(options, "speechRate", Speech.Rate));
+            ScriptHost.Number(options, "speechRate", Speech.Rate),
+            Path.GetFullPath(ScriptHost.Text(options, "recordings", Speech.Folder.Length > 0 ? Speech.Folder : "voice"), baseDirectory));
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
@@ -335,7 +336,10 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     public int Height => _height;
 
     /// <summary>The speech settings from the presentation call.</summary>
-    public SpeechSettings Speech { get; private set; } = new();
+    public SpeechSettings Speech { get; private set; } = new(Folder: Path.Combine(baseDirectory, "voice"));
+
+    /// <summary>The sentences of the say calls, in the sequence of the script.</summary>
+    public List<string> Sentences { get; } = [];
 
     /// <summary>
     /// A voice that is a path becomes a full path, relative to the script. Such a voice is a folder with a Piper
@@ -496,6 +500,8 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         Perspective = _perspective,
         Loudness = Loudness,
         State = new Dictionary<string, double>(State),
+        Sentences = [.. Sentences],
+        Recordings = Speech.Folder,
     };
 
     /// <summary>Makes sure that only one caption shows at a time: a caption stops where the subsequent caption starts.</summary>
@@ -959,6 +965,7 @@ public sealed class SceneRecorder
         var volume = ScriptHost.Number(options, "volume", 1);
         if (pause < 0 || volume < 0) throw new ScriptException("The pause and the volume of say() must be zero or more.");
 
+        _recorder.Sentences.Add(text);
         var settings = _recorder.Speech with { Voice = _recorder.VoicePath(ScriptHost.Text(options, "voice", _recorder.Speech.Voice)) };
         var start = Cursor;
         double duration;

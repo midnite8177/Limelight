@@ -354,6 +354,12 @@ public sealed record Timeline(
         return text;
     }
 
+    /// <summary>The sentences of the say calls, in the sequence of the script. The record command shows them to the author.</summary>
+    public IReadOnlyList<string> Sentences { get; init; } = [];
+
+    /// <summary>The folder with the recordings of the voice of the author.</summary>
+    public string Recordings { get; init; } = "";
+
     /// <summary>The loudness that the encoder gives to the audio of the MP4, in LUFS, or zero for no change.</summary>
     public double Loudness { get; init; }
 

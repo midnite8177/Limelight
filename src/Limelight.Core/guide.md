@@ -49,13 +49,14 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Give the audience time.** The MP4 does not wait at a mark. After the content of a scene is complete, add `s.wait(seconds)` with about one second for each three words on the screen.
 - **End each scene with `s.waitForInput()`.** A presenter then controls the pace of the live presentation.
 - **Use `s.say(sentence, () => { ... })` for a narrated video.** The speech sets the timing, the sentence shows as a caption, and the animations in the body run while the sentence sounds. Write short sentences.
+- **Do not change a sentence without a reason** in a script with `speech: "recorded"`. The author recorded each sentence, and a changed sentence has no recording until the author records it again.
 - **Add music with `s.audio("music.m4a", { loop: true, volume: 0.4 })`.** The music goes down while a sentence sounds, thus you do not set a low volume for the full video.
 - **Show a thing when the voice names it.** A cue in braces starts a function at that word: `s.say("First the {box} comes in, then the {arrow}.", { box: () => s.play(show(box)), arrow: () => s.play(show(arrow)) })`. This is better than `s.stagger` with a time that you estimate.
 - **Use `s.note(text)` for the presenter.** The audience does not see a note.
 - **A node belongs to its scene.** A scene starts empty. To show the same thing in two scenes, make it in each scene, or write a function that makes it.
 - **Keep a thing on the screen between two scenes with an `id`.** Give the node the same `id` in the two scenes. The node of the new scene then moves from the old place to its own place. Use it when a title becomes a heading, or when a part of a diagram becomes the subject of the next scene.
 - **Use one transition for the full presentation**, such as `presentation({ transition: "dissolve" })`. Many different transitions take the attention away from the content.
-- **Show mathematics with `s.formula(String.raw\`...\`)`**, not with text. A formula is an image node, thus it goes into a `row` or a `column`.
+- **Show mathematics with ``s.formula(String.raw`...`)``**, not with text. A formula is an image node, thus it goes into a `row` or a `column`.
 - **Show commands with `s.terminal(steps)`**, not with a picture of a terminal. A text that starts with `"$ "` is a command that the terminal types, and each other text is its output.
 - **Use `s.shader(code)` only for a background or a decoration**, not for content. Write a smooth shader, and run `limelight bench` to make sure that it has no late frame.
 - **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
