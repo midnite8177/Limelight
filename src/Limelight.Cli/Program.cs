@@ -50,6 +50,10 @@ public static class Cli
               Find layout faults with no picture: text outside the frame, text that covers other text, text that is wider
               than the box below it, small text, low contrast, and a caption that shows for too short a time.
               The exit code is 1 if the check finds a fault.
+          limelight diff <script.js> [--base <commit or script file>] [-o <output.png>]
+              Compare the script with an earlier version, scene by scene, and print the scenes that changed.
+              The base is a git commit (the default is HEAD) or a different script file. With -o, write a PNG with
+              the old frame and the new frame of each scene that changed.
           limelight inspect <source> [--at <seconds>]
               Print the manifest. With --at, print the property values of each node at that time.
         """;
@@ -212,6 +216,19 @@ public static class Cli
                     var findings = Checker.Check(timeline, limits);
                     output.WriteLine(Checker.Format(findings));
                     return findings.Count == 0 ? 0 : 1;
+                case "diff":
+                    var baseName = Option(args, "--base") ?? "HEAD";
+                    var folder = Path.GetDirectoryName(Path.GetFullPath(scriptPath))!;
+                    var old = ScriptHost.Record(File.Exists(baseName) ? File.ReadAllText(baseName) : GitVersion(scriptPath, baseName), folder);
+                    var changes = ScriptDiff.Compare(old, timeline);
+                    output.WriteLine($"Compared {scriptPath} with {baseName}.");
+                    output.WriteLine(ScriptDiff.Format(changes, old, timeline));
+                    if (Option(args, "-o") is { } diffImage)
+                    {
+                        var rows = ScriptDiff.WritePng(old, timeline, changes, diffImage);
+                        output.WriteLine(rows > 0 ? $"Wrote {diffImage}: the old frame and the new frame of {rows} {(rows == 1 ? "scene" : "scenes")}." : "No scene changed, thus there is no PNG.");
+                    }
+                    return 0;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at
                         ? Manifest.StateJson(timeline, Times(at)[0])
@@ -261,6 +278,27 @@ public static class Cli
         }
         output.WriteLine($"To see it: limelight preview {script}");
         return 0;
+    }
+
+    /// <summary>The text of a script file at a git commit.</summary>
+    private static string GitVersion(string script, string commit)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in (string[])["-C", Path.GetDirectoryName(Path.GetFullPath(script))!, "show", $"{commit}:./{Path.GetFileName(script)}"]) start.ArgumentList.Add(argument);
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var errors = process.StandardError.ReadToEndAsync();
+            var text = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            return process.ExitCode == 0
+                ? text
+                : throw new ScriptException($"Limelight cannot get {Path.GetFileName(script)} at {commit}: {errors.Result.Trim()} Use --base with a commit that has the script, or with a script file.");
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            throw new ScriptException($"Limelight cannot start git: {e.Message} Use --base with a script file.", e);
+        }
     }
 
     private static double[] Times(string text) => text.Split(',').Select(part =>

@@ -62,6 +62,7 @@ limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight check examples/explainer.js           # find layout faults with no picture
 limelight inspect examples/hello.js
 limelight inspect examples/hello.js --at 1.5
+limelight diff examples/hello.js -o out/diff.png # the scenes that changed since the last commit
 ```
 
 ## The script
@@ -240,6 +241,8 @@ These commands need no window, and each one runs the script again.
 3. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
 4. Run `frame --at` to look at one time at full size.
 5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time, with the line of the script that made the node.
+
+6. Run `diff` after a change. It compares the script with the last git commit, or with `--base <commit or script file>`, and prints the scenes that changed with their lines. It compares the frames at times from the start of each scene, thus a scene that only moved in time has no change. `-o diff.png` writes the old frame and the new frame of each scene that changed.
 
 A script error goes to the error output with exit code 1. The message gives the line of the script.
 
