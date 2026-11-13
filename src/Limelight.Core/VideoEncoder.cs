@@ -29,20 +29,24 @@ public static class VideoEncoder
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
         var captionPath = timeline.Captions.Count > 0 && !burnCaptions ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.srt") : null;
         if (captionPath is not null) File.WriteAllText(captionPath, Captions.ToSrt(timeline));
+        // A video player shows the chapters as a list, and each chapter is one scene.
+        var chapterPath = timeline.Scenes.Count > 1 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.txt") : null;
+        if (chapterPath is not null) File.WriteAllText(chapterPath, Chapters.ToFfmetadata(timeline));
         try
         {
-            Run(start, timeline, outputPath, audioPath, captionPath, burnCaptions);
+            Run(start, timeline, outputPath, audioPath, captionPath, chapterPath, burnCaptions);
         }
         finally
         {
             if (audioPath is not null) File.Delete(audioPath);
             if (captionPath is not null) File.Delete(captionPath);
+            if (chapterPath is not null) File.Delete(chapterPath);
         }
     }
 
-    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, bool burnCaptions)
+    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions)
     {
-        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath)) start.ArgumentList.Add(argument);
+        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath, chapterPath)) start.ArgumentList.Add(argument);
 
         Process process;
         try
@@ -74,10 +78,11 @@ public static class VideoEncoder
         }
     }
 
-    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath)
+    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath)
     {
-        // The frames are input 0. The audio mix and the captions follow, if the timeline has them.
+        // The frames are input 0. The audio mix, the captions and the chapters follow, if the timeline has them.
         var captionInput = audioPath is null ? 1 : 2;
+        var chapterInput = captionInput + (captionPath is null ? 0 : 1);
         string[] arguments =
         [
             "-v", "error", "-y",
@@ -93,6 +98,7 @@ public static class VideoEncoder
                 ]
                 : [],
             .. captionPath is not null ? (string[])["-i", captionPath] : [],
+            .. chapterPath is not null ? (string[])["-f", "ffmetadata", "-i", chapterPath, "-map_chapters", chapterInput.ToString(CultureInfo.InvariantCulture)] : [],
             "-map", "0:v",
             .. audioPath is not null ? (string[])["-map", "1:a", "-c:a", "aac", "-b:a", "192k"] : [],
             .. captionPath is not null

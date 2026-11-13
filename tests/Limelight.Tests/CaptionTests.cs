@@ -169,7 +169,8 @@ public class CaptionTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
         using var streams = JsonDocument.Parse(Run("ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "json", video));
         var kinds = streams.RootElement.GetProperty("streams").EnumerateArray()
             .Select(s => s.GetProperty("codec_type").GetString() + ":" + s.GetProperty("codec_name").GetString()).ToArray();
-        Assert.Equal(["video:h264", "audio:aac", "subtitle:mov_text"], kinds);
+        // An MP4 keeps its chapters in a text track, which ffprobe shows as a data stream.
+        Assert.Equal(["video:h264", "audio:aac", "subtitle:mov_text", "data:bin_data"], kinds);
 
         var subtitles = Run("ffmpeg", "-v", "error", "-i", video, "-map", "0:s", "-f", "srt", "-");
         Assert.Contains("00:00:00,000 --> 00:00:01,500\nThe first line.", subtitles.ReplaceLineEndings("\n"));

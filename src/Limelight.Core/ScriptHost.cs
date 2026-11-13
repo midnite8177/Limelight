@@ -280,6 +280,7 @@ internal sealed class Recorder(string baseDirectory)
         {
             FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line, MoveTime = moveTime,
             Arrive = arrive, Leave = (leave, leave.Length > 0 ? transitionTime : 0),
+            Title = ScriptHost.Text(options, "title", "").Trim(),
         };
     }
 
@@ -295,7 +296,7 @@ internal sealed class Recorder(string baseDirectory)
         _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes)
         {
             FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine,
-            Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time,
+            Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time, Title = scene.Title,
         });
         _pending = scene.Leave;
         _cursor = end;
@@ -425,6 +426,7 @@ public sealed class SceneRecorder
     internal double FadeOut { get; init; }
     internal int ScriptLine { get; init; }
     internal double MoveTime { get; init; }
+    internal string Title { get; init; } = "";
     /// <summary>The transition from the scene before this one, and the transition to the scene after this one.</summary>
     internal (string Name, double Time) Arrive { get; init; }
     internal (string Name, double Time) Leave { get; init; }

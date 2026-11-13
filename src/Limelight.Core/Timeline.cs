@@ -240,6 +240,12 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
     /// <summary>The line of the script where the scene starts, or zero. A bundle does not hold it.</summary>
     public int Line { get; init; }
 
+    /// <summary>The title of the scene for a person, or an empty text. The chapter marks and the handout show it.</summary>
+    public string Title { get; init; } = "";
+
+    /// <summary>The title of the scene, or its name if it has no title.</summary>
+    public string Label => Title.Length > 0 ? Title : Name;
+
     /// <summary>
     /// The transition from the scene before this one: dissolve, push, wipe or zoom, or an empty text for none. The
     /// transition shows the last frame of that scene together with the start of this scene.

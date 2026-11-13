@@ -97,7 +97,7 @@ public sealed class SceneOverview : IDisposable
             paint.Style = SKPaintStyle.Fill;
 
             var number = $"{i + 1}";
-            var text = _timeline.Scenes[i].Name + (i == current ? "  (now)" : "");
+            var text = _timeline.Scenes[i].Label + (i == current ? "  (now)" : "");
             var y = box.Bottom + _labelHeight * 0.78f;
             paint.Color = i == selected ? Selected : Dim;
             _canvas.DrawText(number, box.Left, y, SKTextAlign.Left, bold, paint);

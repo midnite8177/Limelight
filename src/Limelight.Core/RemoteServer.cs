@@ -20,7 +20,7 @@ public sealed record RemoteState(PresenterState Presenter, IReadOnlyList<string>
 {
     public static RemoteState From(PreviewSession session, TimeSpan elapsed, DateTime now) => new(
         PresenterState.From(session, elapsed, now),
-        [.. session.Timeline.Scenes.Select(s => s.Name)],
+        [.. session.Timeline.Scenes.Select(s => s.Label)],
         session.Choice?.Choices ?? new Dictionary<string, string>());
 }
 

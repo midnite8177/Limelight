@@ -219,6 +219,13 @@ scene("intro", s => {
 - Each scene function of the library of parts accepts the option `presenterNote`, for example `listScene("why", "Why", items, { presenterNote: "Give an example." })`.
 - `examples/hello.js` has three notes.
 
+## A handout and chapters
+
+- `limelight handout talk.js` writes `talk.pdf`: one picture for each scene and each wait, two on each page, with the title of the scene and the note of the presenter below each picture. `--paper a4` selects the paper, and `--no-notes` gives a handout for the audience.
+- The MP4 from `render` holds one chapter for each scene, thus a video player shows a list of the scenes.
+- `limelight chapters talk.js` prints one line for each scene with its start time and its title, such as `1:05 Why a script`. Put these lines into the description of a video on a video service.
+- `scene("why", { title: "Why a script" }, ...)` gives a scene a title for a person. The scene functions of the library of parts give their title to the scene. With no title, the chapters and the handout show the name of the scene.
+
 ## A phone as the remote
 
 `limelight present talk.js --remote` makes a phone the remote of the presentation. A packaged player accepts the same argument.

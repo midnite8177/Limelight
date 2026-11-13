@@ -71,7 +71,7 @@ public sealed class PresenterView : IDisposable
         using var name = new SKFont(Fonts.Default(), 22);
 
         var scenes = _timeline.Scenes;
-        var current = state.Scene >= 0 ? $"{state.Scene + 1} of {scenes.Count}: {scenes[state.Scene].Name}" : "";
+        var current = state.Scene >= 0 ? $"{state.Scene + 1} of {scenes.Count}: {scenes[state.Scene].Label}" : "";
         Line("NOW", label, Dim, 40, 54);
         Line(current, name, Bright, 40 + label.MeasureText("NOW") + 16, 54, CurrentArea.Right);
         paint.Color = SKColors.Black;
@@ -81,7 +81,7 @@ public sealed class PresenterView : IDisposable
         var next = state.Scene + 1;
         if (state.Scene >= 0 && next < scenes.Count)
         {
-            Line($"{next + 1} of {scenes.Count}: {scenes[next].Name}", name, Bright, NextArea.Left + label.MeasureText("NEXT") + 16, 54, NextArea.Right);
+            Line($"{next + 1} of {scenes.Count}: {scenes[next].Label}", name, Bright, NextArea.Left + label.MeasureText("NEXT") + 16, 54, NextArea.Right);
             _canvas.DrawImage(_pictures.Of(next), Fit(NextArea, _timeline.Width, _timeline.Height), Sampling);
         }
         else

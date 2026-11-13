@@ -42,6 +42,8 @@ declare function scene(name: string, body: (s: Scene) => void): void;
 declare function scene(name: string, options: SceneOptions, body: (s: Scene) => void): void;
 
 interface SceneOptions {
+  /** The title of the scene for a person, such as "Why a script". The chapter marks of the MP4 and the handout show it. With no title, they show the name of the scene. */
+  title?: string;
   /** The time in seconds in which the scene fades in from the background color. The nodes move in that time. */
   fadeIn?: number;
   /** The time in seconds in which the scene fades out to the background color. This time comes after the last call of the body, thus it makes the scene longer. */

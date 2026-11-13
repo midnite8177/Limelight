@@ -37,6 +37,12 @@ public static class Cli
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
           limelight captions <source> [-o <file.srt or file.vtt>]
               Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
+          limelight chapters <source> [-o <file.txt>]
+              Print one line for each scene with its start time and its title, for the description of a video.
+              The MP4 from the render command holds the same chapters.
+          limelight handout <source> [-o <file.pdf>] [--paper <letter|a4>] [--no-notes]
+              Write a PDF with one picture for each scene and each wait, two on each page, with the title of the
+              scene and the note of the presenter below each picture.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
           limelight guide
@@ -200,6 +206,22 @@ public static class Cli
                     {
                         output.Write(captionText);
                     }
+                    return 0;
+                case "chapters":
+                    if (Option(args, "-o") is { } chapterFile)
+                    {
+                        File.WriteAllText(chapterFile, Chapters.ToText(timeline));
+                        output.WriteLine($"Wrote {chapterFile}: {timeline.Scenes.Count} chapters.");
+                    }
+                    else
+                    {
+                        output.Write(Chapters.ToText(timeline));
+                    }
+                    return 0;
+                case "handout":
+                    var handout = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".pdf");
+                    var pages = Handout.Write(timeline, handout, Option(args, "--paper") ?? "letter", notes: !args.Contains("--no-notes"));
+                    output.WriteLine($"Wrote {handout}: {pages} {(pages == 1 ? "page" : "pages")}.");
                     return 0;
                 case "compile":
                     var bundle = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, Bundle.Extension);
