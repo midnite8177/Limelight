@@ -85,6 +85,9 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         _canvas.Flush();
     }
 
+    /// <summary>The matrix of the canvas at the start of the scene that draws now. A transition moves or scales a scene with it.</summary>
+    private SKMatrix _sceneMatrix = SKMatrix.Identity;
+
     private Scene? Before(Scene scene)
     {
         for (var i = 1; i < _timeline.Scenes.Count; i++)
@@ -95,6 +98,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     /// <summary>Draws the nodes of a scene, with the fades of the scene and one more opacity.</summary>
     private void DrawScene(Scene scene, double time, double drift, double opacity)
     {
+        _sceneMatrix = _canvas.TotalMatrix;
         var roots = scene.Nodes.Where(n => n.Parent is null);
         var fade = scene.Opacity(time) * opacity;
         if (fade >= 1)
@@ -264,7 +268,10 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         }
         else if (Geometry.Projection(_timeline, world) is { } projection)
         {
-            _canvas.SetMatrix(projection);
+            // The projection is for the full frame. The matrix of the scene comes first, thus a node in a group
+            // follows a transition that moves or scales its scene.
+            _canvas.SetMatrix(_sceneMatrix);
+            _canvas.Concat(projection);
         }
         else
         {

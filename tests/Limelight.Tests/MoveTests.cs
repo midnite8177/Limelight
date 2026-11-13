@@ -60,6 +60,29 @@ public class MoveTests
     }
 
     [Fact]
+    public void A_push_moves_a_node_in_a_group_and_a_node_that_follows_a_camera()
+    {
+        var timeline = Record("""
+            scene("a", { transition: "push" }, s => {
+              s.row({ x: 350, y: 50 }, row => { row.rect({ width: 60, height: 60, fill: "#ff0000" }); });
+              s.rect({ x: 350, y: 150, width: 60, height: 60, fill: "#00ff00" });
+              s.play(s.camera.to({ x: 200.5 }, 0.5));
+              s.wait(0.5);
+            });
+            scene("b", s => {
+              s.column({ x: 50, y: 100 }, column => { column.rect({ width: 60, height: 60, fill: "#0000ff" }); });
+              s.wait(2);
+            });
+            """);
+
+        Assert.Equal(((byte)255, (byte)0, (byte)0), Pixel(timeline, 1.3, 150, 50));
+        Assert.Equal(((byte)0, (byte)255, (byte)0), Pixel(timeline, 1.3, 150, 150));
+        Assert.Equal(((byte)0, (byte)0, (byte)255), Pixel(timeline, 1.3, 250, 100));
+        Assert.Equal(((byte)0, (byte)0, (byte)0), Pixel(timeline, 1.3, 350, 50));
+        Assert.Equal(((byte)0, (byte)0, (byte)255), Pixel(timeline, 2, 50, 100));
+    }
+
+    [Fact]
     public void A_wipe_shows_the_new_scene_on_the_left_of_an_edge_and_the_old_scene_on_the_right()
     {
         var timeline = Record("""
