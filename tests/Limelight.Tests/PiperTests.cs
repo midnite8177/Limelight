@@ -32,6 +32,13 @@ public class PiperTests
     }
 
     [Fact]
+    public void The_platform_name_has_the_operating_system_and_the_processor()
+    {
+        Assert.Matches("^(win|osx|linux)-(x64|arm64)$", Platform.Current);
+        Assert.Contains(Platform.Current, H264Library.Platforms.Append("win-arm64"));
+    }
+
+    [Fact]
     public void A_voice_name_that_is_a_path_is_an_error()
     {
         var error = Assert.Throws<ScriptException>(() => Record("voice: '../../other'"));

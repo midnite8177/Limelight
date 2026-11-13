@@ -156,7 +156,7 @@ public static class Cli
                     output.WriteLine(Bench.Run(timeline));
                     return 0;
                 case "package":
-                    var target = Option(args, "--target") ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+                    var target = Option(args, "--target") ?? Platform.Current;
                     var title = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(scriptPath));
                     var package = Option(args, "-o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scriptPath))!, $"{title}-{target}");
                     Packager.Write(timeline, title, target, package, output, args.Contains("--include-decoder"));

@@ -107,7 +107,7 @@ public static partial class Piper
     /// <summary>Returns the path of the speech program. Downloads the program into the cache folder if necessary.</summary>
     private static string FindProgram()
     {
-        var platform = RuntimeInformation.RuntimeIdentifier;
+        var platform = Platform.Current;
         if (!Archives.TryGetValue(platform, out var archive))
             throw new ScriptException($"The piper engine has no speech program for the platform {platform}. The platforms are {string.Join(", ", Archives.Keys)}.");
 

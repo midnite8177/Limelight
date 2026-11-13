@@ -2,6 +2,18 @@ using System.Diagnostics;
 
 namespace Limelight.Core;
 
+/// <summary>The platform of this computer.</summary>
+public static class Platform
+{
+    /// <summary>
+    /// The name of the platform, such as linux-arm64: the operating system and the processor. The runtime
+    /// identifier of .NET is not that name on each computer. The .NET of Ubuntu gives a name such as ubuntu.26.04-arm64.
+    /// </summary>
+    public static string Current { get; } =
+        (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux") + "-"
+        + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+}
+
 /// <summary>Finds the ffmpeg programs. A program in the folder of the Limelight program comes before a program on PATH.</summary>
 public static class Tools
 {

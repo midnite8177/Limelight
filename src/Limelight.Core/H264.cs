@@ -42,7 +42,7 @@ public static class H264Library
     /// <summary>Returns the path of the library for a platform. Downloads the library into the cache folder if necessary.</summary>
     public static string Find(string? platform = null)
     {
-        platform ??= RuntimeInformation.RuntimeIdentifier;
+        platform ??= Platform.Current;
         var binary = For(platform);
 
         var beside = Path.Combine(AppContext.BaseDirectory, binary.File);
