@@ -1,5 +1,6 @@
 using Jint;
 using Jint.Native;
+using Jint.Native.Function;
 using Jint.Runtime;
 using Jint.Runtime.Interop;
 using Jint.Runtime.Modules;
@@ -152,6 +153,10 @@ internal sealed class Recorder(string baseDirectory)
         ScriptHost.Color(_background);
         _backgroundAngle = ScriptHost.Number(options, "backgroundAngle", 90);
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
+        Speech = new SpeechSettings(
+            ScriptHost.Text(options, "speech", Speech.Engine),
+            ScriptHost.Text(options, "voice", Speech.Voice),
+            ScriptHost.Number(options, "speechRate", Speech.Rate));
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
@@ -163,6 +168,9 @@ internal sealed class Recorder(string baseDirectory)
     }
 
     public int Fps => _fps;
+
+    /// <summary>The speech settings from the presentation call.</summary>
+    public SpeechSettings Speech { get; private set; } = new();
 
     public string AssetPath(string path)
     {
@@ -418,6 +426,41 @@ public sealed class SceneRecorder
     private void Advance(double seconds) => Cursor = Math.Round(Cursor + seconds, 6);
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
+
+    /// <summary>
+    /// Says a sentence. The call makes the speech, adds it as an audio clip at the cursor, shows the sentence as a
+    /// caption for the duration of the speech, and moves the cursor to the end of the speech plus a pause. A body
+    /// runs at the start of the sentence, thus its animations run while the sentence sounds. If the body is longer
+    /// than the sentence, the cursor is at the end of the body.
+    /// </summary>
+    public void Say(string text, JsValue? first = null, JsValue? second = null)
+    {
+        var options = first is not null && first.IsObject() && first is not Function ? first : null;
+        var body = first is Function ? first : second is Function ? second : null;
+        text = text.Trim();
+        if (text.Length == 0) throw new ScriptException("say() needs a sentence.");
+        var pause = ScriptHost.Number(options, "pause", 0.3);
+        var volume = ScriptHost.Number(options, "volume", 1);
+        if (pause < 0 || volume < 0) throw new ScriptException("The pause and the volume of say() must be zero or more.");
+
+        var settings = _recorder.Speech with { Voice = ScriptHost.Text(options, "voice", _recorder.Speech.Voice) };
+        var start = Cursor;
+        double duration;
+        if (Speech.Say(text, settings) is { } audio)
+        {
+            duration = Math.Round(MediaProbe.Audio(audio), 3);
+            _recorder.AddAudio(new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0));
+        }
+        else
+        {
+            duration = Speech.Estimate(text);
+        }
+        Captions.Add(new Caption(text, start, start + duration));
+
+        body?.Call();
+        var end = Math.Round(start + duration + pause, 6);
+        if (Cursor < end) Advance(end - Cursor);
+    }
 
     /// <summary>
     /// Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the

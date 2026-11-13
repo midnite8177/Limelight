@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using SkiaSharp;
 
 namespace Limelight.Core;
 
@@ -29,6 +30,22 @@ public static class Captions
             text.Append(Stamp(caption.Start, '.')).Append(" --> ").Append(Stamp(caption.End, '.')).Append('\n')
                 .Append(caption.Text).Append("\n\n");
         return text.ToString();
+    }
+
+    /// <summary>The size of the text of a caption in a frame, in pixels.</summary>
+    public static float TextSize(Timeline timeline) => timeline.Height / 22f;
+
+    /// <summary>
+    /// The lines of a caption and the box that they show in, at the bottom center of the frame. A caption that is
+    /// wider than 90 % of the frame goes on to a new line.
+    /// </summary>
+    public static (TextBlock Lines, SKRect Box) Layout(Timeline timeline, Caption caption, SKFont font)
+    {
+        var size = TextSize(timeline);
+        var block = TextLayout.Balanced(caption.Text, font, timeline.Width * 0.9f, size * 1.3f);
+        float padding = size * 0.5f, bottom = timeline.Height - size * 1.2f, center = timeline.Width / 2f;
+        var top = bottom - block.Lines.Count * block.LineHeight - padding;
+        return (block, new SKRect(center - block.Width / 2 - padding, top, center + block.Width / 2 + padding, bottom));
     }
 
     private static string Stamp(double seconds, char separator)

@@ -140,6 +140,19 @@ public static class Checker
             }
         }
 
+        // A caption that covers a text. The captions show in the picture in the live player and with the captions option.
+        if (timeline.CaptionAt(time) is { } caption)
+        {
+            using var font = new SKFont(Fonts.Default(), Captions.TextSize(timeline));
+            var (_, area) = Captions.Layout(timeline, caption, font);
+            foreach (var text in texts)
+            {
+                var both = SKRect.Intersect(text.Bounds, area);
+                if (!both.IsEmpty && both.Height > 4 && both.Width > 4)
+                    report("caption-overlap", scene, time, text.Index, $"The caption \"{Short(caption.Text)}\" covers the text \"{Short(text.Node.Text)}\".", -1);
+            }
+        }
+
         // Two texts that cover each other.
         for (var a = 0; a < texts.Length; a++)
             for (var b = a + 1; b < texts.Length; b++)

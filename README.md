@@ -122,6 +122,22 @@ listScene("why", "Why templates", ["The first point.", "The second point."]);
 - An asset path in a template is relative to the script, not to the template file.
 - A script runs as a JavaScript module, thus it is in strict mode.
 
+## Narration
+
+```js
+s.say("This presentation has a voice.", () => {
+  s.play(title.to({ opacity: 1 }, 0.9));
+});
+```
+
+- `s.say(sentence)` makes the speech of the sentence, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The words thus set the timing of a scene.
+- The body of a `say` call runs at the start of the sentence, thus its animations run while the sentence sounds.
+- The speech comes from the speech program of the computer: `say` on macOS, `espeak-ng` on Linux, and the speech of Windows. `presentation({ voice: "Samantha", speechRate: 180 })` sets the voice and the rate.
+- `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.
+- `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
+- The audio of each sentence goes into a cache, thus a sentence that did not change makes no speech again.
+- `examples/narrated.js` is a presentation of 15 seconds with four sentences.
+
 ## Captions
 
 - The MP4 holds the captions as a subtitle stream, which a video player can show or hide.
@@ -138,7 +154,7 @@ listScene("why", "Why templates", ["The first point.", "The second point."]);
 
 These commands need no window, and each one runs the script again.
 
-1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, and a caption that shows for too short a time. Each finding has the scene, the time span and the node. The exit code is 1 if there is a finding.
+1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, a caption that shows for too short a time, and a caption that covers a text. Each finding has the scene, the time span and the node. The exit code is 1 if there is a finding.
 2. Run `inspect` to read the scenes, the marks and the duration.
 3. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
 4. Run `frame --at` to look at one time at full size.

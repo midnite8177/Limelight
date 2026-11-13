@@ -169,6 +169,25 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     }
 
     [Fact]
+    public void A_caption_that_covers_a_text_is_a_finding()
+    {
+        var covered = Check("""
+            s.text('A label near the bottom', { x: 960, y: 980, size: 48 });
+            s.caption('A caption at the bottom of the frame.');
+            s.wait(3);
+            """);
+        var finding = Assert.Single(covered);
+        Assert.Equal("caption-overlap", finding.Kind);
+        Assert.Contains("A label near the bottom", finding.Message);
+
+        Assert.Empty(Check("""
+            s.text('A label above the caption', { x: 960, y: 800, size: 48 });
+            s.caption('A caption at the bottom of the frame.');
+            s.wait(3);
+            """));
+    }
+
+    [Fact]
     public void The_contrast_of_black_and_white_is_21_to_1()
     {
         Assert.Equal(21, Checker.Contrast(SkiaSharp.SKColors.Black, SkiaSharp.SKColors.White), 1);
@@ -210,6 +229,7 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("explainer.js")]
     [InlineData("camera.js")]
     [InlineData("look.js")]
+    [InlineData("narrated.js")]
     public void Each_example_has_no_fault(string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");

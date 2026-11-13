@@ -15,6 +15,12 @@ declare function presentation(options: {
   backgroundAngle?: number;
   /** The distance from the viewer to the frame in pixels, for nodes with a z, a rotationX or a rotationY. A small distance gives a strong perspective. The default is two times the height. */
   perspective?: number;
+  /** The speech engine for say(). "auto" (the default) uses the speech program of the computer: say on macOS, espeak-ng on Linux, and the speech of Windows. "none" makes no speech: say() then keeps the caption and takes its duration from the number of words. All other values are a command that makes an audio file: it has {out} at the place of the file path, and it gets the sentence in the environment variable LIMELIGHT_TEXT and on its standard input. */
+  speech?: string;
+  /** The name of the voice for say(), for the engine of the computer. */
+  voice?: string;
+  /** The speech rate for say(), in words for each minute. */
+  speechRate?: number;
   /** The fade in of each scene that does not set its own, in seconds. */
   fadeIn?: number;
   /** The fade out of each scene that does not set its own, in seconds. */
@@ -258,6 +264,10 @@ interface Scene {
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
   waitForInput(): void;
+  /** Says a sentence: it makes the speech, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The body runs at the start of the sentence, thus its animations run while the sentence sounds. */
+  say(text: string, body?: () => void): void;
+  /** Says a sentence with options. The pause is the silence after the sentence in seconds, with a default of 0.3. */
+  say(text: string, options: { pause?: number; volume?: number; voice?: string }, body?: () => void): void;
   /** Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. An empty text stops the current caption. A caption that is wider than 90 % of the frame goes on to a new line, and a line break (\n) also starts a new line. The MP4 holds the captions as a subtitle stream. */
   caption(text: string, seconds?: number): void;
   /** Sets a choice mark: the playback stops here until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit. For example { 1: "details", 2: "summary" }. Audio and ambient videos continue. */

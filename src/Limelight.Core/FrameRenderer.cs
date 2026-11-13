@@ -97,21 +97,15 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Draws a caption at the bottom center, as white text on a dark box.</summary>
     private void DrawCaption(Caption caption)
     {
-        var size = _timeline.Height / 22f;
+        var size = Captions.TextSize(_timeline);
         using var font = new SKFont(Fonts.Default(), size);
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
         using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 170) };
 
-        // A caption that is wider than 90 % of the frame goes on to a new line.
-        var lineHeight = size * 1.3f;
-        var block = TextLayout.Balanced(caption.Text, font, _timeline.Width * 0.9f, lineHeight);
+        var (block, area) = Captions.Layout(_timeline, caption, font);
         var lines = block.Lines;
-        var width = block.Width;
-        float padding = size * 0.5f, bottom = _timeline.Height - size * 1.2f;
-        var top = bottom - lines.Count * lineHeight - padding;
-        var center = _timeline.Width / 2f;
-
-        var area = new SKRect(center - width / 2 - padding, top, center + width / 2 + padding, bottom);
+        var lineHeight = block.LineHeight;
+        float padding = size * 0.5f, top = area.Top, center = _timeline.Width / 2f;
         BlurBelow(area, size * 0.3f, size * 0.5f);
         _canvas.DrawRoundRect(area, size * 0.3f, size * 0.3f, box);
         for (var i = 0; i < lines.Count; i++)

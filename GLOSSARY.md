@@ -13,6 +13,7 @@
 - **Source part.** The part of an asset, between a start and an end, that a video node or an audio clip plays.
 - **Audio clip.** One sound on the timeline, from an audio file or from the audio of a video file. Avoid: sound, track.
 - **Mix.** The one audio stream that the encoder makes from all the audio clips.
+- **Narration.** The speech of a presentation. A say call makes the speech of one sentence, its caption and its timing. Avoid: voice-over.
 - **Caption.** A line of text for the audience that shows from a start time to an end time. Only one caption shows at a time. Avoid: subtitle, except for the subtitle stream of the MP4.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.
