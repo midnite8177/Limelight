@@ -185,7 +185,8 @@ public class StateTests : IDisposable
 
         Assert.Equal(40, states.Count);
         Assert.Equal(0, states[10]["score"]);
-        Assert.Equal(1, states[20]["score"]);
+        // The second scene has no animation, thus the playback goes to its hold mark immediately and passes the state mark.
+        Assert.Equal(6, states[20]["score"]);
         Assert.Equal(6, states[35]["score"]);
     }
 

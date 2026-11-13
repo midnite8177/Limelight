@@ -38,7 +38,8 @@ public class TalkTests : IDisposable
         var frames = Talk.Frames(timeline, Recording(6, new(0, "continue"), new(3, "continue")));
 
         Assert.Equal(60, frames.Count);
-        Assert.Equal(0.5, frames[5].Time, 6);
+        // The picture is still from the start of the scene, thus the playback is at the hold mark immediately.
+        Assert.Equal(1.0, frames[5].Time, 6);
         // The playback waits at the hold mark at 1 second, and the drift counts the time of the wait.
         Assert.Equal(1.0, frames[20].Time);
         Assert.InRange(frames[20].Drift, 0.85, 1.05);

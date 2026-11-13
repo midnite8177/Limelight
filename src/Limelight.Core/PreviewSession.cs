@@ -50,6 +50,12 @@ public sealed class PreviewSession
     public double Time { get; private set; }
 
     /// <summary>
+    /// True to go to a hold mark or a choice mark as soon as the picture is still before it. The window sets this.
+    /// The wait before such a mark is for a viewer of the MP4, and a presenter does not wait for it.
+    /// </summary>
+    public bool SkipStill { get; set; }
+
+    /// <summary>
     /// The values of the state variables now. Each change makes a new object, thus a reader can keep an object as
     /// the values of one moment.
     /// </summary>
@@ -162,6 +168,18 @@ public sealed class PreviewSession
             ApplyStates(mark.Time, mark);
             if (condition.All(test => test.Passes(_state.GetValueOrDefault(test.Name)))) break;
             passed.Add(mark);
+        }
+
+        // With no mark in this step, the playback goes to the next hold mark or choice mark now if the picture does
+        // not change before it. The elapsed clock does not jump, thus the audio continues with no break.
+        if (mark is null && SkipStill && marks.Where(m => m.Kind != MarkKind.State && m.Time > Time).MinBy(m => m.Time) is { Kind: MarkKind.Hold or MarkKind.Choice } ahead
+            && Loop is null && target >= Timeline.StillTime(ahead))
+        {
+            ApplyStates(ahead.Time, ahead);
+            Drift += target - ahead.Time;
+            Time = ahead.Time;
+            Playing = false;
+            return;
         }
 
         if (mark is { Kind: MarkKind.Hold or MarkKind.Choice })

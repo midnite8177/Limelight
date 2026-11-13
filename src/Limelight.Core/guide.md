@@ -46,7 +46,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Keep text large.** At 1080 pixels of height, 46 is a good size for body text, and 24 is the smallest size that the check accepts.
 - **Build a scene in steps.** Make a node with `opacity: 0`, then `s.play(node.to({ opacity: 1 }, 0.4))`. `s.stagger(0.5, a, b, c)` starts animations one after the other.
 - **Use `"spring"` or `"easeOutBack"` for a thing that comes in**, such as `box.to({ scale: 1 }, 0.6, "spring")` from `scale: 0`. Use the default easing for a move from one place to a different place.
-- **Give the audience time.** The MP4 does not wait at a mark. After the content of a scene is complete, add `s.wait(seconds)` with about one second for each three words on the screen.
+- **Give the audience time.** The MP4 does not wait at a mark. After the content of a scene is complete, add `s.wait(seconds)` with about one second for each three words on the screen. The live presentation and the preview do not play that wait: they go to the mark as soon as the picture is still.
 - **End each scene with `s.waitForInput()`.** A presenter then controls the pace of the live presentation.
 - **Use `s.say(sentence, () => { ... })` for a narrated video.** The speech sets the timing, the sentence shows as a caption, and the animations in the body run while the sentence sounds. Write short sentences.
 - **Do not change a sentence without a reason** in a script with `speech: "recorded"`. The author recorded each sentence, and a changed sentence has no recording until the author records it again.

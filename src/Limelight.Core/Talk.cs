@@ -96,7 +96,8 @@ public static class Talk
     /// <summary>Moves a session through the talk in steps of one frame, and gives the state of each frame.</summary>
     private static IEnumerable<(double Time, double Drift, IReadOnlyDictionary<string, double> State)> Replay(Timeline timeline, TalkRecording recording, List<short>? audio)
     {
-        var session = new PreviewSession(() => timeline);
+        // The live player goes to a mark as soon as the picture is still, and the replay must do the same.
+        var session = new PreviewSession(() => timeline) { SkipStill = true };
         var mixer = audio is null ? null : new AudioMixer(timeline);
         if (mixer is not null)
         {

@@ -403,6 +403,34 @@ public sealed record Timeline(
             ? Math.Round(mark.Time - 1.0 / Fps, 6)
             : mark.Time;
 
+    /// <summary>
+    /// The time before a mark from which the picture does not change until the mark. A script puts a wait before a
+    /// hold mark, thus a viewer of the MP4 has the time to read. A live presentation does not need that wait,
+    /// because the presenter decides when to continue.
+    ///
+    /// The picture changes while an animation runs, while a scene fades in, while a sentence sounds or its caption
+    /// changes, and while a video plays that follows the time of the timeline.
+    /// </summary>
+    public double StillTime(Mark mark)
+    {
+        if (Scenes.FirstOrDefault(s => s.Start < mark.Time && mark.Time <= s.End) is not { } scene) return mark.Time;
+        var still = scene.Start + Math.Max(scene.FadeIn, scene.TransitionTime);
+        void Changes(double until) => still = Math.Max(still, until);
+
+        var nodes = scene.Camera is null ? scene.Nodes : scene.Nodes.Append(scene.Camera);
+        foreach (var node in nodes)
+        {
+            foreach (var segment in node.Tracks.Values.SelectMany(track => track.Segments).Where(s => s.Start < mark.Time)) Changes(segment.End);
+            // A video that plays its part one time shows its last frame after the part. A video in a loop always changes.
+            if (node.Kind == NodeKind.Video && !node.Ambient && node.Start < mark.Time)
+                Changes(node.Loop ? mark.Time : node.Start + node.SourceEnd - node.SourceStart);
+        }
+        foreach (var caption in Captions.Where(c => c.Start < mark.Time && c.End > scene.Start))
+            Changes(caption.End < mark.Time ? caption.End : caption.Start);
+        foreach (var clip in Audio.Where(a => a.Speech && a.Time < mark.Time && a.Time + a.Duration > scene.Start)) Changes(clip.Time + clip.Duration);
+        return Math.Min(still, mark.Time);
+    }
+
     public Scene? SceneAt(double time)
     {
         foreach (var scene in Scenes)

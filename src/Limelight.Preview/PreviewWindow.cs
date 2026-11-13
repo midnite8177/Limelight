@@ -61,6 +61,8 @@ public static unsafe class PreviewWindow
     public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false, bool remote = false,
         string? record = null, bool microphone = true)
     {
+        // A presenter and an author do not wait for the time that a script gives a viewer of the MP4 to read.
+        session.SkipStill = true;
         var scriptPath = sourcePath;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
         if (!present) Report(session, log);
