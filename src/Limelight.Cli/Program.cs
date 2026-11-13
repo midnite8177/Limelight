@@ -29,7 +29,8 @@ public static class Cli
               displays, the presenter view is on the primary display. The preview command also accepts --presenter.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
-              With --presenter, the PNG shows the presenter view at that time.
+              With --presenter, the PNG shows the presenter view at that time. With --overview, the PNG shows the
+              scene overview, and --at is not necessary.
           limelight sheet <source> [--count <frames>] [--columns <frames>] [--cell <pixels>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
           limelight captions <source> [-o <file.srt or file.vtt>]
@@ -119,8 +120,21 @@ public static class Cli
                         output.WriteLine("The ffmpeg on this computer has no H.264 encoder, thus the MP4 has MPEG-4 video. Some video services do not accept that.");
                     return 0;
                 case "frame":
-                    var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
+                    if (args.Contains("--overview"))
+                    {
+                        // The overview has the scene at the time as the selected scene, as it is when the presenter opens it.
+                        var overviewTime = Option(args, "--at") is { } text0 ? Times(text0)[0] : 0;
+                        var index = Math.Max(0, timeline.Scenes.Index().Where(s => s.Item.Start <= overviewTime).Select(s => s.Index).DefaultIfEmpty(0).Max());
+                        using var overview = new SceneOverview(timeline);
+                        using var picture = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(timeline.Width, timeline.Height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul));
+                        overview.Draw(index, index).CopyTo(picture.GetPixelSpan());
+                        using var data = picture.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                        File.WriteAllBytes(image, data.ToArray());
+                        output.WriteLine($"Wrote {image}: the overview of {timeline.Scenes.Count} scenes.");
+                        return 0;
+                    }
+                    var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var presenter = args.Contains("--presenter");
                     using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions, Live = presenter || args.Contains("--live") })
                     using (var view = presenter ? new PresenterView(timeline) : null)

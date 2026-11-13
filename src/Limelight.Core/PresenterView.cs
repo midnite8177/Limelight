@@ -49,28 +49,18 @@ public sealed class PresenterView : IDisposable
     private readonly Timeline _timeline;
     private readonly SKBitmap _bitmap = new(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
     private readonly SKCanvas _canvas;
-    private readonly FrameRenderer _frames;
-    private readonly Dictionary<int, SKImage> _pictures = [];
+    private readonly ScenePictures _pictures;
 
     public PresenterView(Timeline timeline)
     {
         _timeline = timeline;
         _canvas = new SKCanvas(_bitmap);
-        _frames = new FrameRenderer(timeline) { Live = true, FastVideo = true };
+        var box = Fit(NextArea, timeline.Width, timeline.Height);
+        _pictures = new ScenePictures(timeline, (int)box.Width, (int)box.Height);
     }
 
     /// <summary>The box of the current frame in the view. It has the shape of the frame of the presentation.</summary>
     public SKRect FrameBox => Fit(CurrentArea, _timeline.Width, _timeline.Height);
-
-    /// <summary>
-    /// The time of the frame that shows a scene in the view. A scene builds its content up to its first wait, thus
-    /// the frame at that wait shows more than the first frame of the scene.
-    /// </summary>
-    public static double PictureTime(Timeline timeline, Scene scene)
-    {
-        var mark = timeline.Marks.Where(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time > scene.Start && m.Time <= scene.End).OrderBy(m => m.Time).FirstOrDefault();
-        return mark is not null ? timeline.WaitTime(mark) : Math.Max(scene.Start, scene.End - scene.FadeOut - 1.0 / timeline.Fps);
-    }
 
     /// <summary>Draws the view and returns its pixels. The next call overwrites the returned memory.</summary>
     public ReadOnlySpan<byte> Draw(PresenterState state)
@@ -92,7 +82,7 @@ public sealed class PresenterView : IDisposable
         if (state.Scene >= 0 && next < scenes.Count)
         {
             Line($"{next + 1} of {scenes.Count}: {scenes[next].Name}", name, Bright, NextArea.Left + label.MeasureText("NEXT") + 16, 54, NextArea.Right);
-            _canvas.DrawImage(Picture(next), Fit(NextArea, _timeline.Width, _timeline.Height), Sampling);
+            _canvas.DrawImage(_pictures.Of(next), Fit(NextArea, _timeline.Width, _timeline.Height), Sampling);
         }
         else
         {
@@ -163,25 +153,6 @@ public sealed class PresenterView : IDisposable
         data.SaveTo(file);
     }
 
-    private SKImage Picture(int scene)
-    {
-        if (_pictures.TryGetValue(scene, out var picture)) return picture;
-        using var full = new SKBitmap(new SKImageInfo(_timeline.Width, _timeline.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        try
-        {
-            _frames.Render(PictureTime(_timeline, _timeline.Scenes[scene])).CopyTo(full.GetPixelSpan());
-        }
-        catch (ScriptException)
-        {
-            // A scene that Limelight cannot draw shows as an empty picture. The audience window reports the fault.
-            full.Erase(Panel);
-        }
-        // The view keeps a small copy, because a presentation can have many scenes.
-        var box = Fit(NextArea, _timeline.Width, _timeline.Height);
-        using var small = full.Resize(new SKImageInfo((int)box.Width, (int)box.Height, SKColorType.Rgba8888, SKAlphaType.Premul), Sampling);
-        return _pictures[scene] = SKImage.FromBitmap(small);
-    }
-
     /// <summary>The largest box with the shape of a frame that goes into an area, at the top left of the area.</summary>
     private static SKRect Fit(SKRect area, int width, int height)
     {
@@ -191,8 +162,7 @@ public sealed class PresenterView : IDisposable
 
     public void Dispose()
     {
-        foreach (var picture in _pictures.Values) picture.Dispose();
-        _frames.Dispose();
+        _pictures.Dispose();
         _canvas.Dispose();
         _bitmap.Dispose();
     }

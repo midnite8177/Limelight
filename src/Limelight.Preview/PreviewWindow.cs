@@ -19,6 +19,7 @@ public static unsafe class PreviewWindow
         R            Run the script again.
         C            Show or hide the captions.
         P            Open or close the presenter view, which shows the notes.
+        Tab          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
         Letter or digit  Select a scene at a choice mark. Space continues with the scene that follows.
         Escape       Close the preview.
         """;
@@ -28,6 +29,7 @@ public static unsafe class PreviewWindow
         Letter or digit              Select a scene at a choice mark.
         C                            Show or hide the captions.
         P                            Open or close the presenter view, which shows the notes.
+        Tab                          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -80,6 +82,35 @@ public static unsafe class PreviewWindow
         var title = "";
         var loaded = false;
 
+        SceneOverview? overview = null;
+        var selected = 0;
+        var resume = false;
+
+        int CurrentScene()
+        {
+            for (var i = 0; i < session.Timeline.Scenes.Count; i++)
+                if (ReferenceEquals(session.Timeline.Scenes[i], session.Scene)) return i;
+            return -1;
+        }
+
+        // The playback stops while the overview shows.
+        void OpenOverview()
+        {
+            if (session.Timeline.Scenes.Count == 0) return;
+            overview = new SceneOverview(session.Timeline);
+            selected = Math.Max(0, CurrentScene());
+            resume = session.Playing;
+            session.Seek(session.Time);
+        }
+
+        void CloseOverview(bool go)
+        {
+            overview?.Dispose();
+            overview = null;
+            if (go) session.GoToScene(selected, play: present);
+            else if (resume) session.Continue();
+        }
+
         void ClosePresenter()
         {
             notes?.Dispose();
@@ -115,6 +146,35 @@ public static unsafe class PreviewWindow
                             notes = new PresenterWindow();
                             if (shown is not null) notes.Load(shown);
                             Arrange(window, notes, present);
+                        }
+                        continue;
+                    }
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_TAB)
+                    {
+                        if (overview is null) OpenOverview();
+                        else CloseOverview(go: false);
+                        continue;
+                    }
+                    if (overview is not null)
+                    {
+                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window))
+                        {
+                            SDL_ConvertEventToRenderCoordinates(renderer, &e);
+                            if (overview.SceneAt(e.button.x, e.button.y) is { } hit)
+                            {
+                                selected = hit;
+                                CloseOverview(go: true);
+                            }
+                        }
+                        if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN) continue;
+                        switch (e.key.scancode)
+                        {
+                            case SDL_Scancode.SDL_SCANCODE_LEFT: selected = overview.Move(selected, -1, 0); break;
+                            case SDL_Scancode.SDL_SCANCODE_RIGHT: selected = overview.Move(selected, 1, 0); break;
+                            case SDL_Scancode.SDL_SCANCODE_UP: selected = overview.Move(selected, 0, -1); break;
+                            case SDL_Scancode.SDL_SCANCODE_DOWN: selected = overview.Move(selected, 0, 1); break;
+                            case SDL_Scancode.SDL_SCANCODE_RETURN or SDL_Scancode.SDL_SCANCODE_SPACE when !e.key.repeat: CloseOverview(go: true); break;
+                            case SDL_Scancode.SDL_SCANCODE_ESCAPE when !e.key.repeat: CloseOverview(go: false); break;
                         }
                         continue;
                     }
@@ -178,7 +238,7 @@ public static unsafe class PreviewWindow
                     }
                 }
 
-                session.Advance((now - lastTick).TotalSeconds);
+                if (overview is null) session.Advance((now - lastTick).TotalSeconds);
                 lastTick = now;
 
                 var timeline = session.Timeline;
@@ -186,6 +246,9 @@ public static unsafe class PreviewWindow
                 {
                     var resize = shown is null || shown.Width != timeline.Width || shown.Height != timeline.Height;
                     shown = timeline;
+                    // The overview shows the scenes of the timeline before the change.
+                    overview?.Dispose();
+                    overview = null;
                     frames?.Dispose();
                     frames = new FrameRenderer(timeline) { ShowCaptions = captions, FastVideo = true, Live = true };
                     try
@@ -219,7 +282,7 @@ public static unsafe class PreviewWindow
                 string? drawError = null;
                 try
                 {
-                    var frame = frames!.Render(frameTime, session.Drift);
+                    var frame = overview is not null ? overview.Draw(selected, CurrentScene()) : frames!.Render(frameTime, session.Drift);
                     fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
                     notes?.Show(frame, PresenterState.From(session, clock.Elapsed, DateTime.Now));
@@ -247,7 +310,7 @@ public static unsafe class PreviewWindow
                 // A frame that needs more time than the frame budget makes the playback stop for a moment. The log tells
                 // the author of a script where that occurs.
                 var work = (clock.Elapsed - frameStart).TotalMilliseconds;
-                if (!firstFrame && session.Presenting && work > 1000.0 / timeline.Fps)
+                if (!firstFrame && session.Presenting && overview is null && work > 1000.0 / timeline.Fps)
                     log.WriteLine($"Late frame: {work:0} ms at {session.Time:0.00} seconds.");
 
                 SDL_RenderPresent(renderer);
@@ -259,6 +322,7 @@ public static unsafe class PreviewWindow
         finally
         {
             notes?.Dispose();
+            overview?.Dispose();
             frames?.Dispose();
             audio.Dispose();
             if (texture != null) SDL_DestroyTexture(texture);

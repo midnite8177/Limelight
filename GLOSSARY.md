@@ -19,6 +19,7 @@
 - **Narration.** The speech of a presentation. A say call makes the speech of one sentence, its caption and its timing. Avoid: voice-over.
 - **Note.** A text for the presenter, from a note call. Only the presenter view shows it. Avoid: speaker note, comment.
 - **Presenter view.** A second window of the live player for the presenter: the current frame, the note, the scene that follows, the time and the state of the playback. Avoid: presenter mode, notes window.
+- **Scene overview.** A picture of all scenes in a grid. The presenter selects a scene there to go to it. Avoid: slide sorter, grid view.
 - **Caption.** A line of text for the audience that shows from a start time to an end time. Only one caption shows at a time. Avoid: subtitle, except for the subtitle stream of the MP4.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.

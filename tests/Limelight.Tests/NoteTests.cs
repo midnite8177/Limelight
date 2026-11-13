@@ -141,9 +141,9 @@ public class NoteTests : IDisposable
     {
         var timeline = ScriptHost.Record(Deck);
 
-        Assert.Equal(1, PresenterView.PictureTime(timeline, timeline.Scenes[0]));
-        Assert.Equal(4.9, PresenterView.PictureTime(timeline, timeline.Scenes[1]), 6);
-        Assert.Equal(5.9, PresenterView.PictureTime(timeline, timeline.Scenes[2]), 6);
+        Assert.Equal(1, ScenePictures.Time(timeline, timeline.Scenes[0]));
+        Assert.Equal(4.9, ScenePictures.Time(timeline, timeline.Scenes[1]), 6);
+        Assert.Equal(5.9, ScenePictures.Time(timeline, timeline.Scenes[2]), 6);
     }
 
     [Fact]

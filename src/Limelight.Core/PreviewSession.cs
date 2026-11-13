@@ -240,6 +240,14 @@ public sealed class PreviewSession
         Seek(target);
     }
 
+    /// <summary>Moves to the start of a scene, by the index of the scene. The playback starts there if play is true.</summary>
+    public void GoToScene(int scene, bool play)
+    {
+        if (scene < 0 || scene >= Timeline.Scenes.Count) return;
+        Seek(Timeline.Scenes[scene].Start);
+        Playing = play && Time < Timeline.Duration;
+    }
+
     public void Seek(double time)
     {
         Playing = false;

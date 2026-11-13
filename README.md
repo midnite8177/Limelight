@@ -193,6 +193,15 @@ scene("intro", s => {
 - `limelight frame talk.js --at 2 --presenter` writes the presenter view to a PNG. `limelight preview` also accepts `--presenter` and the `P` key.
 - `examples/hello.js` has three notes.
 
+## The scene overview
+
+The `Tab` key in the live player and in the preview shows all scenes as small pictures with their numbers and their names. The playback stops while the overview shows.
+
+- The arrow keys select a scene. `Enter`, `Space` or a click goes to the start of the selected scene. In the live player, the playback starts there.
+- `Tab` or `Escape` closes the overview, and the playback continues from where it was.
+- The picture of a scene is its frame at its first wait, because a scene builds its content up to that wait.
+- `limelight frame talk.js --overview` writes the overview to a PNG.
+
 ## A first script from an outline
 
 `limelight outline talk.md` reads a Markdown outline and writes `talk.js`, a script that uses the library of parts. The author or an LLM then changes the script.
