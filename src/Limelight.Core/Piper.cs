@@ -58,6 +58,9 @@ public static partial class Piper
     /// <summary>The folder that holds one folder for each voice.</summary>
     public static string Folder => Path.Combine(Cache, "voices");
 
+    /// <summary>True if the sherpa-onnx project has a speech program for a platform.</summary>
+    public static bool Supports(string platform) => Archives.ContainsKey(platform);
+
     /// <summary>Writes the audio of a sentence to a WAV file.</summary>
     public static void Say(string text, SpeechSettings settings, string output)
     {

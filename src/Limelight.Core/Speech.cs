@@ -32,7 +32,7 @@ public static class Speech
     /// </summary>
     public static string? Say(string text, SpeechSettings settings)
     {
-        var engine = settings.Engine == "auto" ? Detect() : settings.Engine;
+        var engine = settings.Engine == "auto" ? EngineFor(Platform.Current, OnPath) : settings.Engine;
         if (engine is null or "none") return null;
 
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{engine}|{settings.Voice}|{settings.Rate.ToString(CultureInfo.InvariantCulture)}|{text}")))[..24];
@@ -44,7 +44,16 @@ public static class Speech
         var partial = Path.Combine(folder, $"{key}.{Guid.NewGuid():N}.wav");
         if (engine == Piper.Engine)
         {
-            Piper.Say(text, settings, partial);
+            try
+            {
+                Piper.Say(text, settings, partial);
+            }
+            catch (ScriptException e) when (settings.Engine == "auto" && e.InnerException is not null && Espeak(OnPath) is { } program)
+            {
+                // The computer has no network connection for the download. The speech program of the computer is the second choice.
+                Console.Error.WriteLine($"{e.Message} Limelight uses {program} for the speech.");
+                return Say(text, settings with { Engine = program });
+            }
             File.Move(partial, path, overwrite: true);
             return path;
         }
@@ -105,13 +114,20 @@ public static class Speech
     public static double Estimate(string text) =>
         Math.Max(1, Math.Round(text.Split((char[])[' ', '\n'], StringSplitOptions.RemoveEmptyEntries).Length / 2.5, 1));
 
-    /// <summary>The speech program of this computer, or null if it has none.</summary>
-    private static string? Detect()
+    /// <summary>
+    /// The engine that "auto" selects on a platform, or null if the computer has none. macOS and Windows have a good
+    /// voice of their own. The speech program of Linux sounds like a machine, thus Linux gets the piper engine.
+    /// </summary>
+    /// <param name="platform">The name of the platform, such as linux-x64.</param>
+    /// <param name="hasProgram">Tells if the computer has a program with a name.</param>
+    public static string? EngineFor(string platform, Func<string, bool> hasProgram)
     {
-        if (OperatingSystem.IsMacOS()) return File.Exists("/usr/bin/say") ? "say" : null;
-        if (OperatingSystem.IsWindows()) return "powershell";
-        return OnPath("espeak-ng") ? "espeak-ng" : OnPath("espeak") ? "espeak" : null;
+        if (platform.StartsWith("osx", StringComparison.Ordinal)) return hasProgram("say") ? "say" : null;
+        if (platform.StartsWith("win", StringComparison.Ordinal)) return "powershell";
+        return Piper.Supports(platform) ? Piper.Engine : Espeak(hasProgram);
     }
+
+    private static string? Espeak(Func<string, bool> hasProgram) => hasProgram("espeak-ng") ? "espeak-ng" : hasProgram("espeak") ? "espeak" : null;
 
     private static bool OnPath(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "")
         .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)

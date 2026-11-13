@@ -12,7 +12,7 @@ The speech engine "piper" runs the speech program of sherpa-onnx as a separate p
 
 - Limelight does not contain the speech program and does not load its library. The two programs communicate only through the arguments of the process and a WAV file.
 - The version of sherpa-onnx is 1.13.8, and Limelight compares each download of the program with a fixed hash. From version 2.0.0, the program does not hold espeak-ng.
-- The engine "auto" stays the default. It needs no download, and the scripts that exist keep their timing.
+- The engine "auto" stays the default. On macOS and Windows, it uses the speech program of the computer, which needs no download and keeps the timing of the scripts that exist. On Linux, it uses the piper engine, because espeak-ng sounds like a machine. If the download fails and the computer has espeak-ng, "auto" uses espeak-ng.
 
 ## Consequences
 

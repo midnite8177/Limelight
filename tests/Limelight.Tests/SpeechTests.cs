@@ -173,6 +173,20 @@ public class SpeechTests : IDisposable
         Assert.Contains("more than 10 seconds", error.Message);
     }
 
+    [Theory]
+    [InlineData("osx-arm64", "say", "say")]
+    [InlineData("osx-arm64", "", null)]
+    [InlineData("win-x64", "", "powershell")]
+    [InlineData("linux-x64", "", "piper")]
+    [InlineData("linux-arm64", "espeak-ng", "piper")]
+    [InlineData("linux-riscv64", "espeak-ng", "espeak-ng")]
+    [InlineData("linux-riscv64", "espeak", "espeak")]
+    [InlineData("linux-riscv64", "", null)]
+    public void The_auto_engine_is_the_voice_of_the_computer_and_piper_on_linux(string platform, string program, string? engine)
+    {
+        Assert.Equal(engine, Speech.EngineFor(platform, name => name == program));
+    }
+
     [Fact]
     public void A_bundle_holds_the_speech()
     {
