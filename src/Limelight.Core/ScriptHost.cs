@@ -149,6 +149,7 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Mark> _marks = [];
     private readonly List<AudioClip> _audio = [];
     private readonly List<Caption> _captions = [];
+    private readonly List<Note> _notes = [];
     private int _width = 1920, _height = 1080, _fps = 30;
     private double _perspective, _fadeIn, _fadeOut;
     private string _background = "#000000";
@@ -217,11 +218,18 @@ internal sealed class Recorder(string baseDirectory)
         _cursor = end;
         // A caption with no duration stops at the end of its scene.
         _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = end } : c));
+        // A note shows until the subsequent note of its scene or the end of the scene. A note with no text only stops the note before it.
+        for (var i = 0; i < scene.Notes.Count; i++)
+            if (scene.Notes[i].Text.Length > 0)
+                _notes.Add(scene.Notes[i] with { End = i + 1 < scene.Notes.Count ? scene.Notes[i + 1].Start : end });
         // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
         _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, end)));
     }
 
     public void AddMark(Mark mark) => _marks.Add(mark);
+
+    /// <summary>True if the script made a hold mark or a choice mark at a time.</summary>
+    public bool WaitsAt(double time) => _marks.Any(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time == time);
 
     public void AddAudio(AudioClip clip) => _audio.Add(clip);
 
@@ -238,6 +246,7 @@ internal sealed class Recorder(string baseDirectory)
     {
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
         Captions = Captions(),
+        Notes = [.. _notes.Where(n => n.End > n.Start)],
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
@@ -290,6 +299,7 @@ public sealed class SceneRecorder
     internal List<Node> Nodes { get; } = [];
     internal List<AudioClip> NodeAudio { get; } = [];
     internal List<Caption> Captions { get; } = [];
+    internal List<Note> Notes { get; } = [];
 
     public NodeHandle Text(string text, JsValue? options = null) => Text(null, text, options);
 
@@ -583,6 +593,12 @@ public sealed class SceneRecorder
         if (duration <= 0) throw new ScriptException("caption() needs a duration of more than zero.");
         Captions.Add(new Caption(text.Trim(), Cursor, Cursor + duration));
     }
+
+    /// <summary>
+    /// Starts a note for the presenter at the cursor. It does not move the cursor. The note shows in the presenter
+    /// view until the subsequent note or the end of the scene. An empty text stops the current note.
+    /// </summary>
+    public void Note(string text) => Notes.Add(new Note(text.Trim(), Cursor, Cursor, _recorder.WaitsAt(Cursor)));
 
     /// <summary>
     /// Sets a choice mark at the cursor. The argument gives a scene name for each key. A key is one letter or one

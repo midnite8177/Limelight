@@ -18,6 +18,7 @@ public static unsafe class PreviewWindow
         Home         Move to the start.
         R            Run the script again.
         C            Show or hide the captions.
+        P            Open or close the presenter view, which shows the notes.
         Letter or digit  Select a scene at a choice mark. Space continues with the scene that follows.
         Escape       Close the preview.
         """;
@@ -26,6 +27,7 @@ public static unsafe class PreviewWindow
         Space, Right, Enter, click   Continue from a hold mark or from a loop.
         Letter or digit              Select a scene at a choice mark.
         C                            Show or hide the captions.
+        P                            Open or close the presenter view, which shows the notes.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -44,7 +46,8 @@ public static unsafe class PreviewWindow
     /// immediately. False for a preview.
     /// </param>
     /// <param name="captions">True to show the captions when the window opens. The C key changes this.</param>
-    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false)
+    /// <param name="presenter">True to open the presenter view when the window opens. The P key changes this.</param>
+    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false)
     {
         var scriptPath = sourcePath;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
@@ -54,17 +57,14 @@ public static unsafe class PreviewWindow
 
         var (windowWidth, windowHeight) = WindowSize(session.Timeline);
         var window = SDL_CreateWindow(name, windowWidth, windowHeight,
-            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY
-            | (present ? SDL_WindowFlags.SDL_WINDOW_FULLSCREEN : 0));
+            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (window == null) throw Failure("open the window");
         var renderer = SDL_CreateRenderer(window, (byte*)null);
         if (renderer == null) throw Failure("make the renderer");
         SDL_SetRenderVSync(renderer, 1);
-        if (present)
-        {
-            SDL_HideCursor();
-            session.Continue();
-        }
+        PresenterWindow? notes = presenter ? new PresenterWindow() : null;
+        Arrange(window, notes, present);
+        if (present) session.Continue();
 
         var audio = new PreviewAudio(session);
         if (!audio.Available) log.WriteLine("The preview has no audio, because it cannot open an audio device.");
@@ -80,6 +80,13 @@ public static unsafe class PreviewWindow
         var title = "";
         var loaded = false;
 
+        void ClosePresenter()
+        {
+            notes?.Dispose();
+            notes = null;
+            Arrange(window, null, present);
+        }
+
         try
         {
             for (var open = true; open;)
@@ -90,6 +97,27 @@ public static unsafe class PreviewWindow
                 while (SDL_PollEvent(&e))
                 {
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) open = false;
+                    // With two windows, the close button of a window does not stop the program.
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                    {
+                        if (notes is not null && e.window.windowID == notes.Id) ClosePresenter();
+                        else open = false;
+                        continue;
+                    }
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_P)
+                    {
+                        if (notes is not null)
+                        {
+                            ClosePresenter();
+                        }
+                        else
+                        {
+                            notes = new PresenterWindow();
+                            if (shown is not null) notes.Load(shown);
+                            Arrange(window, notes, present);
+                        }
+                        continue;
+                    }
                     // At a choice mark, a letter key or a digit key selects a scene.
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
                         && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
@@ -169,6 +197,7 @@ public static unsafe class PreviewWindow
                         log.WriteLine(failure.Message);
                     }
                     loaded = true;
+                    notes?.Load(timeline);
                     if (audio.Load(timeline) is { } audioError)
                     {
                         if (present) throw new ScriptException(audioError);
@@ -190,8 +219,10 @@ public static unsafe class PreviewWindow
                 string? drawError = null;
                 try
                 {
-                    fixed (byte* pixels = frames!.Render(frameTime, session.Drift))
+                    var frame = frames!.Render(frameTime, session.Drift);
+                    fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
+                    notes?.Show(frame, PresenterState.From(session, clock.Elapsed, DateTime.Now));
                 }
                 catch (ScriptException error)
                 {
@@ -227,12 +258,58 @@ public static unsafe class PreviewWindow
         }
         finally
         {
+            notes?.Dispose();
             frames?.Dispose();
             audio.Dispose();
             if (texture != null) SDL_DestroyTexture(texture);
             SDL_DestroyRenderer(renderer);
             SDL_DestroyWindow(window);
             SDL_Quit();
+        }
+    }
+
+    /// <summary>
+    /// Puts the windows on the displays. A presentation with no presenter view fills the display. With a presenter
+    /// view and two displays, the presentation fills the display that is not the primary display, and the presenter
+    /// view fills the primary display. With a presenter view and one display, the two windows have their usual size,
+    /// thus the presenter sees the two.
+    /// </summary>
+    private static void Arrange(SDL_Window* window, PresenterWindow? notes, bool present)
+    {
+        if (!present) return;
+        if (notes is null)
+        {
+            SDL_SetWindowFullscreen(window, true);
+            SDL_HideCursor();
+            return;
+        }
+
+        SDL_ShowCursor();
+        int count;
+        var displays = SDL_GetDisplays(&count);
+        var primary = SDL_GetPrimaryDisplay();
+        SDL_DisplayID? second = null;
+        for (var i = 0; displays != null && i < count; i++)
+            if (displays[i] != primary) second ??= displays[i];
+        if (displays != null) SDL_free(displays);
+
+        if (second is not { } audience)
+        {
+            SDL_SetWindowFullscreen(window, false);
+            return;
+        }
+        Fill(window, audience);
+        Fill(notes.Window, primary);
+        SDL_RaiseWindow(notes.Window);
+
+        static void Fill(SDL_Window* target, SDL_DisplayID display)
+        {
+            SDL_SetWindowFullscreen(target, false);
+            // This position value is the center of a display.
+            var center = (int)(0x2FFF0000u | (uint)display);
+            SDL_SetWindowPosition(target, center, center);
+            SDL_SyncWindow(target);
+            SDL_SetWindowFullscreen(target, true);
         }
     }
 

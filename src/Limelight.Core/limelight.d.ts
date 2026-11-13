@@ -334,6 +334,8 @@ interface Scene {
   say(text: string, options: { pause?: number; volume?: number; voice?: string }, body?: () => void): void;
   /** Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. An empty text stops the current caption. A caption that is wider than 90 % of the frame goes on to a new line, and a line break (\n) also starts a new line. The MP4 holds the captions as a subtitle stream. */
   caption(text: string, seconds?: number): void;
+  /** Starts a note for the presenter at the cursor. It does not move the cursor. The note shows only in the presenter view of the live player, until the subsequent note or the end of the scene. An empty text stops the current note. */
+  note(text: string): void;
   /** Sets a choice mark: the playback stops here until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit. For example { 1: "details", 2: "summary" }. Audio and ambient videos continue. */
   choice(keys: Record<string, string>): void;
   /** Sets a jump mark: the playback goes from here to the start of the scene. Put it at the end of a scene. A scene with no goTo continues with the scene that follows. */

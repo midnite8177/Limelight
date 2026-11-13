@@ -37,7 +37,7 @@ public static class Bundle
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
-        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions);
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null);
 
     /// <summary>The extension of a bundle file.</summary>
     public const string Extension = ".limelight";
@@ -184,7 +184,8 @@ public static class Bundle
             [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
-            [.. timeline.Captions]);
+            [.. timeline.Captions],
+            timeline.Notes.Count > 0 ? [.. timeline.Notes] : null);
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
@@ -281,6 +282,7 @@ public static class Bundle
             data.Marks ?? [])
         {
             Captions = data.Captions ?? [],
+            Notes = data.Notes ?? [],
             Perspective = data.Perspective,
             BackgroundGradient = data.BackgroundGradient ?? [],
             BackgroundAngle = data.BackgroundAngle,

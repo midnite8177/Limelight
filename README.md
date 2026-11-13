@@ -173,6 +173,26 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
 
+## Notes and the presenter view
+
+```js
+scene("intro", s => {
+  s.note("Say who you are, and say that the talk has three parts.");
+  s.play(title.to({ opacity: 1 }, 0.8));
+  s.waitForInput();
+  s.note("Give the three numbers.");
+});
+```
+
+- `s.note(text)` starts a note for the presenter at the cursor. It does not move the cursor. The note shows until the subsequent note or the end of the scene, and `s.note("")` stops it.
+- The audience does not see a note, and the MP4 does not hold it. A bundle holds the notes.
+- `limelight present talk.js --presenter` opens the presenter view in a second window. The `P` key opens or closes it. A packaged player accepts the same argument and the same key.
+- The presenter view shows the current frame, the note, a picture of the scene that follows, the time since the start, the time of day and the state of the playback, such as a wait at a mark.
+- While the playback waits at a mark, the view shows the note from before the mark. A note that the script makes after `waitForInput()` shows after the presenter continues.
+- With two displays, the presentation fills the display that is not the primary display, and the presenter view fills the primary display. With one display, the two windows have their usual size.
+- `limelight frame talk.js --at 2 --presenter` writes the presenter view to a PNG. `limelight preview` also accepts `--presenter` and the `P` key.
+- `examples/hello.js` has three notes.
+
 ## A first script from an outline
 
 `limelight outline talk.md` reads a Markdown outline and writes `talk.js`, a script that uses the library of parts. The author or an LLM then changes the script.

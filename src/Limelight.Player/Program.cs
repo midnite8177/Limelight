@@ -3,20 +3,23 @@ using Limelight.Preview;
 
 return Player.Run(args);
 
-/// <summary>The program in a package. It shows the bundle file that is in its folder as a full-screen presentation.</summary>
+/// <summary>
+/// The program in a package. It shows the bundle file that is in its folder as a full-screen presentation. The
+/// argument --presenter opens the presenter view also, and the P key opens or closes it.
+/// </summary>
 public static class Player
 {
     public static int Run(string[] args)
     {
         try
         {
-            var bundle = args.Length > 0 ? args[0] : FindBundle(AppContext.BaseDirectory, Environment.ProcessPath);
+            var bundle = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? FindBundle(AppContext.BaseDirectory, Environment.ProcessPath);
             if (bundle is null)
                 throw new ScriptException($"The player found no presentation. Put one {Bundle.Extension} file in {AppContext.BaseDirectory}.");
 
             var session = new PreviewSession(() => Bundle.Read(bundle));
             if (session.Error is not null) throw new ScriptException(session.Error);
-            PreviewWindow.Run(session, bundle, TextWriter.Null, present: true);
+            PreviewWindow.Run(session, bundle, TextWriter.Null, present: true, presenter: args.Contains("--presenter"));
             return 0;
         }
         catch (Exception e) when (e is ScriptException or InvalidOperationException or IOException)

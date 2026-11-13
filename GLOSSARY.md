@@ -17,6 +17,8 @@
 - **Audio clip.** One sound on the timeline, from an audio file or from the audio of a video file. Avoid: sound, track.
 - **Mix.** The one audio stream that the encoder makes from all the audio clips.
 - **Narration.** The speech of a presentation. A say call makes the speech of one sentence, its caption and its timing. Avoid: voice-over.
+- **Note.** A text for the presenter, from a note call. Only the presenter view shows it. Avoid: speaker note, comment.
+- **Presenter view.** A second window of the live player for the presenter: the current frame, the note, the scene that follows, the time and the state of the playback. Avoid: presenter mode, notes window.
 - **Caption.** A line of text for the audience that shows from a start time to an end time. Only one caption shows at a time. Avoid: subtitle, except for the subtitle stream of the MP4.
 - **Animation.** A change of the properties of a node to new values during a duration.
 - **Cursor.** The time in a scene where the next call from the script adds to the timeline.

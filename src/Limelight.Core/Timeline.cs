@@ -21,6 +21,16 @@ public sealed record Mark(
     IReadOnlyDictionary<string, string>? Choices = null,
     string? Target = null);
 
+/// <summary>
+/// A text for the presenter, from a start time to an end time. Only the presenter view shows it. The audience does
+/// not see it, and the MP4 does not hold it.
+/// </summary>
+/// <param name="AfterWait">
+/// True if the script made the note after a hold mark or a choice mark at the same time. The note is then for the
+/// part after the wait, and the note before it stays while the playback waits.
+/// </param>
+public sealed record Note(string Text, double Start, double End, bool AfterWait = false);
+
 /// <summary>A shadow below a node: its offset and its blur in pixels, its color, and its opacity from 0 to 1.</summary>
 public sealed record Shadow(double X, double Y, double Blur, string Color, double Opacity);
 
@@ -254,6 +264,15 @@ public sealed record Timeline(
     public IReadOnlyList<Caption> Captions { get; init; } = [];
 
     public Caption? CaptionAt(double time) => Captions.FirstOrDefault(c => c.Start <= time && time < c.End);
+
+    /// <summary>The notes for the presenter in the sequence of their start times. Only one note shows at a time.</summary>
+    public IReadOnlyList<Note> Notes { get; init; } = [];
+
+    /// <summary>The note at a time.</summary>
+    /// <param name="waiting">True if the playback waits at a hold mark or a choice mark at that time.</param>
+    public Note? NoteAt(double time, bool waiting = false) => waiting && Notes.Any(n => n.Start == time && n.AfterWait)
+        ? Notes.FirstOrDefault(n => n.Start < time && n.End == time)
+        : Notes.FirstOrDefault(n => n.Start <= time && time < n.End) ?? (waiting ? Notes.FirstOrDefault(n => n.Start < time && n.End == time) : null);
 
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
 

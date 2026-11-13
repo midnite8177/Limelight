@@ -26,6 +26,7 @@ public static class Manifest
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End, fadeIn = s.FadeIn > 0 ? s.FadeIn : (double?)null, fadeOut = s.FadeOut > 0 ? s.FadeOut : (double?)null }),
         marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
         captions = timeline.Captions.Count > 0 ? timeline.Captions : null,
+        notes = timeline.Notes.Count > 0 ? timeline.Notes : null,
         audio = timeline.Audio.Select(a => new
         {
             source = Path.GetFileName(a.Source), a.Time, a.Duration, a.Loop, a.Volume,
@@ -46,6 +47,7 @@ public static class Manifest
                 ? new { x = camera.Value(Node.X, time), y = camera.Value(Node.Y, time), zoom = camera.Value(Node.Scale, time), rotation = camera.Value(Node.Rotation, time) }
                 : null,
             caption = timeline.CaptionAt(time)?.Text,
+            note = timeline.NoteAt(time)?.Text,
             mark = timeline.Marks.Where(m => m.Time == time).Select(m => (MarkKind?)m.Kind).FirstOrDefault(),
             loop = timeline.Marks.Where(m => m.LoopStart <= time && time < m.Time).Select(m => new { start = m.LoopStart, end = m.Time }).FirstOrDefault(),
             nodes = (scene?.Nodes ?? []).Select((node, index) => new

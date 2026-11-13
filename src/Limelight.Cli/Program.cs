@@ -23,10 +23,13 @@ public static class Cli
               Write a folder with a player program and the presentation, for a computer that has no Limelight.
               The computer needs no ffmpeg and no .NET. If the presentation has video, the player downloads the
               video decoder from Cisco on its first start. With --include-decoder, the folder holds the decoder.
-          limelight present <source>
-              Show the presentation in a full-screen live player.
-          limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
+          limelight present <source> [--presenter]
+              Show the presentation in a full-screen live player. With --presenter, a second window shows the
+              presenter view: the notes, the scene that follows, the time and the state of the playback. With two
+              displays, the presenter view is on the primary display. The preview command also accepts --presenter.
+          limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
+              With --presenter, the PNG shows the presenter view at that time.
           limelight sheet <source> [--count <frames>] [--columns <frames>] [--cell <pixels>] [-o <output.png>]
               Write one PNG that shows frames from the full presentation, and the frame at each mark.
           limelight captions <source> [-o <file.srt or file.vtt>]
@@ -92,7 +95,7 @@ public static class Cli
             if (args[0] == "preview")
             {
                 output.WriteLine(PreviewWindow.PreviewKeys);
-                PreviewWindow.Run(new PreviewSession(Load), scriptPath, output, present: false, captions: showCaptions);
+                PreviewWindow.Run(new PreviewSession(Load), scriptPath, output, present: false, captions: showCaptions, presenter: args.Contains("--presenter"));
                 return 0;
             }
             if (args[0] == "present")
@@ -100,7 +103,7 @@ public static class Cli
                 var session = new PreviewSession(Load);
                 if (session.Error is not null) throw new ScriptException(session.Error);
                 output.WriteLine(PreviewWindow.PresentKeys);
-                PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions);
+                PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions, presenter: args.Contains("--presenter"));
                 return 0;
             }
 
@@ -118,13 +121,24 @@ public static class Cli
                 case "frame":
                     var times = Times(Option(args, "--at") ?? throw new ScriptException("The frame command needs --at <seconds>."));
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
-                    using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions, Live = args.Contains("--live") })
+                    var presenter = args.Contains("--presenter");
+                    using (var renderer = new FrameRenderer(timeline) { ShowCaptions = showCaptions, Live = presenter || args.Contains("--live") })
+                    using (var view = presenter ? new PresenterView(timeline) : null)
                     {
                         foreach (var time in times)
                         {
                             var path = times.Length == 1
                                 ? image
                                 : Path.ChangeExtension(image, null) + "-" + time.ToString("0.00", CultureInfo.InvariantCulture) + Path.GetExtension(image);
+                            if (view is not null)
+                            {
+                                // The view shows the state of a live player that the presenter moved to the time.
+                                var session = new PreviewSession(() => timeline);
+                                session.Seek(time);
+                                view.WritePng(PresenterState.From(session, TimeSpan.FromSeconds(time), DateTime.Now), renderer.Render(session.FrameTime), path);
+                                output.WriteLine($"Wrote {path}: the presenter view at {time:0.###} seconds.");
+                                continue;
+                            }
                             renderer.WritePng(time, path);
                             output.WriteLine($"Wrote {path}: the frame at {time:0.###} seconds.");
                         }
