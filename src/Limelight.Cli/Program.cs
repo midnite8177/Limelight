@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using Limelight.Core;
+using Limelight.Piper;
 using Limelight.Preview;
 
 return Cli.Run(args, Console.Out, Console.Error);
@@ -32,6 +33,9 @@ public static class Cli
               Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
+          limelight voices [<text>]
+              Print the Piper voices that say() can use, or only the voices that have the text in their names.
+              presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
           limelight bench <source>
               Draw each frame in sequence and print the draw time. This shows if the live player can keep the frame rate.
           limelight check <source> [--min-text <pixels at 1080>] [--min-contrast <ratio>] [--caption-speed <characters for each second>] [--min-seconds <seconds>]
@@ -44,8 +48,14 @@ public static class Cli
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        PiperSpeech.Register();
         try
         {
+            if (args is ["voices", ..])
+            {
+                output.WriteLine(PiperSpeech.Format(PiperSpeech.Voices(args.Length > 1 ? args[1] : "")));
+                return 0;
+            }
             if (args is ["types", ..])
             {
                 if (Option(args, "-o") is { } file)

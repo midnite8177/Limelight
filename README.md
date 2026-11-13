@@ -53,6 +53,7 @@ limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight bench out/space.limelight             # the draw time of each frame
+limelight voices en_US                          # the Piper voices for say()
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight check examples/explainer.js           # find layout faults with no picture
@@ -143,6 +144,8 @@ s.say("This presentation has a voice.", () => {
 - `s.say(sentence)` makes the speech of the sentence, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The words thus set the timing of a scene.
 - The body of a `say` call runs at the start of the sentence, thus its animations run while the sentence sounds.
 - The speech comes from the speech program of the computer: `say` on macOS, `espeak-ng` on Linux, and the speech of Windows. `presentation({ voice: "Samantha", speechRate: 180 })` sets the voice and the rate.
+- `presentation({ speech: "piper" })` makes a natural voice on each platform with no setup. Piper is a neural network that runs on the processor of the computer. `voice: "en_GB-alan-medium"` selects a voice, and the default is `en_US-lessac-medium`. Limelight downloads a voice on its first use, about 64 MB, and keeps it in a cache.
+- `limelight voices` prints the Piper voices, and `limelight voices en_US` prints only the voices with that text in their names.
 - `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.
 - `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
 - The audio of each sentence goes into a cache, thus a sentence that did not change makes no speech again.

@@ -15,9 +15,9 @@ declare function presentation(options: {
   backgroundAngle?: number;
   /** The distance from the viewer to the frame in pixels, for nodes with a z, a rotationX or a rotationY. A small distance gives a strong perspective. The default is two times the height. */
   perspective?: number;
-  /** The speech engine for say(). "auto" (the default) uses the speech program of the computer: say on macOS, espeak-ng on Linux, and the speech of Windows. "none" makes no speech: say() then keeps the caption and takes its duration from the number of words. All other values are a command that makes an audio file: it has {out} at the place of the file path, and it gets the sentence in the environment variable LIMELIGHT_TEXT and on its standard input. */
+  /** The speech engine for say(). "auto" (the default) uses the speech program of the computer: say on macOS, espeak-ng on Linux, and the speech of Windows. "piper" makes a natural voice on each platform with a Piper voice, which Limelight downloads on its first use: the voice option is then a name from the command "limelight voices", and its default is en_US-lessac-medium. "none" makes no speech: say() then keeps the caption and takes its duration from the number of words. All other values are a command that makes an audio file: it has {out} at the place of the file path, and it gets the sentence in the environment variable LIMELIGHT_TEXT and on its standard input. */
   speech?: string;
-  /** The name of the voice for say(), for the engine of the computer. */
+  /** The name of the voice for say(): a voice of the computer, or with the piper engine a name from the command "limelight voices". */
   voice?: string;
   /** The speech rate for say(), in words for each minute. */
   speechRate?: number;
