@@ -42,12 +42,16 @@ public static partial class ScriptHost
     /// A width and a height of the frame that replace those of the script, or null. One script thus gives a wide
     /// video and a tall video, if it finds its positions from the size of the frame.
     /// </param>
-    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false, (int Width, int Height)? size = null)
+    /// <param name="language">
+    /// The language of this run, such as "de", or null for the first language of the presentation. The tr function
+    /// of the script gives the text of that language.
+    /// </param>
+    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false, (int Width, int Height)? size = null, string? language = null)
     {
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
         if (size is { } wanted && (wanted.Width <= 0 || wanted.Height <= 0 || wanted.Width % 2 != 0 || wanted.Height % 2 != 0))
             throw new ScriptException("The width and the height of the frame must be even numbers of more than zero.");
-        var recorder = new Recorder(baseDirectory, size);
+        var recorder = new Recorder(baseDirectory, size, language);
         var loader = new ImportLoader(baseDirectory, imports, recorder.Lines);
         if (typeScript)
         {
@@ -62,7 +66,14 @@ public static partial class ScriptHost
             return hostError is not null;
         }));
         recorder.Engine = engine;
-        engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
+        // The presentation call gives the languages, thus the language value can change after it.
+        engine.SetValue("language", recorder.Language);
+        engine.SetValue("presentation", new Action<JsValue>(options =>
+        {
+            recorder.Configure(options);
+            engine.SetValue("language", recorder.Language);
+        }));
+        engine.SetValue("tr", new Func<JsValue, string>(recorder.Translate));
         // The scene function accepts (name, body) and (name, options, body).
         engine.SetValue("scene", new ClrFunction(engine, "scene", (_, arguments) =>
         {
@@ -231,8 +242,33 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
     }
 }
 
-internal sealed class Recorder(string baseDirectory, (int Width, int Height)? size = null)
+internal sealed class Recorder(string baseDirectory, (int Width, int Height)? size = null, string? language = null)
 {
+    /// <summary>The languages of the presentation. The first one is the language of a run with no language.</summary>
+    public List<string> Languages { get; } = [];
+
+    /// <summary>The language of this run, or an empty text if the presentation has no languages.</summary>
+    public string Language => language ?? Languages.FirstOrDefault() ?? "";
+
+    /// <summary>The texts of the script that have no text in the language of this run, each with its line.</summary>
+    public List<(int Line, string Text)> Untranslated { get; } = [];
+
+    /// <summary>
+    /// Gives the text of the language of this run from an object with one text for each language. A text that is
+    /// not such an object stays as it is. If the object has no text in the language, the result is the text of the
+    /// first language, and the review tells about it.
+    /// </summary>
+    public string Translate(JsValue texts)
+    {
+        if (!texts.IsObject()) return TypeConverter.ToString(texts);
+        var all = texts.AsObject().GetOwnProperties().Where(p => p.Value.Value.IsString()).ToDictionary(p => p.Key.ToString(), p => p.Value.Value.AsString());
+        if (all.Count == 0) throw new ScriptException("tr() needs an object with a text for each language, for example { en: \"Hello\", de: \"Hallo\" }.");
+        if (all.TryGetValue(Language, out var text)) return text;
+        var first = Languages.Where(all.ContainsKey).Select(l => all[l]).FirstOrDefault() ?? all.Values.First();
+        if (Language.Length > 0) Untranslated.Add((Location().Line, first));
+        return first;
+    }
+
     private readonly List<Scene> _scenes = [];
     /// <summary>The script engine, which makes the objects that a function of the script API returns.</summary>
     public Engine Engine { get; set; } = null!;
@@ -309,6 +345,16 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
         _talkTime = ScriptHost.Number(options, "talkTime", _talkTime);
         if (_talkTime < 0) throw new ScriptException("The talkTime must be zero or more seconds.");
+        if (options.IsObject() && options.AsObject().Get("languages") is { } languages && languages.IsArray())
+        {
+            Languages.Clear();
+            Languages.AddRange(languages.AsArray().Select(l => TypeConverter.ToString(l)));
+        }
+        if (language is not null && Languages.Count > 0 && !Languages.Contains(language))
+            throw new ScriptException($"The presentation has no language \"{language}\". Its languages are {string.Join(", ", Languages)}.");
+        // Each language can have its own voice.
+        if (options.IsObject() && options.AsObject().Get("voices") is { } voices && voices.IsObject() && voices.AsObject().Get(Language).IsString())
+            Speech = Speech with { Voice = VoicePath(voices.AsObject().Get(Language).AsString()) };
         if (options.IsObject() && options.AsObject().Get("state") is { } state && state.IsObject())
             foreach (var (key, value) in state.AsObject().GetOwnProperties())
                 State[key.ToString()] = value.Value.IsNumber() ? value.Value.AsNumber() : throw new ScriptException($"The state variable \"{key}\" needs a number as its start value.");
@@ -501,6 +547,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         Loudness = Loudness,
         State = new Dictionary<string, double>(State),
         Sentences = [.. Sentences],
+        Language = Language,
+        Languages = [.. Languages],
+        Untranslated = [.. Untranslated],
         Recordings = Speech.Folder,
     };
 

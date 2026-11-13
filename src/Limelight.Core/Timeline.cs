@@ -354,6 +354,15 @@ public sealed record Timeline(
         return text;
     }
 
+    /// <summary>The language of the timeline, such as "de", or an empty text if the presentation has no languages.</summary>
+    public string Language { get; init; } = "";
+
+    /// <summary>The languages of the presentation. One run of the script gives the timeline of one language.</summary>
+    public IReadOnlyList<string> Languages { get; init; } = [];
+
+    /// <summary>The texts that have no text in the language of the timeline, each with its line in the script.</summary>
+    public IReadOnlyList<(int Line, string Text)> Untranslated { get; init; } = [];
+
     /// <summary>The sentences of the say calls, in the sequence of the script. The record command shows them to the author.</summary>
     public IReadOnlyList<string> Sentences { get; init; } = [];
 

@@ -29,6 +29,8 @@ public static class Review
         var text = new StringBuilder();
         text.AppendLine(F($"Frame {timeline.Width} x {timeline.Height}, {timeline.Fps} frames for each second. Duration {timeline.Duration:0.##} s."));
         text.AppendLine($"{Count(timeline.Scenes.Count, "scene")}, {Count(timeline.Marks.Count, "mark")}, {Count(timeline.Captions.Count, "caption")}, {Count(timeline.Notes.Count, "note")}, {Count(timeline.Audio.Count, "audio clip")}.");
+        if (timeline.Languages.Count > 0)
+            text.AppendLine($"Language {timeline.Language}, of {string.Join(", ", timeline.Languages)}.");
         text.AppendLine();
         text.AppendLine("Scenes:");
 
@@ -61,6 +63,12 @@ public static class Review
         text.AppendLine();
         text.AppendLine("Pace:");
         text.AppendLine(pace.Count == 0 ? "The review found no fault in the pace." : string.Join("\n", pace));
+        if (timeline.Untranslated.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"Texts with no text in the language {timeline.Language}:");
+            foreach (var (line, missing) in timeline.Untranslated) text.AppendLine($"Line {line}: {Short(missing, 80)}");
+        }
         text.AppendLine();
         text.AppendLine("Check:");
         text.Append(Checker.Format(findings));

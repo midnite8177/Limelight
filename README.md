@@ -442,6 +442,30 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 `limelight types -o limelight.d.ts` writes the TypeScript declarations of the script API. An editor uses the file for completion, and an LLM reads it to learn each function and each option.
 
+## One video for each language
+
+```js
+presentation({ languages: ["en", "de"], voices: { de: "Anna" } });
+
+scene("intro", s => {
+  s.text(tr({ en: "Hello", de: "Hallo" }), { x: 960, y: 540 });
+  s.say(tr({ en: "This is the first sentence.", de: "Das ist der erste Satz." }));
+});
+```
+
+```bash
+limelight render talk.js --language all     # writes talk-en.mp4 and talk-de.mp4
+limelight review talk.js --language de
+```
+
+- `languages` gives the languages of the presentation. `tr({ en, de })` gives the text of the language of the run, and `language` is the code of that language.
+- `--language de` selects a language for each command with a script. With no option, the language is the first one.
+- The script runs one time for each language. The speech of each language sets its own timing, thus each MP4 has its own duration, its own captions and the correct language of its subtitle stream.
+- `voices` gives each language its own voice. A language with no voice there has the voice of the `voice` option.
+- If `tr` has no text in the language, the result is the text of the first language. The `review` command lists those texts with their lines.
+- A cue in a sentence can have a different word in each language: `{box}` in English and `{box|Kasten}` in German start the same function.
+- `examples/languages.js` is a scene in English and German with two Piper voices.
+
 ## Other frame shapes
 
 ```bash

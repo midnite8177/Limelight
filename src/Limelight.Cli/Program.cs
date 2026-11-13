@@ -11,6 +11,8 @@ public static class Cli
           A <source> is a script file or a bundle file. A script file is JavaScript (.js) or TypeScript (.ts).
           Each command with a script accepts --size <width>x<height>, or --size wide, tall or square. That frame
           size replaces the size of the script, thus one script gives a wide video and a tall video.
+          Each command with a script accepts --language <code> for a presentation with languages. The render
+          command also accepts --language all, which makes one MP4 for each language.
 
           limelight render <source> [-o <output.mp4>] [--captions] [--talk <file.talk.json>]
               Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
@@ -124,11 +126,15 @@ public static class Cli
             var isBundle = Bundle.IsBundle(scriptPath);
             if (!isBundle && !File.Exists(scriptPath))
                 throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle.");
+            var allLanguages = Option(args, "--language") == "all";
+            var language = allLanguages ? null : Option(args, "--language");
+            if (language is not null && isBundle) throw new ScriptException("A bundle has one language. Use --language with a script.");
+            if (allLanguages && args[0] != "render") throw new ScriptException("Only the render command accepts --language all. Give one language to this command.");
             var size = FrameSize(Option(args, "--size"));
             if (size is not null && isBundle) throw new ScriptException("A bundle has a fixed frame size. Use --size with a script.");
             Timeline Load() => isBundle
                 ? Bundle.Read(scriptPath)
-                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath), size: size);
+                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath), size: size, language: language);
 
             var showCaptions = args.Contains("--captions");
             if (args[0] == "preview")
@@ -163,8 +169,24 @@ public static class Cli
                         output.WriteLine($"Wrote {talkVideo}: the talk of {talk.Duration:0.##} seconds with {talk.Events.Count} actions.");
                         return 0;
                     }
-                    // A render with a different frame size does not replace the usual MP4 of the script.
-                    var video = Option(args, "-o") ?? (size is { } other ? Path.ChangeExtension(scriptPath, null) + $"-{other.Width}x{other.Height}.mp4" : Path.ChangeExtension(scriptPath, ".mp4"));
+                    // A render with a different frame size or with a language does not replace the usual MP4 of the script.
+                    string Video(string? code) => Path.ChangeExtension(scriptPath, null)
+                        + (code is not null ? $"-{code}" : "") + (size is { } other ? $"-{other.Width}x{other.Height}" : "") + ".mp4";
+                    if (allLanguages)
+                    {
+                        if (timeline.Languages.Count == 0) throw new ScriptException("The presentation has no languages. Give them: presentation({ languages: [\"en\", \"de\"] }).");
+                        if (Option(args, "-o") is not null) throw new ScriptException("The render of all languages gives each MP4 its own name, thus it does not accept -o.");
+                        // The script runs one time for each language, because the speech of each language has its own timing.
+                        foreach (var code in timeline.Languages)
+                        {
+                            language = code;
+                            var translated = Load();
+                            VideoEncoder.Encode(translated, Video(code), burnCaptions: showCaptions);
+                            output.WriteLine($"Wrote {Video(code)}: {translated.FrameCount} frames, {translated.Duration:0.##} seconds, the language {code}.");
+                        }
+                        return 0;
+                    }
+                    var video = Option(args, "-o") ?? Video(language);
                     VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
                     if (Encoders.H264.Count == 0)
@@ -311,7 +333,7 @@ public static class Cli
                     var baseName = Option(args, "--base") ?? "HEAD";
                     var folder = Path.GetDirectoryName(Path.GetFullPath(scriptPath))!;
                     var old = ScriptHost.Record(File.Exists(baseName) ? File.ReadAllText(baseName) : GitVersion(scriptPath, baseName), folder,
-                        typeScript: TypeScript.IsTypeScript(File.Exists(baseName) ? baseName : scriptPath), size: size);
+                        typeScript: TypeScript.IsTypeScript(File.Exists(baseName) ? baseName : scriptPath), size: size, language: language);
                     var changes = ScriptDiff.Compare(old, timeline);
                     output.WriteLine($"Compared {scriptPath} with {baseName}.");
                     output.WriteLine(ScriptDiff.Format(changes, old, timeline));

@@ -105,6 +105,17 @@ public static class VideoEncoder
         }
     }
 
+    /// <summary>The code of three letters that an MP4 needs for the language of its subtitle stream.</summary>
+    private static string SubtitleLanguage(string language) => language.Split('-', '_')[0].ToLowerInvariant() switch
+    {
+        "" or "en" => "eng",
+        "de" => "deu", "fr" => "fra", "es" => "spa", "it" => "ita", "pt" => "por", "nl" => "nld", "sv" => "swe", "da" => "dan",
+        "no" or "nb" => "nor", "fi" => "fin", "pl" => "pol", "cs" => "ces", "ru" => "rus", "uk" => "ukr", "tr" => "tur",
+        "ja" => "jpn", "ko" => "kor", "zh" => "zho", "ar" => "ara", "hi" => "hin", "he" => "heb", "el" => "ell",
+        var other when other.Length == 3 => other,
+        _ => "und",
+    };
+
     private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, string? microphonePath = null, double talkSeconds = 0)
     {
         var talk = talkSeconds > 0;
@@ -141,7 +152,7 @@ public static class VideoEncoder
                 _ => [],
             },
             .. captionPath is not null
-                ? (string[])["-map", $"{captionInput}:s", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
+                ? (string[])["-map", $"{captionInput}:s", "-c:s", "mov_text", "-metadata:s:s:0", $"language={SubtitleLanguage(timeline.Language)}"]
                 : [],
             .. Encoders.ForMp4(timeline.Width, timeline.Height, timeline.Fps),
             "-movflags", "+use_metadata_tags+faststart",

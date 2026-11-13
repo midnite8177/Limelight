@@ -19,6 +19,10 @@ declare function presentation(options: {
   speech?: string;
   /** The name of the voice for say(): a voice of the computer, or with the piper engine a name from the command "limelight voices". With the piper engine, a path such as "./my-voice" is a folder with a Piper voice that you made, relative to the script. */
   voice?: string;
+  /** The languages of the presentation, such as ["en", "de"]. The command option --language selects one, and the first one is the default. The render command with --language all makes one MP4 for each language. */
+  languages?: string[];
+  /** The voice of each language, for the speech of that language: voices: { de: "de_DE-thorsten-medium" }. A language with no voice here has the voice of the voice option. */
+  voices?: Record<string, string>;
   /** The folder with the recordings of the voice of the author, relative to the script. The default is "voice". The record command writes them, and the speech engine "recorded" uses them. */
   recordings?: string;
   /** The speech rate for say(), in words for each minute. */
@@ -45,6 +49,12 @@ declare function presentation(options: {
 
 /** dissolve: the two scenes change opacity. push: the new scene pushes the old scene out to the left. wipe: an edge moves from the left to the right. zoom: the old scene becomes larger and goes out. */
 type Transition = "none" | "dissolve" | "push" | "wipe" | "zoom";
+
+/** The language of this run of the script, such as "de": the language option of the command, or the first language of the presentation. An empty text if the presentation has no languages. */
+declare const language: string;
+
+/** Gives the text of the language of this run: s.say(tr({ en: "Hello.", de: "Hallo." })). If the object has no text in that language, the result is the text of the first language, and the review command tells about it. */
+declare function tr(texts: Record<string, string>): string;
 
 /** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
 declare function scene(name: string, body: (s: Scene) => void): void;
