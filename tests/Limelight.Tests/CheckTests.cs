@@ -204,7 +204,7 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
         var exit = Cli.Run(["check", script], output, new StringWriter());
 
         Assert.Equal(1, exit);
-        Assert.Contains("[outside] scene \"intro\", 0.00 to 2.00 s, node 0:", output.ToString());
+        Assert.Contains("[outside] scene \"intro\", 0.00 to 2.00 s, node 0, line 1:", output.ToString());
         Assert.Contains("The check found 1 fault.", output.ToString());
     }
 
