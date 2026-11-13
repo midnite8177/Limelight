@@ -227,7 +227,7 @@ internal sealed class Recorder(string baseDirectory)
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
         Speech = new SpeechSettings(
             ScriptHost.Text(options, "speech", Speech.Engine),
-            ScriptHost.Text(options, "voice", Speech.Voice),
+            VoicePath(ScriptHost.Text(options, "voice", Speech.Voice)),
             ScriptHost.Number(options, "speechRate", Speech.Rate));
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
@@ -255,6 +255,13 @@ internal sealed class Recorder(string baseDirectory)
 
     /// <summary>The speech settings from the presentation call.</summary>
     public SpeechSettings Speech { get; private set; } = new();
+
+    /// <summary>
+    /// A voice that is a path becomes a full path, relative to the script. Such a voice is a folder with a Piper
+    /// voice that the author made. A voice that is a name does not change.
+    /// </summary>
+    public string VoicePath(string voice) =>
+        voice.Contains('/') || voice.Contains('\\') || voice.StartsWith('.') ? Path.GetFullPath(voice, baseDirectory) : voice;
 
     public string AssetPath(string path)
     {
@@ -717,7 +724,7 @@ public sealed class SceneRecorder
         var volume = ScriptHost.Number(options, "volume", 1);
         if (pause < 0 || volume < 0) throw new ScriptException("The pause and the volume of say() must be zero or more.");
 
-        var settings = _recorder.Speech with { Voice = ScriptHost.Text(options, "voice", _recorder.Speech.Voice) };
+        var settings = _recorder.Speech with { Voice = _recorder.VoicePath(ScriptHost.Text(options, "voice", _recorder.Speech.Voice)) };
         var start = Cursor;
         double duration;
         string? audio;

@@ -130,6 +130,9 @@ public static partial class Piper
     /// <summary>Returns the folder of a voice. Downloads the voice into the cache folder if necessary.</summary>
     public static string FindVoice(string voice)
     {
+        // A full path is the folder of a voice that the author made. Limelight does not download it.
+        if (Path.IsPathRooted(voice))
+            return Directory.Exists(voice) ? voice : throw new ScriptException($"The voice folder \"{voice}\" does not exist.");
         if (!VoiceName().IsMatch(voice))
             throw new ScriptException($"\"{voice}\" is not the name of a Piper voice. A name is as {DefaultVoice}. The command \"limelight voices\" shows the names.");
 

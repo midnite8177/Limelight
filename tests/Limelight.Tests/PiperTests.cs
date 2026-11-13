@@ -32,6 +32,35 @@ public class PiperTests
     }
 
     [Fact]
+    public void A_voice_that_is_a_path_is_a_folder_with_a_voice_relative_to_the_script()
+    {
+        var folder = Directory.CreateTempSubdirectory("limelight-voice").FullName;
+        try
+        {
+            // A copy of a voice from the cache is the same as a voice that the author made.
+            var source = Piper.FindVoice(Voice);
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(folder, "my-voice", Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+            const string script = "presentation({ width: 400, height: 200, fps: 10, speech: 'piper', voice: 'VOICE' });\nscene('one', s => { s.say('A voice from a folder says this sentence.'); });";
+
+            var timeline = ScriptHost.Record(script.Replace("VOICE", "./my-voice"), folder);
+            var missing = Assert.Throws<ScriptException>(() => ScriptHost.Record(script.Replace("VOICE", "./no-voice"), folder));
+
+            Assert.InRange(Assert.Single(timeline.Audio).Duration, 1.5, 6);
+            Assert.Contains("The voice folder", missing.Message);
+            Assert.Contains("no-voice\" does not exist", missing.Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void The_platform_name_has_the_operating_system_and_the_processor()
     {
         Assert.Matches("^(win|osx|linux)-(x64|arm64)$", Platform.Current);
@@ -39,9 +68,9 @@ public class PiperTests
     }
 
     [Fact]
-    public void A_voice_name_that_is_a_path_is_an_error()
+    public void A_voice_name_with_a_character_that_a_name_does_not_have_is_an_error_with_no_download()
     {
-        var error = Assert.Throws<ScriptException>(() => Record("voice: '../../other'"));
+        var error = Assert.Throws<ScriptException>(() => Record("voice: 'en US lessac?'"));
 
         Assert.Contains("is not the name of a Piper voice", error.Message);
     }

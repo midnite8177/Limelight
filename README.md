@@ -152,6 +152,7 @@ s.say("This presentation has a voice.", () => {
 - A cue starts a function when the voice says a word: `s.say("First the {box} comes in.", { box: () => s.play(box.to({ opacity: 1 }, 0.4)) })`. The braces are not in the speech and not in the caption. The cue `{arrow|the long arrow}` has a name that is not its word. Limelight estimates the time of a word from the sound, with an error of about 0.1 seconds.
 - On macOS and Windows, the speech comes from the speech program of the computer: `say` on macOS, and the speech of Windows. On Linux, the speech comes from the piper engine, because `espeak-ng` sounds like a machine. If Linux has no network connection for the download and has `espeak-ng`, Limelight uses `espeak-ng`. `presentation({ speech: "espeak-ng" })` selects it directly. `presentation({ voice: "Samantha", speechRate: 180 })` sets the voice and the rate.
 - `presentation({ speech: "piper" })` makes a natural voice on each platform with no setup. Piper is a neural network that runs on the processor of the computer. `voice: "en_GB-alan-medium"` selects a voice, and the default is `en_US-lessac-medium`. On the first use, Limelight downloads the speech program of sherpa-onnx, about 20 MB, and the voice, about 64 MB. It keeps them in a cache and runs the program as a separate process.
+- `voice: "./my-voice"` uses a Piper voice from a folder, relative to the script, for a voice that you trained. See "Your own Piper voice" below.
 - `limelight voices` prints the Piper voices, and `limelight voices en_US` prints only the voices with that text in their names.
 - `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.
 - `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
@@ -178,6 +179,20 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 - The arrows of a diagram find their own path: a straight line between two boxes in one row or one column, and a line with corners between other boxes.
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
+
+## Your own Piper voice
+
+A Piper voice is a folder with three things: a model file with the extension `.onnx`, the file `tokens.txt`, and the folder `espeak-ng-data`. `presentation({ speech: "piper", voice: "./my-voice" })` uses such a folder, and Limelight does not download it.
+
+To make a voice from your own speech:
+
+1. Record your voice with the text of each recording. About one hour of clean audio gives a good result when you start from a voice that exists.
+2. Train the voice with the Piper project, from a voice that exists. This needs a computer with a good graphics card. The procedure is in https://github.com/OHF-Voice/piper1-gpl.
+3. Export the model to the ONNX format, as the Piper procedure tells you.
+4. Prepare the model for the speech program of sherpa-onnx. The procedure is in https://k2-fsa.github.io/sherpa/onnx/tts/piper.html. It adds data to the model and writes `tokens.txt`.
+5. Put the model, `tokens.txt` and a copy of `espeak-ng-data` into one folder. A voice that Limelight downloaded has that data: look in the `voices` folder of the Limelight cache.
+
+No person tested steps 1 to 4 with Limelight. Limelight only needs the folder of step 5.
 
 ## Moves between scenes
 

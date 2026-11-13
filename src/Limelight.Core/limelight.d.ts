@@ -17,7 +17,7 @@ declare function presentation(options: {
   perspective?: number;
   /** The speech engine for say(). "auto" (the default) uses say on macOS, the speech of Windows, and the piper engine on Linux, where the speech program of the computer sounds like a machine. "piper" makes a natural voice on each platform with a Piper voice, which Limelight downloads on its first use: the voice option is then a name from the command "limelight voices", and its default is en_US-lessac-medium. "none" makes no speech: say() then keeps the caption and takes its duration from the number of words. All other values are a command that makes an audio file: it has {out} at the place of the file path, and it gets the sentence in the environment variable LIMELIGHT_TEXT and on its standard input. */
   speech?: string;
-  /** The name of the voice for say(): a voice of the computer, or with the piper engine a name from the command "limelight voices". */
+  /** The name of the voice for say(): a voice of the computer, or with the piper engine a name from the command "limelight voices". With the piper engine, a path such as "./my-voice" is a folder with a Piper voice that you made, relative to the script. */
   voice?: string;
   /** The speech rate for say(), in words for each minute. */
   speechRate?: number;
