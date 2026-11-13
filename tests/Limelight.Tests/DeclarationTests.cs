@@ -68,7 +68,7 @@ public class DeclarationTests
     {
         var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(12, names.Length);
+        Assert.Equal(13, names.Length);
 
         foreach (var name in names)
             ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ {name}: 1 }}, 1)); }});");

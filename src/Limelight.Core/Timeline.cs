@@ -21,6 +21,9 @@ public sealed record Mark(
     IReadOnlyDictionary<string, string>? Choices = null,
     string? Target = null);
 
+/// <summary>A shadow below a node: its offset and its blur in pixels, its color, and its opacity from 0 to 1.</summary>
+public sealed record Shadow(double X, double Y, double Blur, string Color, double Opacity);
+
 /// <summary>One change of a property value between two times.</summary>
 public sealed record Segment(double Start, double End, double From, double To, string Easing)
 {
@@ -59,7 +62,7 @@ public sealed class Node
     public const string WidthTrack = "width", HeightTrack = "height", Progress = "progress";
     public const string FillRed = "fillRed", FillGreen = "fillGreen", FillBlue = "fillBlue";
     public const string StrokeRed = "strokeRed", StrokeGreen = "strokeGreen", StrokeBlue = "strokeBlue";
-    public const string Reveal = "reveal";
+    public const string Reveal = "reveal", Blur = "blur";
 
     /// <summary>The tracks that hold the parts of a color. A script changes them through the fill and the stroke.</summary>
     public static readonly IReadOnlySet<string> ColorTracks = new HashSet<string> { FillRed, FillGreen, FillBlue, StrokeRed, StrokeGreen, StrokeBlue };
@@ -98,6 +101,23 @@ public sealed class Node
     /// live presentation.
     /// </summary>
     public NodeOnly Only { get; init; }
+
+    /// <summary>
+    /// The colors of a gradient fill, from its start to its end. With less than two colors, the node has its fill color.
+    /// </summary>
+    public IReadOnlyList<string> Gradient { get; init; } = [];
+
+    /// <summary>The direction of a gradient in degrees: 0 goes from the left to the right, and 90 from the top to the bottom.</summary>
+    public double GradientAngle { get; init; }
+
+    /// <summary>True for a gradient that goes from the center of the node to its edge.</summary>
+    public bool Radial { get; init; }
+
+    /// <summary>The shadow of the node, or null.</summary>
+    public Shadow? Shadow { get; init; }
+
+    /// <summary>The blur, in pixels, of the picture below a rectangle, for a panel of frosted glass.</summary>
+    public double BackdropBlur { get; init; }
 
     /// <summary>The radius of the corners of a rectangle, in pixels.</summary>
     public double Radius { get; init; }
@@ -186,6 +206,7 @@ public sealed class Node
         [StrokeGreen] = new Track(255),
         [StrokeBlue] = new Track(255),
         [Reveal] = new Track(1),
+        [Blur] = new Track(0),
     };
 
     public double Value(string property, double time) => Tracks[property].At(time);
@@ -228,6 +249,12 @@ public sealed record Timeline(
     /// perspective. Zero selects two times the height of the frame.
     /// </summary>
     public double Perspective { get; init; }
+
+    /// <summary>The colors of a gradient background, or an empty list for the one background color.</summary>
+    public IReadOnlyList<string> BackgroundGradient { get; init; } = [];
+
+    /// <summary>The direction of the gradient background in degrees.</summary>
+    public double BackgroundAngle { get; init; }
 
     public IReadOnlyList<AudioClip> Audio { get; init; } = [];
 

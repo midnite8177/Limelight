@@ -68,6 +68,12 @@ public sealed class FrameRenderer : IDisposable
     private void Draw(double time, double drift = 0)
     {
         _canvas.Clear(Color(_timeline.Background));
+        if (_timeline.BackgroundGradient.Count > 1)
+        {
+            var full = new SKRect(0, 0, _timeline.Width, _timeline.Height);
+            using var back = new SKPaint { Shader = Gradient(_timeline.BackgroundGradient, _timeline.BackgroundAngle, radial: false, full) };
+            _canvas.DrawRect(full, back);
+        }
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
         var roots = scene.Nodes.Where(n => n.Parent is null);
@@ -94,7 +100,7 @@ public sealed class FrameRenderer : IDisposable
         var size = _timeline.Height / 22f;
         using var font = new SKFont(Fonts.Default(), size);
         using var text = new SKPaint { IsAntialias = true, Color = SKColors.White };
-        using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 190) };
+        using var box = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 170) };
 
         // A caption that is wider than 90 % of the frame goes on to a new line.
         var lineHeight = size * 1.3f;
@@ -105,7 +111,9 @@ public sealed class FrameRenderer : IDisposable
         var top = bottom - lines.Count * lineHeight - padding;
         var center = _timeline.Width / 2f;
 
-        _canvas.DrawRoundRect(new SKRect(center - width / 2 - padding, top, center + width / 2 + padding, bottom), size * 0.3f, size * 0.3f, box);
+        var area = new SKRect(center - width / 2 - padding, top, center + width / 2 + padding, bottom);
+        BlurBelow(area, size * 0.3f, size * 0.5f);
+        _canvas.DrawRoundRect(area, size * 0.3f, size * 0.3f, box);
         for (var i = 0; i < lines.Count; i++)
             _canvas.DrawText(lines[i], center, top + padding / 2 + (i + 0.78f) * lineHeight, SKTextAlign.Center, font, text);
     }
@@ -208,6 +216,23 @@ public sealed class FrameRenderer : IDisposable
             _canvas.Translate(-node.AnchorX * halfWidth, -node.AnchorY * halfHeight);
         var box = new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight);
         var radius = (float)node.Radius;
+
+        // A panel of frosted glass: the picture below the rectangle gets a blur before the rectangle draws.
+        if (node.Kind == NodeKind.Rect && node.BackdropBlur > 0) BlurBelow(box, radius, (float)node.BackdropBlur);
+
+        using var gradient = node.Gradient.Count > 1 && node.Kind is NodeKind.Rect or NodeKind.Ellipse or NodeKind.Text or NodeKind.Line
+            ? Gradient(node.Gradient, node.GradientAngle, node.Radial, node.Kind is NodeKind.Rect or NodeKind.Ellipse ? box : Geometry.LocalBox(node, time) ?? box)
+            : null;
+        if (gradient is not null)
+        {
+            paint.Color = SKColors.White.WithAlpha(alpha);
+            paint.Shader = gradient;
+        }
+
+        // The shadow and the blur are filters of the paint that draws the content of the node.
+        using var filter = Filter(node, time);
+        if (filter is not null) (filled || outline is null ? paint : outline).ImageFilter = filter;
+
         switch (node.Kind)
         {
             case NodeKind.Rect:
@@ -362,6 +387,48 @@ public sealed class FrameRenderer : IDisposable
 
         if (radius > 0) _canvas.Restore();
         if (outline is not null) _canvas.DrawRoundRect(rect, radius, radius, outline);
+    }
+
+    private static SKShader Gradient(IReadOnlyList<string> colors, double angle, bool radial, SKRect box)
+    {
+        var stops = colors.Select(Color).ToArray();
+        var center = new SKPoint(box.MidX, box.MidY);
+        if (radial) return SKShader.CreateRadialGradient(center, Math.Max(box.Width, box.Height) / 2, stops, SKShaderTileMode.Clamp);
+
+        // The gradient goes through the center of the box in the direction of the angle, from edge to edge.
+        var direction = new SKPoint(MathF.Cos((float)(angle * Math.PI / 180)), MathF.Sin((float)(angle * Math.PI / 180)));
+        var reach = Math.Abs(direction.X) * box.Width / 2 + Math.Abs(direction.Y) * box.Height / 2;
+        return SKShader.CreateLinearGradient(
+            new SKPoint(center.X - direction.X * reach, center.Y - direction.Y * reach),
+            new SKPoint(center.X + direction.X * reach, center.Y + direction.Y * reach),
+            stops, SKShaderTileMode.Clamp);
+    }
+
+    /// <summary>The image filter for the blur and the shadow of a node, or null if the node has neither.</summary>
+    private static SKImageFilter? Filter(Node node, double time)
+    {
+        var blur = (float)node.Value(Node.Blur, time) / 2;
+        SKImageFilter? filter = blur > 0 ? SKImageFilter.CreateBlur(blur, blur) : null;
+        if (node.Shadow is not { } shadow) return filter;
+
+        var color = Color(shadow.Color).WithAlpha((byte)Math.Round(shadow.Opacity * 255));
+        var sigma = (float)shadow.Blur / 2;
+        var result = SKImageFilter.CreateDropShadow((float)shadow.X, (float)shadow.Y, sigma, sigma, color, filter);
+        filter?.Dispose();
+        return result;
+    }
+
+    /// <summary>Gives the picture below a box a blur, inside the box only.</summary>
+    private void BlurBelow(SKRect box, float radius, float blur)
+    {
+        using var corners = new SKRoundRect(box, radius);
+        using var filter = SKImageFilter.CreateBlur(blur / 2, blur / 2, SKShaderTileMode.Clamp);
+        _canvas.Save();
+        _canvas.ClipRoundRect(corners, SKClipOperation.Intersect, antialias: true);
+        // A layer that starts with the blurred picture below it, and that draws nothing more, puts that picture back.
+        _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = box, Backdrop = filter });
+        _canvas.Restore();
+        _canvas.Restore();
     }
 
     private IFrameSource Video(Node node)

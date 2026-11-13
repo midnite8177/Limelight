@@ -129,7 +129,9 @@ public static class Checker
                 .LastOrDefault();
             var picture = shown.Any(s => s.Index < text.Index && s.Node.Kind is NodeKind.Image or NodeKind.Video && s.Bounds.Contains(center)
                 && (filled is null || s.Index > filled.Value.Index));
-            if (!picture && text.Opacity > 0.9)
+            // A gradient has no one color, thus the check has no contrast for it.
+            var gradient = text.Node.Gradient.Count > 1 || (filled is null ? timeline.BackgroundGradient.Count > 1 : filled.Value.Node.Gradient.Count > 1);
+            if (!picture && !gradient && text.Opacity > 0.9)
             {
                 var back = filled is null ? ScriptHost.Color(timeline.Background) : Color(filled.Value.Node, time, Node.FillRed, Node.FillGreen, Node.FillBlue);
                 var ratio = Contrast(Color(text.Node, time, Node.FillRed, Node.FillGreen, Node.FillBlue), back);

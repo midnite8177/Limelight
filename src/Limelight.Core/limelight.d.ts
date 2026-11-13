@@ -9,8 +9,10 @@ declare function presentation(options: {
   height?: number;
   /** The frames for each second. The default is 30. */
   fps?: number;
-  /** A hex color such as "#101820". The default is black. */
-  background?: string;
+  /** A hex color such as "#101820", or a list of two colors or more for a gradient. The default is black. */
+  background?: string | string[];
+  /** The direction of a gradient background in degrees. 0 goes from the left to the right. The default is 90, from the top to the bottom. */
+  backgroundAngle?: number;
   /** The distance from the viewer to the frame in pixels, for nodes with a z, a rotationX or a rotationY. A small distance gives a strong perspective. The default is two times the height. */
   perspective?: number;
   /** The fade in of each scene that does not set its own, in seconds. */
@@ -56,6 +58,8 @@ interface Animated {
   height?: number;
   /** The part of a line node that shows, from 0 (nothing) to 1 (the full line). An animation from 0 to 1 makes the line grow from its start. */
   progress?: number;
+  /** The blur of the node in pixels. An animation from 20 to 0 brings a node into focus. */
+  blur?: number;
   /** The part of the characters of a text node that shows, from 0 (nothing) to 1 (the full text). An animation from 0 to 1 with the linear easing types the text on the screen. */
   reveal?: number;
 }
@@ -74,6 +78,18 @@ interface NodeOptions extends Animated {
   only?: "live" | "video";
   /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
   fixed?: boolean;
+  /** A shadow below the node. Each value has a default: { x: 0, y: 12, blur: 30, color: "#000000", opacity: 0.5 }. A group has no shadow. */
+  shadow?: { x?: number; y?: number; blur?: number; color?: string; opacity?: number };
+}
+
+/** The options for a fill that is a gradient. A rectangle, an ellipse, a text and a line accept them. */
+interface GradientOptions {
+  /** Two hex colors or more. The fill goes from the first color to the last one. It replaces the fill color. */
+  gradient?: string[];
+  /** The direction in degrees. 0 goes from the left to the right. The default is 90, from the top to the bottom. */
+  gradientAngle?: number;
+  /** True for a gradient from the center of the node to its edge. */
+  radial?: boolean;
 }
 
 /** The point of a node that is at its x and y. */
@@ -91,13 +107,15 @@ interface BoxOptions extends NodeOptions {
   anchor?: Anchor;
 }
 
-interface ShapeOptions extends BoxOptions {
+interface ShapeOptions extends BoxOptions, GradientOptions {
   /** A hex color such as "#ff8800". The default is white. "none" gives no fill, for a node that has only an outline. */
   fill?: string;
+  /** The blur in pixels of the picture below a rectangle, for a panel of frosted glass. Give the rectangle a fill with a low opacity. */
+  backdropBlur?: number;
 }
 
 /** A line from (x1, y1) to (x2, y2), or through a list of points. The x and the y of an animation move its start, and the full line moves with it. */
-interface LineOptions extends NodeOptions {
+interface LineOptions extends NodeOptions, GradientOptions {
   x1?: number;
   y1?: number;
   x2?: number;
@@ -112,7 +130,7 @@ interface LineOptions extends NodeOptions {
   arrow?: boolean;
 }
 
-interface TextOptions extends NodeOptions {
+interface TextOptions extends NodeOptions, GradientOptions {
   /** The font size in pixels. The default is 48. */
   size?: number;
   /** A hex color. The default is white. */

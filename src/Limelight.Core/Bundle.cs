@@ -30,11 +30,12 @@ public static class Bundle
     private sealed record NodeData(
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
-        NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed, Dictionary<string, TrackData> Tracks);
+        NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
+        string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
-        int Version, int Width, int Height, int Fps, string Background, double Perspective,
+        int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
         List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions);
 
     /// <summary>The extension of a bundle file.</summary>
@@ -159,7 +160,8 @@ public static class Bundle
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold, node.Mono, node.Align, node.LineHeight,
                 node.Only, node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth,
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,
-                node.Parent is null && node.Camera is null, Tracks(node));
+                node.Parent is null && node.Camera is null,
+                node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur, Tracks(node));
         }
 
         static Dictionary<string, TrackData> Tracks(Node node) => node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
@@ -175,7 +177,8 @@ public static class Bundle
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
         }
 
-        var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background, timeline.Perspective,
+        var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
+            timeline.BackgroundGradient.Count > 0 ? [.. timeline.BackgroundGradient] : null, timeline.BackgroundAngle, timeline.Perspective,
             [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
@@ -230,6 +233,11 @@ public static class Bundle
             {
                 Kind = node.Kind,
                 Camera = node.Parent is null && !node.Fixed ? camera : null,
+                Gradient = node.Gradient ?? [],
+                GradientAngle = node.GradientAngle,
+                Radial = node.Radial,
+                Shadow = node.Shadow,
+                BackdropBlur = node.BackdropBlur,
                 Parent = node.Parent is { } parent ? earlier[parent] : null,
                 Text = node.Text ?? "",
                 Width = node.Width,
@@ -271,6 +279,8 @@ public static class Bundle
         {
             Captions = data.Captions ?? [],
             Perspective = data.Perspective,
+            BackgroundGradient = data.BackgroundGradient ?? [],
+            BackgroundAngle = data.BackgroundAngle,
             Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
         };
     }

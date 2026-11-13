@@ -68,6 +68,16 @@ public static class ScriptHost
         ? color
         : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
 
+    /// <summary>Reads an option that is a list of two hex colors or more, for a gradient. Returns an empty list if the option is not there.</summary>
+    internal static string[] Colors(JsValue? options, string name)
+    {
+        if (options is null || !options.IsObject() || options.AsObject().Get(name) is not { } value || !value.IsArray()) return [];
+        var colors = value.AsArray().Select(item => TypeConverter.ToString(item)).ToArray();
+        if (colors.Length < 2) throw new ScriptException($"The {name} needs two colors or more, for example {name}: [\"#102040\", \"#000000\"].");
+        foreach (var color in colors) Color(color);
+        return colors;
+    }
+
     internal static double Number(JsValue? options, string name, double fallback)
     {
         if (options is null || !options.IsObject()) return fallback;
@@ -128,6 +138,8 @@ internal sealed class Recorder(string baseDirectory)
     private int _width = 1920, _height = 1080, _fps = 30;
     private double _perspective, _fadeIn, _fadeOut;
     private string _background = "#000000";
+    private string[] _backgroundGradient = [];
+    private double _backgroundAngle = 90;
     private double _cursor;
 
     public void Configure(JsValue options)
@@ -135,7 +147,10 @@ internal sealed class Recorder(string baseDirectory)
         _width = (int)ScriptHost.Number(options, "width", _width);
         _height = (int)ScriptHost.Number(options, "height", _height);
         _fps = (int)ScriptHost.Number(options, "fps", _fps);
-        _background = ScriptHost.Text(options, "background", _background);
+        _backgroundGradient = ScriptHost.Colors(options, "background");
+        _background = _backgroundGradient.Length > 0 ? _backgroundGradient[0] : ScriptHost.Text(options, "background", _background);
+        ScriptHost.Color(_background);
+        _backgroundAngle = ScriptHost.Number(options, "backgroundAngle", 90);
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
@@ -198,6 +213,8 @@ internal sealed class Recorder(string baseDirectory)
     {
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
         Captions = Captions(),
+        BackgroundGradient = _backgroundGradient,
+        BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
     };
 
@@ -450,6 +467,16 @@ public sealed class SceneRecorder
 
     internal static SKColor Color(string text) => ScriptHost.Color(text);
 
+    /// <summary>Reads the shadow option: an object with x, y, blur, color and opacity, each with a default.</summary>
+    private static Shadow? Shadow(JsValue? options)
+    {
+        if (options is null || !options.IsObject() || options.AsObject().Get("shadow") is not { } value || !value.IsObject()) return null;
+        var color = ScriptHost.Text(value, "color", "#000000");
+        Color(color);
+        return new Shadow(ScriptHost.Number(value, "x", 0), ScriptHost.Number(value, "y", 12), Math.Max(0, ScriptHost.Number(value, "blur", 30)),
+            color, Math.Clamp(ScriptHost.Number(value, "opacity", 0.5), 0, 1));
+    }
+
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
@@ -518,6 +545,11 @@ public sealed class SceneRecorder
                 "video" => NodeOnly.Video,
                 var other => throw new ScriptException($"The only \"{other}\" is not valid. Use live or video."),
             },
+            Gradient = ScriptHost.Colors(options, "gradient"),
+            GradientAngle = ScriptHost.Number(options, "gradientAngle", 90),
+            Radial = ScriptHost.Flag(options, "radial", false),
+            Shadow = Shadow(options),
+            BackdropBlur = ScriptHost.Number(options, "backdropBlur", 0),
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
             StrokeWidth = ScriptHost.Number(options, kind == NodeKind.Line ? "thickness" : "strokeWidth", kind == NodeKind.Line || stroke.Length > 0 ? 4 : 0),
