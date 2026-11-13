@@ -27,4 +27,4 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | Piper voices | Each voice has its own license | Limelight downloads a voice when a script names it. Read the license of a voice before you publish its speech. |
 | The speech programs of the computer | The license of the operating system | Limelight runs `say`, `espeak-ng` or the speech of Windows as a separate process. |
 
-A folder from the `package` command contains the OpenH264 library if the presentation has video. The conditions of Cisco for that binary apply to a person who gives that folder to other persons.
+A folder from the `package` command does not contain the OpenH264 library. The player downloads the library from Cisco on its first start. With the `--include-decoder` option, the folder contains the library, and the conditions of Cisco for that binary apply to a person who gives that folder to other persons.

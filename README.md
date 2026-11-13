@@ -19,7 +19,7 @@ A bundle is small enough to share. It holds each video part as an H.264 file at 
 
 The live player decodes video with the OpenH264 library of Cisco. Limelight downloads that library from Cisco one time, makes sure that its hash is the hash that Cisco publishes, and keeps it in a cache folder.
 
-A bundle is one file. `package` writes a folder for a computer that has no Limelight, no .NET and no ffmpeg: a player program for one platform, the bundle file, and the OpenH264 library if the presentation has video. A double click on the player starts the presentation. The player is about 44 MB, because it holds the .NET runtime.
+A bundle is one file. `package` writes a folder for a computer that has no Limelight, no .NET and no ffmpeg: a player program for one platform and the bundle file. If the presentation has video, the player downloads the OpenH264 library from Cisco on its first start, thus that start needs a network connection. With `--include-decoder`, the folder holds the library, and the conditions of Cisco for its binary apply to a person who gives the folder to others. A double click on the player starts the presentation. The player is about 44 MB, because it holds the .NET runtime.
 
 `bench` draws each frame of a script or a bundle and prints the draw time. Use it to see if a presentation keeps its frame rate on a computer.
 

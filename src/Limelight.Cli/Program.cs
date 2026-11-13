@@ -19,9 +19,10 @@ public static class Cli
               Open a window that shows the presentation and runs the script again when the file changes.
           limelight compile <script.js> [-o <bundle file>]
               Write a bundle: the timeline as data and the assets prepared for the live player.
-          limelight package <source> [--target <win-x64|osx-arm64|osx-x64|linux-x64|linux-arm64>] [-o <folder>]
+          limelight package <source> [--target <win-x64|osx-arm64|osx-x64|linux-x64|linux-arm64>] [--include-decoder] [-o <folder>]
               Write a folder with a player program and the presentation, for a computer that has no Limelight.
-              The computer needs no ffmpeg and no .NET.
+              The computer needs no ffmpeg and no .NET. If the presentation has video, the player downloads the
+              video decoder from Cisco on its first start. With --include-decoder, the folder holds the decoder.
           limelight present <source>
               Show the presentation in a full-screen live player.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>]
@@ -158,7 +159,7 @@ public static class Cli
                     var target = Option(args, "--target") ?? System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
                     var title = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(scriptPath));
                     var package = Option(args, "-o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scriptPath))!, $"{title}-{target}");
-                    Packager.Write(timeline, title, target, package, output);
+                    Packager.Write(timeline, title, target, package, output, args.Contains("--include-decoder"));
                     return 0;
                 case "check":
                     double Limit(string name, double fallback) => Option(args, name) is { } value

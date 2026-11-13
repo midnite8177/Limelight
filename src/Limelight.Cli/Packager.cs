@@ -7,22 +7,28 @@ public static class Packager
     private const string PlayerProject = "src/Limelight.Player/Limelight.Player.csproj";
     private const string PlayerName = "LimelightPlayer";
 
-    public static void Write(Timeline timeline, string title, string target, string folder, TextWriter output)
+    public static void Write(Timeline timeline, string title, string target, string folder, TextWriter output, bool includeDecoder = false)
     {
         var extension = target.StartsWith("win", StringComparison.OrdinalIgnoreCase) ? ".exe" : "";
-        var decoder = H264Library.Find(target);
         var player = Path.Combine(Publish(target, output), PlayerName + extension);
 
         Directory.CreateDirectory(folder);
         File.Copy(player, Path.Combine(folder, title + extension), overwrite: true);
         Bundle.WriteFile(timeline, Path.Combine(folder, title + Bundle.Extension));
-        // The player loads the video decoder from its own folder, thus the audience computer needs no download.
-        if (timeline.Scenes.SelectMany(s => s.Nodes).Any(n => n.Kind == NodeKind.Video))
-            File.Copy(decoder, Path.Combine(folder, H264Library.FileName(target)), overwrite: true);
+        // Cisco pays the patent fees of its decoder binary only for a computer that downloads the binary from Cisco.
+        // The player thus downloads the decoder on its first start, unless the folder holds it.
+        var library = Path.Combine(folder, H264Library.FileName(target));
+        var video = timeline.Scenes.SelectMany(s => s.Nodes).Any(n => n.Kind == NodeKind.Video);
+        if (video && includeDecoder) File.Copy(H264Library.Find(target), library, overwrite: true);
+        else File.Delete(library);
 
         output.WriteLine($"Wrote {folder} for {target}:");
         foreach (var file in Directory.GetFiles(folder).Order())
             output.WriteLine($"  {new FileInfo(file).Length / 1024.0 / 1024.0,7:0.0} MB  {Path.GetFileName(file)}");
+        if (video && includeDecoder)
+            output.WriteLine("The folder holds the OpenH264 video decoder of Cisco. The conditions of Cisco apply to a person who gives the folder to other persons: https://www.openh264.org/BINARY_LICENSE.txt");
+        else if (video)
+            output.WriteLine("The player downloads the video decoder from Cisco on its first start, thus that start needs a network connection. For a computer with no network, use --include-decoder.");
     }
 
     /// <summary>Builds the player for the target as one file that includes the .NET runtime, and returns the folder of the result.</summary>
