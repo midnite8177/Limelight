@@ -102,6 +102,7 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 - `Talk` in Core plays the record of a talk again with no window. The window and the replay do each action of the presenter through `Talk.Apply`, thus an action has the same effect in the two. A new key of the presenter must go through that function, or the MP4 of a talk does not have it.
 - `RemoteServer` in Core is the web server for a phone as the remote. Only the window thread uses the session: it gives the server the state and takes the commands from a queue. A new command must not read or write a file.
 - `TypeScript` in Core changes a `.ts` script to JavaScript with the TypeScript compiler, which it downloads and runs inside a script engine. The line of each result goes through the line map (`ScriptHost.MapLine`), thus a new place that reads a line of the script engine must use that map.
+- `ParallelFrames` in Core draws the frames of a render on more than one core, each with its own `FrameRenderer`. Draw code must thus keep no state that two renderers share. A test compares the frames of one renderer with the frames of many.
 - `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
 - A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.
 

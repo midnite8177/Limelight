@@ -90,13 +90,10 @@ public static class VideoEncoder
             try
             {
                 // The record of a talk shows what the audience of the live presentation saw.
-                using var renderer = new FrameRenderer(timeline) { ShowCaptions = burnCaptions, Live = frames is not null };
+                var live = frames is not null;
+                frames ??= [.. Enumerable.Range(0, timeline.FrameCount).Select(frame => ((double)frame / timeline.Fps, 0.0))];
                 using var input = process.StandardInput.BaseStream;
-                if (frames is not null)
-                    foreach (var (time, drift) in frames) input.Write(renderer.Render(time, drift));
-                else
-                    for (var frame = 0; frame < timeline.FrameCount; frame++)
-                        input.Write(renderer.Render((double)frame / timeline.Fps));
+                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels));
             }
             catch (IOException)
             {

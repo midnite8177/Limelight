@@ -126,7 +126,10 @@ public sealed class ShaderType : NodeType
     private const float Detail = 0.5f;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKRuntimeEffect> Effects = new();
-    private static readonly Dictionary<(int Width, int Height), SKSurface> Surfaces = [];
+    /// <summary>The pictures that the shaders of one thread draw into. Each renderer of a render has its own thread.</summary>
+    [ThreadStatic] private static Dictionary<(int Width, int Height), SKSurface>? _surfaces;
+
+    private static Dictionary<(int Width, int Height), SKSurface> Surfaces => _surfaces ??= [];
 
     public override NodeKind Kind => NodeKind.Shader;
 
@@ -153,7 +156,6 @@ public sealed class ShaderType : NodeType
         // The shader draws a picture with less pixels than the rectangle, and the picture then fills the rectangle.
         // A shader runs on the processor for each pixel, and a full frame at the full size needs more than the time of a frame.
         int width = Math.Max(1, (int)Math.Ceiling(shape.Box.Width * Detail)), height = Math.Max(1, (int)Math.Ceiling(shape.Box.Height * Detail));
-        lock (Surfaces)
         {
             if (!Surfaces.TryGetValue((width, height), out var surface))
             {
