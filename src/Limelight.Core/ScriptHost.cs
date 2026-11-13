@@ -33,7 +33,7 @@ public static class ScriptHost
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
         var recorder = new Recorder(baseDirectory);
         var loader = new ImportLoader(baseDirectory, imports);
-        var engine = new Engine(options => options.TimeoutInterval(TimeSpan.FromSeconds(10)).EnableModules(loader));
+        var engine = new Engine(options => options.Constraint(recorder.TimeLimit).EnableModules(loader));
         recorder.Engine = engine;
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
         // The scene function accepts (name, body) and (name, options, body).
@@ -142,6 +142,9 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Scene> _scenes = [];
     /// <summary>The script engine, which makes the objects that a function of the script API returns.</summary>
     public Engine Engine { get; set; } = null!;
+
+    /// <summary>The limit of the time that the script runs.</summary>
+    public ScriptTimeLimit TimeLimit { get; } = new(TimeSpan.FromSeconds(10));
 
     private readonly List<Mark> _marks = [];
     private readonly List<AudioClip> _audio = [];
@@ -551,7 +554,10 @@ public sealed class SceneRecorder
         var settings = _recorder.Speech with { Voice = ScriptHost.Text(options, "voice", _recorder.Speech.Voice) };
         var start = Cursor;
         double duration;
-        if (Speech.Say(text, settings) is { } audio)
+        string? audio;
+        // The speech engine can need many seconds, and a first use can download a voice.
+        using (_recorder.TimeLimit.Pause()) audio = Speech.Say(text, settings);
+        if (audio is not null)
         {
             duration = Math.Round(MediaProbe.Audio(audio), 3);
             _recorder.AddAudio(new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0));
@@ -1104,5 +1110,34 @@ public sealed class Animation
     {
         if (seconds < 0) throw new ScriptException("delay() needs a time of zero or more.");
         return new Animation(Duration + seconds, start => _apply(start + seconds));
+    }
+}
+
+/// <summary>
+/// Stops a script that runs for too long, for example a script with a loop that has no end. The time in which
+/// Limelight makes speech does not count, because that time is not the time of the script.
+/// </summary>
+internal sealed class ScriptTimeLimit(TimeSpan limit) : Constraint
+{
+    private readonly System.Diagnostics.Stopwatch _watch = new();
+
+    public override void Reset() => _watch.Restart();
+
+    public override void Check()
+    {
+        if (_watch.Elapsed > limit)
+            throw new ScriptException($"The script ran for more than {limit.TotalSeconds:0} seconds. Look for a loop that has no end.");
+    }
+
+    /// <summary>Stops the clock of the limit until the result is disposed.</summary>
+    public IDisposable Pause()
+    {
+        _watch.Stop();
+        return new Resume(_watch);
+    }
+
+    private sealed class Resume(System.Diagnostics.Stopwatch watch) : IDisposable
+    {
+        public void Dispose() => watch.Start();
     }
 }

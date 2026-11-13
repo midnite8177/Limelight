@@ -155,6 +155,25 @@ public class SpeechTests : IDisposable
     }
 
     [Fact]
+    public void The_time_of_the_speech_engine_does_not_count_for_the_time_limit_of_the_script()
+    {
+        var slow = JsonSerializer.Serialize("sleep 2.7; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=0.5 {out}");
+        var unique = Guid.NewGuid().ToString("N");
+
+        var timeline = Record(string.Join("\n", Enumerable.Range(1, 4).Select(i => $"s.say('Sentence {i} of {unique}.');")), slow);
+
+        Assert.Equal(4, timeline.Audio.Count);
+    }
+
+    [Fact]
+    public void A_script_with_a_loop_that_has_no_end_stops_with_an_error()
+    {
+        var error = Assert.Throws<ScriptException>(() => ScriptHost.Record("while (true) {}"));
+
+        Assert.Contains("more than 10 seconds", error.Message);
+    }
+
+    [Fact]
     public void A_bundle_holds_the_speech()
     {
         var script = Record("s.say('The script runs one time.');");
