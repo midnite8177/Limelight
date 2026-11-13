@@ -52,8 +52,32 @@ internal sealed unsafe class PresenterWindow : IDisposable
         if (_frame == null) throw Failure("make the frame texture of the presenter view");
     }
 
+    /// <summary>The box of the frame in the window: the box that the view keeps for it, or the largest box in the window.</summary>
+    private SDL_FRect FrameBox(bool full)
+    {
+        if (!full)
+        {
+            var box = _view!.FrameBox;
+            return new SDL_FRect { x = box.Left, y = box.Top, w = box.Width, h = box.Height };
+        }
+        var scale = Math.Min((float)PresenterView.Width / _timeline!.Width, (float)PresenterView.Height / _timeline.Height);
+        float width = _timeline.Width * scale, height = _timeline.Height * scale;
+        return new SDL_FRect { x = (PresenterView.Width - width) / 2, y = (PresenterView.Height - height) / 2, w = width, h = height };
+    }
+
+    /// <summary>The point of the frame at the place of a mouse event in this window, or null if the place is not on the frame.</summary>
+    public (float X, float Y)? FramePoint(SDL_Event* e, bool full)
+    {
+        if (_view is null || _timeline is null) return null;
+        SDL_ConvertEventToRenderCoordinates(_renderer, e);
+        var box = FrameBox(full);
+        float x = (e->button.x - box.x) / box.w, y = (e->button.y - box.y) / box.h;
+        return x is >= 0 and < 1 && y is >= 0 and < 1 ? (x * _timeline.Width, y * _timeline.Height) : null;
+    }
+
     /// <summary>Shows a frame of the presentation and the state of the playback.</summary>
-    public void Show(ReadOnlySpan<byte> frame, PresenterState state)
+    /// <param name="full">True to show only the frame, as large as possible. The scene overview for the presenter uses this.</param>
+    public void Show(ReadOnlySpan<byte> frame, PresenterState state, bool full)
     {
         if (_view is null || _timeline is null) return;
         fixed (byte* pixels = frame)
@@ -66,11 +90,10 @@ internal sealed unsafe class PresenterWindow : IDisposable
                 SDL_UpdateTexture(_panel, null, (nint)pixels, PresenterView.Width * 4);
         }
 
-        var box = _view.FrameBox;
-        var target = new SDL_FRect { x = box.Left, y = box.Top, w = box.Width, h = box.Height };
+        var target = FrameBox(full);
         SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255);
         SDL_RenderClear(_renderer);
-        SDL_RenderTexture(_renderer, _panel, null, null);
+        if (!full) SDL_RenderTexture(_renderer, _panel, null, null);
         SDL_RenderTexture(_renderer, _frame, null, &target);
         SDL_RenderPresent(_renderer);
     }

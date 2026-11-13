@@ -20,6 +20,8 @@ public static unsafe class PreviewWindow
         C            Show or hide the captions.
         P            Open or close the presenter view, which shows the notes.
         Tab          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
+        Shift+Tab    Show all scenes only in the presenter view.
+        T            Set the clock of the presenter view to zero.
         Letter or digit  Select a scene at a choice mark. Space continues with the scene that follows.
         Escape       Close the preview.
         """;
@@ -30,6 +32,8 @@ public static unsafe class PreviewWindow
         C                            Show or hide the captions.
         P                            Open or close the presenter view, which shows the notes.
         Tab                          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
+        Shift+Tab                    Show all scenes only in the presenter view. The audience sees the current frame.
+        T                            Set the clock of the presenter view to zero.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -85,6 +89,10 @@ public static unsafe class PreviewWindow
         SceneOverview? overview = null;
         var selected = 0;
         var resume = false;
+        // True if the overview shows only in the presenter view. The window of the presentation then keeps its frame.
+        var forPresenter = false;
+        // The time on the clock of the program where the clock of the presenter view is zero.
+        var clockStart = TimeSpan.Zero;
 
         int CurrentScene()
         {
@@ -94,9 +102,11 @@ public static unsafe class PreviewWindow
         }
 
         // The playback stops while the overview shows.
-        void OpenOverview()
+        void OpenOverview(bool onlyPresenter)
         {
             if (session.Timeline.Scenes.Count == 0) return;
+            // With no presenter view, the overview has no other place than the window of the presentation.
+            forPresenter = onlyPresenter && notes is not null;
             overview = new SceneOverview(session.Timeline);
             selected = Math.Max(0, CurrentScene());
             resume = session.Playing;
@@ -113,6 +123,7 @@ public static unsafe class PreviewWindow
 
         void ClosePresenter()
         {
+            if (overview is not null && forPresenter) CloseOverview(go: false);
             notes?.Dispose();
             notes = null;
             Arrange(window, null, present);
@@ -154,16 +165,26 @@ public static unsafe class PreviewWindow
                     }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_TAB)
                     {
-                        if (overview is null) OpenOverview();
+                        if (overview is null) OpenOverview(onlyPresenter: (e.key.mod & SDL_Keymod.SDL_KMOD_SHIFT) != 0);
                         else CloseOverview(go: false);
                         continue;
                     }
                     if (overview is not null)
                     {
-                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window))
+                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN)
                         {
-                            SDL_ConvertEventToRenderCoordinates(renderer, &e);
-                            if (overview.SceneAt(e.button.x, e.button.y) is { } hit)
+                            // A click selects a scene in each window that shows the overview.
+                            (float X, float Y)? point = null;
+                            if (notes is not null && e.button.windowID == notes.Id)
+                            {
+                                point = notes.FramePoint(&e, forPresenter);
+                            }
+                            else if (!forPresenter && e.button.windowID == SDL_GetWindowID(window))
+                            {
+                                SDL_ConvertEventToRenderCoordinates(renderer, &e);
+                                point = (e.button.x, e.button.y);
+                            }
+                            if (point is { } at && overview.SceneAt(at.X, at.Y) is { } hit)
                             {
                                 selected = hit;
                                 CloseOverview(go: true);
@@ -185,6 +206,11 @@ public static unsafe class PreviewWindow
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
                         && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
                         continue;
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_T)
+                    {
+                        clockStart = clock.Elapsed;
+                        continue;
+                    }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_C)
                     {
                         captions = !captions;
@@ -287,10 +313,12 @@ public static unsafe class PreviewWindow
                 string? drawError = null;
                 try
                 {
-                    var frame = overview is not null ? overview.Draw(selected, CurrentScene()) : frames!.Render(frameTime, session.Drift);
+                    var frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene()) : frames!.Render(frameTime, session.Drift);
                     fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
-                    notes?.Show(frame, PresenterState.From(session, clock.Elapsed, DateTime.Now));
+                    var state = PresenterState.From(session, clock.Elapsed - clockStart, DateTime.Now);
+                    if (overview is not null && forPresenter) notes?.Show(overview.Draw(selected, CurrentScene()), state, full: true);
+                    else notes?.Show(frame, state, full: false);
                 }
                 catch (ScriptException error)
                 {
