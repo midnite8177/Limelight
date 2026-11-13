@@ -1,0 +1,120 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Limelight.Core;
+
+namespace Limelight.Tests;
+
+public class McpServerTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("limelight-mcp").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private const string Deck = "presentation({ width: 400, height: 200, fps: 10 });\nscene('one', s => {\n  s.text('A text at the edge', { x: 390, y: 100 });\n  s.wait(3);\n});\n";
+
+    /// <summary>Sends requests to the server and returns the result of each response, by the id of its request.</summary>
+    private static Dictionary<int, JsonElement> Send(params object[] requests)
+    {
+        var input = string.Join("\n", requests.Select(r => JsonSerializer.Serialize(r)));
+        var output = new StringWriter();
+        Assert.Equal(0, McpServer.Run(new StringReader(input), output));
+        return output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => JsonDocument.Parse(line).RootElement)
+            .ToDictionary(response => response.GetProperty("id").GetInt32());
+    }
+
+    private static object Call(int id, string tool, object arguments) =>
+        new { jsonrpc = "2.0", id, method = "tools/call", @params = new { name = tool, arguments } };
+
+    private string Script()
+    {
+        var script = Path.Combine(_folder, "deck.js");
+        File.WriteAllText(script, Deck);
+        return script;
+    }
+
+    [Fact]
+    public void The_server_answers_the_start_of_a_session_and_gives_no_answer_to_a_notification()
+    {
+        var responses = Send(
+            new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2024-11-05", capabilities = new { }, clientInfo = new { name = "test", version = "1" } } },
+            new { jsonrpc = "2.0", method = "notifications/initialized" },
+            new { jsonrpc = "2.0", id = 2, method = "ping" },
+            new { jsonrpc = "2.0", id = 3, method = "no/such/method" });
+
+        Assert.Equal([1, 2, 3], responses.Keys.Order());
+        var result = responses[1].GetProperty("result");
+        Assert.Equal("2024-11-05", result.GetProperty("protocolVersion").GetString());
+        Assert.Equal("limelight", result.GetProperty("serverInfo").GetProperty("name").GetString());
+        Assert.True(result.GetProperty("capabilities").TryGetProperty("tools", out _));
+        Assert.Equal(-32601, responses[3].GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public void The_server_lists_each_tool_with_its_arguments()
+    {
+        var tools = Send(new { jsonrpc = "2.0", id = 1, method = "tools/list" })[1].GetProperty("result").GetProperty("tools").EnumerateArray().ToArray();
+
+        Assert.Equal(["guide", "types", "review", "check", "diff", "frame", "inspect", "outline", "render"], tools.Select(t => t.GetProperty("name").GetString()));
+        var frame = tools.Single(t => t.GetProperty("name").GetString() == "frame").GetProperty("inputSchema");
+        Assert.Equal("number", frame.GetProperty("properties").GetProperty("at").GetProperty("type").GetString());
+        Assert.Equal(["script", "at"], frame.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public void The_review_tool_gives_the_report_and_a_picture()
+    {
+        var content = Send(Call(1, "review", new { script = Script() }))[1].GetProperty("result").GetProperty("content").EnumerateArray().ToArray();
+
+        Assert.Contains("1. \"one\" (line 2)", content[0].GetProperty("text").GetString());
+        Assert.Contains("[outside] scene \"one\"", content[0].GetProperty("text").GetString());
+        Assert.Equal(("image", "image/png"), (content[1].GetProperty("type").GetString(), content[1].GetProperty("mimeType").GetString()));
+        // A PNG file starts with these bytes.
+        Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], Convert.FromBase64String(content[1].GetProperty("data").GetString()!)[..4]);
+    }
+
+    [Fact]
+    public void A_finding_of_the_check_tool_is_a_result_and_a_script_that_does_not_exist_is_an_error()
+    {
+        var responses = Send(Call(1, "check", new { script = Script() }), Call(2, "check", new { script = Path.Combine(_folder, "none.js") }), Call(3, "check", new { }), Call(4, "none", new { }));
+
+        Assert.False(responses[1].GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.Contains("line 3", responses[1].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.True(responses[2].GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.Contains("needs the argument \"script\"", responses[3].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal(-32602, responses[4].GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public void The_frame_tool_and_the_inspect_tool_accept_a_time_as_a_number()
+    {
+        var responses = Send(Call(1, "frame", new { script = Script(), at = 1.5 }), Call(2, "inspect", new { script = Script(), at = 1.5 }), Call(3, "inspect", new { script = Script() }));
+
+        Assert.Equal("image", responses[1].GetProperty("result").GetProperty("content")[1].GetProperty("type").GetString());
+        Assert.Contains("\"line\": 3", responses[2].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Contains("\"scenes\":", responses[3].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void The_guide_tool_and_the_guide_command_give_the_guide()
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["guide"], output, new StringWriter()));
+
+        Assert.StartsWith("# How to write a Limelight script", output.ToString());
+        Assert.Equal(output.ToString().Trim(), Send(Call(1, "guide", new { }))[1].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void The_script_in_the_guide_runs_and_has_no_fault()
+    {
+        var script = Regex.Match(ScriptHost.Guide(), "```js\n(.*?)```", RegexOptions.Singleline).Groups[1].Value;
+
+        var timeline = ScriptHost.Record(script);
+
+        Assert.Equal(["title", "why", "custom"], timeline.Scenes.Select(s => s.Name));
+        Assert.Empty(Checker.Check(timeline));
+        Assert.DoesNotContain("shows", Review.Text(timeline, []).Split("Pace:")[1].Split("Check:")[0]);
+    }
+}

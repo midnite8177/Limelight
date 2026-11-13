@@ -17,6 +17,9 @@ public static partial class ScriptHost
     /// <summary>The source of the library of parts, which a script imports as "limelight/parts".</summary>
     public static string Parts() => Resource("parts.js");
 
+    /// <summary>A guide for an LLM or a person that writes a script: the procedure, the rules and the usual faults.</summary>
+    public static string Guide() => Resource("guide.md");
+
     private static string Resource(string name)
     {
         using var stream = typeof(ScriptHost).Assembly.GetManifestResourceStream(name)!;

@@ -1,0 +1,74 @@
+# How to write a Limelight script
+
+Limelight makes a presentation from one JavaScript file. The script runs one time and records a timeline. One timeline gives a linear MP4 and a live presentation that waits for the presenter.
+
+## The procedure
+
+1. Write an outline in Markdown, then run `limelight outline talk.md`. Or write the script directly.
+2. Run `limelight review talk.js -o review.png`. Read the text, and look at the PNG.
+3. Correct each fault. A fault gives the line of the script.
+4. After each change, run `limelight diff talk.js -o diff.png`. It shows the scenes that changed since the last git commit. Make sure that only the scenes that you changed are different.
+5. To look at one moment, run `limelight frame talk.js --at 12.5 -o frame.png`. To read the values of each node, run `limelight inspect talk.js --at 12.5`.
+6. Run `limelight render talk.js` for the MP4, or `limelight present talk.js` for the live presentation.
+
+`limelight types` prints each function and each option of the script API. Read it before you use a function that this guide does not show.
+
+## A script
+
+```js
+import { start, titleScene, listScene, codeScene, imageScene, diagramScene, chartScene, heading, theme } from "limelight/parts";
+
+start();                                  // 1920 x 1080, 30 frames for each second, the theme background
+titleScene("title", "Limelight", "Presentations from a script.");
+listScene("why", "Why a script", ["A script is text.", "One file gives two outputs."]);
+
+scene("custom", s => {                    // a scene with your own nodes
+  heading(s, "A custom scene");
+  let box, label;
+  s.row({ x: s.width / 2, y: s.height / 2, gap: 60 }, row => {
+    box = row.rect({ width: 300, height: 200, radius: 24, fill: theme.second, opacity: 0 });
+    label = row.text("The layout finds the positions.", { size: 46, width: 600, align: "left", opacity: 0 });
+  });
+  s.play(box.to({ opacity: 1 }, 0.5));    // play moves the cursor by the duration
+  s.play(label.to({ opacity: 1 }, 0.5));
+  s.wait(2);                              // time for the audience to read
+  s.waitForInput();                       // the live presentation waits here; the MP4 does not
+});
+```
+
+## Rules for a good result
+
+- **One idea in one scene.** A scene with more than 40 words on the screen is too full. Divide it.
+- **Use the library of parts first.** `titleScene`, `listScene`, `codeScene`, `imageScene`, `diagramScene` and `chartScene` each make a full scene with a correct layout. Write your own nodes only when no part fits.
+- **Use `row`, `column` and `grid` for positions.** Do not calculate pixel positions for nodes that are side by side. A container finds the positions from the sizes of its content.
+- **Give a text a `width`** if it can be long. The text then goes on to a new line, and it does not leave the frame.
+- **Keep text large.** At 1080 pixels of height, 46 is a good size for body text, and 24 is the smallest size that the check accepts.
+- **Build a scene in steps.** Make a node with `opacity: 0`, then `s.play(node.to({ opacity: 1 }, 0.4))`. `s.stagger(0.5, a, b, c)` starts animations one after the other.
+- **Give the audience time.** The MP4 does not wait at a mark. After the content of a scene is complete, add `s.wait(seconds)` with about one second for each three words on the screen.
+- **End each scene with `s.waitForInput()`.** A presenter then controls the pace of the live presentation.
+- **Use `s.say(sentence, () => { ... })` for a narrated video.** The speech sets the timing, the sentence shows as a caption, and the animations in the body run while the sentence sounds. Write short sentences.
+- **Use `s.note(text)` for the presenter.** The audience does not see a note.
+- **A node belongs to its scene.** A scene starts empty. To show the same thing in two scenes, make it in each scene, or write a function that makes it.
+- **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
+- **A path of an asset is relative to the script.**
+
+## What the review finds, and what to do
+
+| Finding | What to do |
+| --- | --- |
+| `outside`: a text is outside the frame | Give the text a `width`, make it smaller, or move it. |
+| `overlap`: two texts cover each other | Put them in a `column` or a `row`, or move one of them. |
+| `overflow`: a text is wider than the box below it | Make the box wider, or give the text a `width` that is less than the box. |
+| `small`: a text is too small | Use a size of 24 or more at 1080 pixels of height. |
+| `contrast`: a text has low contrast | Use `theme.text` on a dark fill, or change the fill. |
+| `caption`: a caption shows for too short a time | Make the sentence shorter, or give the caption more time. |
+| `caption-overlap`: a caption covers a text | Move the text up. A caption is at the bottom of the frame. |
+| Pace: too many words for the time | Add `s.wait`, or divide the scene. |
+
+## Faults that occur frequently
+
+- A node is not visible, because its `opacity` is 0 and no animation changes it. Run `inspect --at` and read its opacity.
+- An animation does not run, because the script made it and did not give it to `s.play`.
+- All animations run at the same time, because they are in one `s.play` call. Use one call for each step.
+- A scene is very short, because it has no `s.wait`.
+- The script stops with an error. The message gives the line. Correct that line first, because the script records nothing after an error.

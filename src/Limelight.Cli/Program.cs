@@ -37,6 +37,11 @@ public static class Cli
               Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
+          limelight guide
+              Print how to write a script: the procedure, the rules for a good result, and the usual faults.
+          limelight mcp
+              Run a Model Context Protocol server on the standard input and output. It gives the guide, types,
+              review, check, diff, frame, inspect, outline and render commands to an LLM as tools.
           limelight outline <outline.md> [-o <script.js>] [--force]
               Write a first script from a Markdown outline. A heading of the first level becomes a title scene.
               Below each other heading, a list becomes a list scene, a code block becomes a code scene, and an
@@ -70,6 +75,12 @@ public static class Cli
                 output.WriteLine(Piper.Format(Piper.Voices(args.Length > 1 ? args[1] : "")));
                 return 0;
             }
+            if (args is ["guide", ..])
+            {
+                output.Write(ScriptHost.Guide());
+                return 0;
+            }
+            if (args is ["mcp", ..]) return McpServer.Run(Console.In, output);
             if (args is ["outline", _, ..])
                 return WriteOutline(args, output, error);
             if (args is ["types", ..])

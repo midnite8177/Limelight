@@ -233,6 +233,12 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 `limelight types -o limelight.d.ts` writes the TypeScript declarations of the script API. An editor uses the file for completion, and an LLM reads it to learn each function and each option.
 
+## A guide and tools for an LLM
+
+- `limelight guide` prints how to write a script: the procedure, the rules for a good result, what each finding of the review means, and the usual faults. Give it to an LLM before it writes a script.
+- `limelight mcp` runs a Model Context Protocol server on the standard input and output. An LLM then uses these commands as tools: `guide`, `types`, `review`, `check`, `diff`, `frame`, `inspect`, `outline` and `render`. The `review`, `diff` and `frame` tools give their picture in the result, thus the LLM sees it with no file.
+- `.mcp.json` in this repository starts that server for Claude Code. It needs `dotnet build` first. For a different client, use the command `limelight mcp`.
+
 ## How an LLM examines its work
 
 These commands need no window, and each one runs the script again.

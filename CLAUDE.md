@@ -73,6 +73,7 @@ This section overrides the Beads block above and the `bd prime` output.
 - Do not publish the player with `EnableCompressionInSingleFile`. On osx-arm64 with .NET 10, a compressed single-file program fails with an access violation in about 30 of 100 starts when it uses `Parallel.For`.
 - After a change to the player, to the package command or to a decoder, run `scripts/stress-player.sh <player program>`. A failure that occurs in 4 of 100 starts does not show in one manual run.
 - `bench <script>` and the window give the true draw time. To check the window code for a pause, run `present <source>` with the dummy SDL drivers and look for `Late frame` lines. A check of single frames does not show a pause.
+- Before you write or change an example script or a script for the user, read `src/Limelight.Core/guide.md`. It has the rules for a good result. A new rule from that work goes into that file, and a test runs the script in it.
 - To examine a script, run `limelight review <script> -o out/review.png` and read the text and the PNG. It gives each scene with its line, the pace and the check result in one command.
 - After a change to a script, run `limelight diff <script> -o out/diff.png` and read the PNG. It shows the scenes that changed since the last commit, thus you see the effect of the change and each effect that you did not intend.
 - After a change to an example script, run `limelight check` on it. A test runs the check on each example, and a finding fails that test.
