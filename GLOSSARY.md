@@ -5,6 +5,7 @@
 - **Timeline.** The record of a presentation: its scenes, nodes, animations and marks. A frame is a function of the timeline and a time.
 - **Scene.** A named part of the timeline with a start time and an end time. Scenes follow each other. Avoid: slide.
 - **Node.** One thing that a scene draws: text, a rectangle, an ellipse, a line, an image or a video. A group is also a node. Avoid: element, layer, sprite.
+- **Container.** A group that places its nodes: a row, a column or a grid. The layout runs one time, when the script made the nodes. Avoid: stack, flexbox.
 - **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container, layer.
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.

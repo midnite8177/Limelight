@@ -186,6 +186,13 @@ public sealed class Node
         return Loop ? index % count : Math.Min(index, count - 1);
     }
 
+    /// <summary>The box that a layout container gave to its group node, around the position of the node. Only the script host uses it.</summary>
+    internal SkiaSharp.SKRect? LayoutBox { get; set; }
+
+    /// <summary>The value of each property after the last animation that the script made. The script host uses it as the start value of the next animation.</summary>
+    internal Dictionary<string, double> Latest => _latest ??= Tracks.ToDictionary(p => p.Key, p => p.Value.Initial);
+
+    private Dictionary<string, double>? _latest;
     private Dictionary<string, Track>? _tracks;
 
     /// <summary>The properties of the node that an animation can change. A node has only the properties of its kind.</summary>

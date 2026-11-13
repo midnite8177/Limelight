@@ -169,6 +169,10 @@ internal sealed class Recorder(string baseDirectory)
 
     public int Fps => _fps;
 
+    public int Width => _width;
+
+    public int Height => _height;
+
     /// <summary>The speech settings from the presentation call.</summary>
     public SpeechSettings Speech { get; private set; } = new();
 
@@ -254,7 +258,7 @@ public sealed class SceneRecorder
         Start = start;
         Cursor = start;
         CameraNode = camera;
-        Camera = new CameraHandle(camera, recorder.Engine);
+        Camera = new CameraHandle(camera, this, recorder.Engine);
     }
 
     internal Node CameraNode { get; }
@@ -283,6 +287,49 @@ public sealed class SceneRecorder
     /// group draws them from the farthest to the nearest.
     /// </summary>
     public GroupHandle Group(JsValue? options = null) => Group(null, options);
+
+    /// <summary>The width of the frame in pixels.</summary>
+    public int Width => _recorder.Width;
+
+    /// <summary>The height of the frame in pixels.</summary>
+    public int Height => _recorder.Height;
+
+    /// <summary>Adds a row: a group that puts its nodes side by side, from the left to the right.</summary>
+    public GroupHandle Row(JsValue? options = null, JsValue? body = null) => Container("row", null, options, body);
+
+    /// <summary>Adds a column: a group that puts its nodes one below the other.</summary>
+    public GroupHandle Column(JsValue? options = null, JsValue? body = null) => Container("column", null, options, body);
+
+    /// <summary>Adds a grid: a group that puts its nodes in rows of a given number of columns.</summary>
+    public GroupHandle Grid(JsValue? options = null, JsValue? body = null) => Container("grid", null, options, body);
+
+    /// <summary>
+    /// Makes a layout container. The body gets the container and adds nodes to it. When the body ends, each node
+    /// of the container gets its position, and the container gets its size.
+    /// </summary>
+    internal GroupHandle Container(string kind, Node? parent, JsValue? options, JsValue? body)
+    {
+        if (body is not Function)
+            throw new ScriptException($"{kind}() needs a body that adds the nodes, for example s.{kind}({{ gap: 20 }}, c => {{ c.text(\"One\"); c.text(\"Two\"); }}).");
+        string Choice(string name, string fallback, params string[] values) => ScriptHost.Text(options, name, fallback) is var value && values.Contains(value)
+            ? value
+            : throw new ScriptException($"The {name} \"{ScriptHost.Text(options, name, fallback)}\" is not valid. Use {string.Join(", ", values)}.");
+        var layout = new LayoutOptions(kind,
+            ScriptHost.Number(options, "gap", 0), ScriptHost.Number(options, "padding", 0),
+            Choice("align", "center", "start", "center", "end"), Choice("justify", "start", "start", "center", "end", "between"),
+            ScriptHost.Number(options, "width", 0), ScriptHost.Number(options, "height", 0), (int)ScriptHost.Number(options, "columns", 2));
+        if (layout.Gap < 0 || layout.Padding < 0 || layout.Columns < 1)
+            throw new ScriptException($"The gap and the padding of {kind}() must be zero or more, and the columns must be 1 or more.");
+
+        var handle = Group(parent, options);
+        var back = options is not null && options.IsObject() && options.AsObject().Get("background") is { } look && look.IsObject()
+            ? Add(NodeKind.Rect, "", look, parent: handle.Node).Node
+            : null;
+        _recorder.Engine.Invoke(body, handle);
+        var children = Nodes.Where(n => n.Parent == handle.Node && n != back).ToArray();
+        Layout.Apply(handle.Node, children, back, Nodes, layout, Cursor);
+        return handle;
+    }
 
     internal NodeHandle Text(Node? parent, string text, JsValue? options) => Add(NodeKind.Text, text, options, parent: parent);
 
@@ -603,7 +650,7 @@ public sealed class SceneRecorder
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
             Mono = ScriptHost.Flag(options, "mono", false),
-            Align = ScriptHost.Text(options, "align", "center") switch
+            Align = (kind == NodeKind.Text ? ScriptHost.Text(options, "align", "center") : "center") switch
             {
                 "center" => TextAlign.Center,
                 "left" => TextAlign.Left,
@@ -638,7 +685,7 @@ public sealed class SceneRecorder
             node.Tracks[Node.Y] = new Track(y1);
         }
         Nodes.Add(node);
-        return new NodeHandle(node, _recorder.Engine);
+        return new NodeHandle(node, this, _recorder.Engine);
     }
 }
 
@@ -648,15 +695,15 @@ public class NodeHandle
     private readonly Node _node;
 
     internal Node Node => _node;
-    private readonly Dictionary<string, double> _latest;
 
     private readonly Engine _engine;
+    private protected readonly SceneRecorder _scene;
 
-    internal NodeHandle(Node node, Engine engine)
+    internal NodeHandle(Node node, SceneRecorder scene, Engine engine)
     {
         _node = node;
+        _scene = scene;
         _engine = engine;
-        _latest = node.Tracks.ToDictionary(p => p.Key, p => p.Value.Initial);
     }
 
     /// <summary>
@@ -672,11 +719,32 @@ public class NodeHandle
         return Box(widths[index], block.LineHeight, y);
     }
 
-    /// <summary>The box of the full text of a text node, as an object with the x and the y of its center, its width and its height.</summary>
-    public JsValue Box()
+    /// <summary>
+    /// The box of the node in the space of its parent, as an object with the x and the y of its center, its width
+    /// and its height. A rectangle with the same parent that gets this object covers the node.
+    /// </summary>
+    public JsValue Box() => Box(Layout.Box(_node, _scene.Nodes, _node.Start));
+
+    /// <summary>
+    /// The box of the node in the space of the scene. A line between two nodes of different groups uses these boxes.
+    /// The box does not follow a scale or a rotation of a group.
+    /// </summary>
+    public JsValue SceneBox()
     {
-        var (block, _) = Measure();
-        return Box(block.Width, block.Height, _node.Tracks[Node.Y].Initial);
+        var box = Layout.Box(_node, _scene.Nodes, _node.Start);
+        for (var parent = _node.Parent; parent is not null; parent = parent.Parent)
+            box.Offset((float)parent.Tracks[Node.X].Initial, (float)parent.Tracks[Node.Y].Initial);
+        return Box(box);
+    }
+
+    private JsValue Box(SkiaSharp.SKRect rect)
+    {
+        var box = new JsObject(_engine);
+        box.Set("x", rect.MidX);
+        box.Set("y", rect.MidY);
+        box.Set("width", rect.Width);
+        box.Set("height", rect.Height);
+        return box;
     }
 
     /// <summary>The value of the reveal property that shows the given number of lines of a text node.</summary>
@@ -743,8 +811,8 @@ public class NodeHandle
         {
             foreach (var (name, target) in targets)
             {
-                _node.Tracks[name].Add(new Segment(start, start + duration, _latest[name], target, easing));
-                _latest[name] = target;
+                _node.Tracks[name].Add(new Segment(start, start + duration, _node.Latest[name], target, easing));
+                _node.Latest[name] = target;
             }
         });
     }
@@ -755,7 +823,7 @@ public sealed class CameraHandle : NodeHandle
 {
     private static readonly string[] Names = ["x", "y", "zoom", "rotation"];
 
-    internal CameraHandle(Node node, Engine engine) : base(node, engine)
+    internal CameraHandle(Node node, SceneRecorder scene, Engine engine) : base(node, scene, engine)
     {
     }
 
@@ -770,9 +838,9 @@ public sealed class CameraHandle : NodeHandle
 /// <summary>The object that a script gets for one group. It makes nodes that belong to the group.</summary>
 public sealed class GroupHandle : NodeHandle
 {
-    private readonly SceneRecorder _scene;
-
-    internal GroupHandle(SceneRecorder scene, Node node, Engine engine) : base(node, engine) => _scene = scene;
+    internal GroupHandle(SceneRecorder scene, Node node, Engine engine) : base(node, scene, engine)
+    {
+    }
 
     public NodeHandle Text(string text, JsValue? options = null) => _scene.Text(Node, text, options);
 
@@ -787,6 +855,12 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Video(string path, JsValue? options = null) => _scene.Video(Node, path, options);
 
     public GroupHandle Group(JsValue? options = null) => _scene.Group(Node, options);
+
+    public GroupHandle Row(JsValue? options = null, JsValue? body = null) => _scene.Container("row", Node, options, body);
+
+    public GroupHandle Column(JsValue? options = null, JsValue? body = null) => _scene.Container("column", Node, options, body);
+
+    public GroupHandle Grid(JsValue? options = null, JsValue? body = null) => _scene.Container("grid", Node, options, body);
 }
 
 public sealed class Animation

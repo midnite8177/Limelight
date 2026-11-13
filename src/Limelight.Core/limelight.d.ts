@@ -198,6 +198,10 @@ interface Animation {
 interface SceneNode {
   /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
   to(properties: AnimationTarget, seconds?: number, easing?: Easing): Animation;
+  /** The box of the node in the space of its parent, for the position that the node has when the script calls this. A rectangle with the same parent that gets this object covers the node. */
+  box(): Box;
+  /** The box of the node in the space of the scene. Use it to connect two nodes of different groups with a line. It does not follow a scale or a rotation of a group. */
+  sceneBox(): Box;
 }
 
 /** The center and the size of a box. A rectangle that gets this object covers the box: s.rect({ ...text.lineBox(2), fill: "#335533" }). */
@@ -212,10 +216,30 @@ interface Box {
 interface TextNode extends SceneNode {
   /** The box of one line of the text. The first line is 0. The box is for the position of the node when the script made it. */
   lineBox(index: number): Box;
-  /** The box of the full text. */
-  box(): Box;
   /** The value of the reveal property that shows the given number of lines: text.to({ reveal: text.revealFor(2) }, 1). */
   revealFor(lines: number): number;
+}
+
+/** The options of a row, a column and a grid. The x and the y are the position of the container, and the anchor says which point of the container is there. */
+interface ContainerOptions extends NodeOptions {
+  /** The space between two nodes in pixels. */
+  gap?: number;
+  /** The space between the edge of the container and its nodes in pixels. */
+  padding?: number;
+  /** The place of each node across the direction of the container: "start" is the top of a row and the left of a column. The default is "center". */
+  align?: "start" | "center" | "end";
+  /** A fixed width in pixels. With no width, the container is as wide as its nodes. */
+  width?: number;
+  /** A fixed height in pixels. */
+  height?: number;
+  /** Where the nodes go if a fixed size leaves space along the direction of the container. "between" puts the same space between each two nodes. The default is "start". */
+  justify?: "start" | "center" | "end" | "between";
+  /** The number of columns of a grid. The default is 2. */
+  columns?: number;
+  /** A rectangle behind the nodes that gets the size of the container: background: { fill: "#1a2333", radius: 20 }. */
+  background?: ShapeOptions;
+  /** The point of the container that is at x and y. The default is "center". */
+  anchor?: Anchor;
 }
 
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
@@ -227,6 +251,12 @@ interface Group extends SceneNode {
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
   group(options?: NodeOptions): Group;
+  /** Adds a row in this group. */
+  row(options: ContainerOptions, body: (row: Group) => void): Group;
+  /** Adds a column in this group. */
+  column(options: ContainerOptions, body: (column: Group) => void): Group;
+  /** Adds a grid in this group. */
+  grid(options: ContainerOptions, body: (grid: Group) => void): Group;
 }
 
 /** The camera of a scene. With no animation, it looks at the center of the frame with a zoom of 1. */
@@ -246,6 +276,16 @@ interface Scene {
   line(options?: LineOptions): SceneNode;
   /** Adds a group of nodes that move and turn as one. */
   group(options?: NodeOptions): Group;
+  /** Adds a row: a group that puts its nodes side by side. The body adds the nodes, and a node needs no x and no y. When the body ends, each node gets its position. An animation cannot change the x or the y of a node in a container. */
+  row(options: ContainerOptions, body: (row: Group) => void): Group;
+  /** Adds a column: a group that puts its nodes one below the other. */
+  column(options: ContainerOptions, body: (column: Group) => void): Group;
+  /** Adds a grid: a group that puts its nodes in rows with a given number of columns. Each column is as wide as its widest node. */
+  grid(options: ContainerOptions, body: (grid: Group) => void): Group;
+  /** The width of the frame in pixels. */
+  width: number;
+  /** The height of the frame in pixels. */
+  height: number;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
   /** Adds a video that starts its playback at the cursor. The path is relative to the script. */
