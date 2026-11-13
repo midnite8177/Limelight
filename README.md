@@ -45,6 +45,7 @@ limelight preview examples/camera.js           # a camera that goes across a lar
 limelight preview examples/look.js             # gradients, shadows and blur
 limelight preview examples/layout.js           # rows, columns and a card with no pixel positions
 limelight preview examples/code.js             # code with syntax colors in three languages
+limelight preview examples/change.js           # a narrated change to a function
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -100,6 +101,7 @@ scene("intro", s => {
 - `shadow: { y: 12, blur: 30, opacity: 0.5 }` puts a shadow below a node. A shadow with a color and no offset is a glow.
 - An animation of `blur` from 20 to 0 brings a node into focus. `backdropBlur: 28` on a rectangle with a low opacity makes the picture below it soft, for a panel of frosted glass.
 - `s.code(source, { language: "csharp" })` adds code with syntax colors, in the monospace typeface. The languages are `js`, `ts`, `csharp`, `python` and `json`. A `theme` option replaces the color of a token kind.
+- `s.codeChange([before, after], options)` adds code that changes. `s.play(code.next(1))` goes to the next version: each line that is in the two versions moves to its new place, the other lines fade out, and the new lines fade in with a mark behind them. `examples/change.js` explains a change to a function with a voice.
 - `spans: [{ start: 0, end: 5, fill: "#ffb000", bold: true }]` gives a part of a text node its own color or weight.
 - `s.row(options, body)`, `s.column(options, body)` and `s.grid(options, body)` are layout containers. The body adds the nodes, and a node in a container needs no `x` and no `y`. The options are `gap`, `padding`, `align`, a fixed `width` or `height` with `justify`, `columns` for a grid, and a `background` rectangle that gets the size of the container. A container can hold a container. `examples/layout.js` has no pixel position for its content.
 - `node.box()` gives the box of a node in the space of its parent, and `node.sceneBox()` in the space of the scene. A line between two nodes uses the scene boxes. `s.width` and `s.height` are the size of the frame.

@@ -222,6 +222,12 @@ interface Box {
   height: number;
 }
 
+/** Code that changes from one version to the next. It is a group, thus an animation can move it or change its opacity. */
+interface CodeChange extends SceneNode {
+  /** Makes the animation from the current version to the next version. A line that is in the two versions moves to its new place. The other lines of the current version fade out, and the new lines fade in with a mark behind them. */
+  next(seconds?: number): Animation;
+}
+
 /** A text node. */
 interface TextNode extends SceneNode {
   /** The box of one line of the text. The first line is 0. The box is for the position of the node when the script made it. */
@@ -257,6 +263,8 @@ interface Group extends SceneNode {
   text(text: string, options?: TextOptions): TextNode;
   /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
   code(code: string, options?: CodeOptions): TextNode;
+  /** Adds code that changes: codeChange([before, after]). The x is the left edge of the code, and the first version is centered on the y. The mark is the color behind each new line, and "none" gives no mark. */
+  codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   line(options?: LineOptions): SceneNode;
@@ -284,6 +292,8 @@ interface Scene {
   text(text: string, options?: TextOptions): TextNode;
   /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
   code(code: string, options?: CodeOptions): TextNode;
+  /** Adds code that changes: codeChange([before, after]). The x is the left edge of the code, and the first version is centered on the y. The mark is the color behind each new line, and "none" gives no mark. */
+  codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */

@@ -334,6 +334,35 @@ public sealed class SceneRecorder
     internal NodeHandle Text(Node? parent, string text, JsValue? options) => Add(NodeKind.Text, text, options, parent: parent);
 
     /// <summary>
+    /// Adds code that changes from one version to the next. Each line is its own node, thus a line that is in two
+    /// versions moves to its new place while the removed lines fade out and the new lines fade in.
+    /// </summary>
+    public CodeChangeHandle CodeChange(JsValue versions, JsValue? options = null) => CodeChange(null, versions, options);
+
+    internal CodeChangeHandle CodeChange(Node? parent, JsValue versions, JsValue? options)
+    {
+        if (!versions.IsArray() || versions.AsArray().Length < 2)
+            throw new ScriptException("codeChange() needs a list of two versions of the code or more.");
+        var texts = versions.AsArray().Select(version => TypeConverter.ToString(version).Replace("\r\n", "\n")).ToArray();
+        var group = Group(parent, options);
+        return new CodeChangeHandle(this, group.Node, _recorder.Engine, texts, options);
+    }
+
+    /// <summary>Adds one line of code to a group, with the spans of that line.</summary>
+    internal NodeHandle CodeLine(Node parent, string line, IReadOnlyList<TextSpan> spans, JsValue? options, double y, double opacity)
+    {
+        var settings = new JsObject(_recorder.Engine);
+        foreach (var name in (string[])["size", "fill", "lineHeight", "bold", "font"])
+            if (options is not null && options.IsObject() && options.AsObject().Get(name) is { } value && !value.IsUndefined())
+                settings.Set(name, value);
+        settings.Set("x", 0);
+        settings.Set("y", y);
+        settings.Set("align", "left");
+        settings.Set("opacity", opacity);
+        return Add(NodeKind.Text, line, settings, parent: parent, spans: spans);
+    }
+
+    /// <summary>
     /// Adds a text node of code in the monospace typeface, aligned to the left, with syntax colors for a language.
     /// </summary>
     public NodeHandle Code(string code, JsValue? options = null) => Code(null, code, options);
@@ -607,7 +636,7 @@ public sealed class SceneRecorder
     }
 
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null,
-        (string Language, Dictionary<string, string> Theme)? code = null)
+        (string Language, Dictionary<string, string> Theme)? code = null, IReadOnlyList<TextSpan>? spans = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
         if (media is not null)
@@ -689,8 +718,8 @@ public sealed class SceneRecorder
             Arrow = ScriptHost.Flag(options, "arrow", false),
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
-            Spans = code is { } syntax ? Syntax.Spans(text, syntax.Language, syntax.Theme) : kind == NodeKind.Text ? Spans(options, text) : [],
-            Mono = ScriptHost.Flag(options, "mono", code is not null),
+            Spans = spans ?? (code is { } syntax ? Syntax.Spans(text, syntax.Language, syntax.Theme) : kind == NodeKind.Text ? Spans(options, text) : []),
+            Mono = ScriptHost.Flag(options, "mono", code is not null || spans is not null),
             Align = (kind == NodeKind.Text ? ScriptHost.Text(options, "align", code is not null ? "left" : "center") : "center") switch
             {
                 "center" => TextAlign.Center,
@@ -739,6 +768,8 @@ public class NodeHandle
 
     private readonly Engine _engine;
     private protected readonly SceneRecorder _scene;
+
+    private protected Engine Engine => _engine;
 
     internal NodeHandle(Node node, SceneRecorder scene, Engine engine)
     {
@@ -859,6 +890,142 @@ public class NodeHandle
     }
 }
 
+/// <summary>
+/// The object that a script gets for code that changes. It is a group, and each line of the code is a node of the
+/// group. The top of the first version stays at its place while the code gets longer or shorter.
+/// </summary>
+public sealed class CodeChangeHandle : NodeHandle
+{
+    private readonly string[] _versions;
+    private readonly JsValue? _options;
+    private readonly string _language;
+    private readonly string _mark;
+    private readonly double _lineHeight;
+    private readonly double _top;
+    private readonly float _width;
+    private List<(string Text, NodeHandle Node)> _lines = [];
+    private List<NodeHandle> _marks = [];
+    private int _version;
+
+    internal CodeChangeHandle(SceneRecorder scene, Node node, Engine engine, string[] versions, JsValue? options) : base(node, scene, engine)
+    {
+        _versions = versions;
+        _options = options;
+        _language = ScriptHost.Text(options, "language", "js");
+        _mark = ScriptHost.Text(options, "mark", "#2c4a2c");
+        if (_mark != Limelight.Core.Node.NoFill) ScriptHost.Color(_mark);
+        var size = ScriptHost.Number(options, "size", 48);
+        _lineHeight = size * ScriptHost.Number(options, "lineHeight", 1.5);
+
+        // The first version is centered on the position of the group, as a code node is.
+        var first = Lines(versions[0]);
+        _top = -first.Count * _lineHeight / 2;
+        using var font = new SkiaSharp.SKFont(Fonts.Mono(ScriptHost.Flag(options, "bold", false)), (float)size);
+        _width = versions.SelectMany(version => version.Split('\n')).Select(line => font.MeasureText(line)).DefaultIfEmpty(0).Max();
+        for (var i = 0; i < first.Count; i++)
+            _lines.Add((first[i].Text, scene.CodeLine(node, first[i].Text, first[i].Spans, options, Row(i), 1)));
+    }
+
+    /// <summary>
+    /// Makes the animation from the current version to the next version. A line that is in the two versions moves
+    /// to its new place. The other lines of the current version fade out, and the new lines fade in with a mark
+    /// behind them.
+    /// </summary>
+    public Animation Next(double seconds = 0.8)
+    {
+        if (seconds < 0) throw new ScriptException("next() needs a duration of zero or more.");
+        if (_version + 1 >= _versions.Length)
+            throw new ScriptException($"next() has no more versions. The code has {_versions.Length} versions.");
+        var next = Lines(_versions[++_version]);
+
+        // The longest list of lines that are in the two versions in the same sequence.
+        var kept = Common([.. _lines.Select(line => line.Text)], [.. next.Select(line => line.Text)]);
+        var parts = new List<object>();
+        var result = new List<(string Text, NodeHandle Node)>();
+        // The marks of the change before this one go away, because their lines are not new now.
+        parts.AddRange(_marks.Select(mark => mark.To(Target(("opacity", 0)), seconds * 0.5)));
+        _marks = [];
+        for (var i = 0; i < _lines.Count; i++)
+            if (!kept.Any(pair => pair.Old == i)) parts.Add(_lines[i].Node.To(Target(("opacity", 0)), seconds * 0.5));
+        for (var i = 0; i < next.Count; i++)
+        {
+            var match = kept.FindIndex(pair => pair.New == i);
+            if (match >= 0)
+            {
+                var line = _lines[kept[match].Old];
+                parts.Add(line.Node.To(Target(("y", Row(i))), seconds));
+                result.Add(line);
+                continue;
+            }
+            if (_mark != Limelight.Core.Node.NoFill)
+            {
+                var mark = _scene.Rect(Node, Options(("x", _width / 2), ("y", Row(i)), ("width", _width + 24), ("height", _lineHeight), ("radius", 6), ("fill", _mark), ("opacity", 0)));
+                parts.Add(mark.To(Target(("opacity", 1)), seconds * 0.5).Delay(seconds * 0.5));
+                _marks.Add(mark);
+            }
+            var added = _scene.CodeLine(Node, next[i].Text, next[i].Spans, _options, Row(i), 0);
+            parts.Add(added.To(Target(("opacity", 1)), seconds * 0.5).Delay(seconds * 0.5));
+            result.Add((next[i].Text, added));
+        }
+        _lines = result;
+        return _scene.All([.. parts]);
+    }
+
+    private double Row(int index) => _top + (index + 0.5) * _lineHeight;
+
+    /// <summary>The lines of a version, each with the spans of the syntax colors for that line.</summary>
+    private List<(string Text, IReadOnlyList<TextSpan> Spans)> Lines(string code)
+    {
+        var spans = Syntax.Spans(code, _language, Theme());
+        var lines = new List<(string, IReadOnlyList<TextSpan>)>();
+        var start = 0;
+        foreach (var line in code.Split('\n'))
+        {
+            int from = start, to = start + line.Length;
+            lines.Add((line, [.. spans.Where(span => span.End > from && span.Start < to)
+                .Select(span => span with { Start = Math.Max(span.Start, from) - from, End = Math.Min(span.End, to) - from })]));
+            start = to + 1;
+        }
+        return lines;
+    }
+
+    private Dictionary<string, string> Theme()
+    {
+        var theme = new Dictionary<string, string>();
+        if (_options is not null && _options.IsObject() && _options.AsObject().Get("theme") is { } colors && colors.IsObject())
+            foreach (var (key, value) in colors.AsObject().GetOwnProperties()) theme[key.ToString()] = TypeConverter.ToString(value.Value);
+        return theme;
+    }
+
+    /// <summary>The pairs of positions of the lines that are in the two lists in the same sequence.</summary>
+    private static List<(int Old, int New)> Common(string[] old, string[] next)
+    {
+        var length = new int[old.Length + 1, next.Length + 1];
+        for (var i = old.Length - 1; i >= 0; i--)
+            for (var j = next.Length - 1; j >= 0; j--)
+                length[i, j] = old[i] == next[j] ? length[i + 1, j + 1] + 1 : Math.Max(length[i + 1, j], length[i, j + 1]);
+
+        var pairs = new List<(int, int)>();
+        for (int i = 0, j = 0; i < old.Length && j < next.Length;)
+        {
+            if (old[i] == next[j]) pairs.Add((i++, j++));
+            else if (length[i + 1, j] >= length[i, j + 1]) i++;
+            else j++;
+        }
+        return pairs;
+    }
+
+    private JsValue Target(params (string Name, double Value)[] values) => Options([.. values.Select(v => (v.Name, (object)v.Value))]);
+
+    private JsValue Options(params (string Name, object Value)[] values)
+    {
+        var options = new JsObject(Engine);
+        foreach (var (name, value) in values)
+            options.Set(name, value is string text ? (JsValue)text : Convert.ToDouble(value));
+        return options;
+    }
+}
+
 /// <summary>The object that a script gets for the camera of a scene. The zoom of the camera is its scale.</summary>
 public sealed class CameraHandle : NodeHandle
 {
@@ -886,6 +1053,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Text(string text, JsValue? options = null) => _scene.Text(Node, text, options);
 
     public NodeHandle Code(string code, JsValue? options = null) => _scene.Code(Node, code, options);
+
+    public CodeChangeHandle CodeChange(JsValue versions, JsValue? options = null) => _scene.CodeChange(Node, versions, options);
 
     public NodeHandle Rect(JsValue? options = null) => _scene.Rect(Node, options);
 
