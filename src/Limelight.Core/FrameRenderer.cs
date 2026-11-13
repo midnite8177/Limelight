@@ -105,7 +105,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         _sceneMatrix = _canvas.TotalMatrix;
         var roots = scene.Nodes.Where(n => n.Parent is null);
-        var fade = scene.Opacity(time) * opacity;
+        var fade = scene.Opacity(time, 1.0 / _timeline.Fps) * opacity;
         if (fade >= 1)
         {
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);

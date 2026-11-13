@@ -80,9 +80,27 @@ public class TimingTests : IDisposable
 
         Assert.Equal(3, timeline.Scenes[0].End);
         Assert.Equal(255, Red(timeline, 1.9));
-        Assert.InRange(Red(timeline, 2.5), 125, 130);
-        Assert.InRange(Red(timeline, 2.9), 20, 30);
+        Assert.InRange(Red(timeline, 2.5), 110, 116);
+        // The last frame of the scene starts at 2.9 seconds, and it shows nothing of the scene.
+        Assert.InRange(Red(timeline, 2.8), 20, 35);
+        Assert.Equal(0, Red(timeline, 2.9));
         Assert.Equal(0, Red(timeline, 3));
+    }
+
+    [Fact]
+    public void The_last_frame_of_a_video_with_a_fade_out_shows_only_the_background()
+    {
+        var timeline = ScriptHost.Record("""
+            presentation({ width: 200, height: 100, fps: 30, background: '#000000', fadeOut: 0.4 });
+            scene('one', s => { s.rect({ x: 100, y: 50, width: 200, height: 100, fill: '#ffffff' }); s.wait(1); });
+            """);
+        using var renderer = new FrameRenderer(timeline);
+
+        var last = renderer.Render((timeline.FrameCount - 1.0) / timeline.Fps).ToArray();
+
+        Assert.Equal(42, timeline.FrameCount);
+        Assert.All(Enumerable.Range(0, last.Length / 4), i => Assert.Equal(0, last[i * 4]));
+        Assert.InRange(Red(timeline, (timeline.FrameCount - 2.0) / timeline.Fps), 10, 40);
     }
 
     [Fact]
@@ -138,6 +156,6 @@ public class TimingTests : IDisposable
 
         Assert.Equal((0.5, 0.5), (bundle.Scenes[0].FadeIn, bundle.Scenes[0].FadeOut));
         Assert.Equal(Red(script, 0.2), Red(bundle, 0.2));
-        Assert.InRange(Red(bundle, 1.3), 95, 110);
+        Assert.InRange(Red(bundle, 1.3), 60, 68);
     }
 }

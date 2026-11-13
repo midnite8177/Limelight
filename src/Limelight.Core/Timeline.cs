@@ -307,10 +307,14 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
     public Node? Camera { get; init; }
 
     /// <summary>The opacity of the full scene at a time, from its fade in and its fade out.</summary>
-    public double Opacity(double time)
+    /// <param name="frame">
+    /// The duration of one frame. The last frame of a scene starts one frame before the end of the scene. The fade
+    /// out ends at that frame, thus the last frame of a video shows nothing of the scene.
+    /// </param>
+    public double Opacity(double time, double frame = 0)
     {
         var fadeIn = FadeIn > 0 ? (time - Start) / FadeIn : 1;
-        var fadeOut = FadeOut > 0 ? (End - time) / FadeOut : 1;
+        var fadeOut = FadeOut > 0 ? (End - frame - time) / Math.Max(FadeOut - frame, 1e-9) : 1;
         return Math.Clamp(Math.Min(fadeIn, fadeOut), 0, 1);
     }
 }
