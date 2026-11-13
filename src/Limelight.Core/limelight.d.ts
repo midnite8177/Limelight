@@ -25,6 +25,10 @@ declare function presentation(options: {
   fadeIn?: number;
   /** The fade out of each scene that does not set its own, in seconds. */
   fadeOut?: number;
+  /** The volume of each audio clip while a sentence of a say call sounds, as a part of its volume. The default is 0.35, thus music goes down under speech. Use 1 for no change. */
+  duck?: number;
+  /** The loudness of the MP4 in LUFS, such as -16 for a video on the web. With no value, the loudness does not change. */
+  loudness?: number;
   /** The transition between scenes, for each scene that does not set its own. See the transition option of a scene. */
   transition?: Transition;
   /** The duration of a transition in seconds. The default is 0.6. */
@@ -216,6 +220,8 @@ interface AudioOptions {
   loop?: boolean;
   /** The time that the clip sounds for. */
   duration?: number;
+  /** The volume of the clip while a sentence of a say call sounds, as a part of its volume. The default is the duck value of the presentation, 0.35. Use 1 for a clip that must not become quieter. */
+  duck?: number;
 }
 
 /** An animation that play() or stagger() starts. */

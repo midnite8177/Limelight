@@ -302,6 +302,9 @@ public sealed record Timeline(
 
     public IReadOnlyList<AudioClip> Audio { get; init; } = [];
 
+    /// <summary>The loudness that the encoder gives to the audio of the MP4, in LUFS, or zero for no change.</summary>
+    public double Loudness { get; init; }
+
     /// <summary>The captions in the sequence of their start times. Only one caption shows at a time.</summary>
     public IReadOnlyList<Caption> Captions { get; init; } = [];
 

@@ -35,10 +35,11 @@ public static class Bundle
         Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes,
         string? Transition = null, double TransitionTime = 0, string? Title = null);
-    private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
+    private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut,
+        bool Speech = false, double Duck = 1);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
-        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null);
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null, double Loudness = 0);
 
     /// <summary>The extension of a bundle file.</summary>
     public const string Extension = ".limelight";
@@ -177,7 +178,7 @@ public static class Bundle
                 "-ss", N(clip.SourceStart), "-i", clip.Source, "-t", N(clip.SourceEnd - clip.SourceStart), "-vn",
                 "-ac", N(AudioMix.Channels), "-ar", N(AudioMix.SampleRate), .. Encoders.ForOpus(), "-f", "ogg", path,
             ]));
-            return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut);
+            return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut, clip.Speech, clip.Duck);
         }
 
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
@@ -186,7 +187,8 @@ public static class Bundle
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions],
-            timeline.Notes.Count > 0 ? [.. timeline.Notes] : null);
+            timeline.Notes.Count > 0 ? [.. timeline.Notes] : null,
+            timeline.Loudness);
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
@@ -285,9 +287,10 @@ public static class Bundle
             Captions = data.Captions ?? [],
             Notes = data.Notes ?? [],
             Perspective = data.Perspective,
+            Loudness = data.Loudness,
             BackgroundGradient = data.BackgroundGradient ?? [],
             BackgroundAngle = data.BackgroundAngle,
-            Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut))],
+            Audio = [.. (data.Audio ?? []).Select(c => new AudioClip(Source(c.Source), c.Time, 0, c.SourceEnd, c.Duration, c.Loop, c.Volume, c.FadeIn, c.FadeOut, c.Speech, c.Duck))],
         };
     }
 

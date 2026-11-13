@@ -114,6 +114,9 @@ public static class VideoEncoder
         // The frames are input 0. The audio mix, the captions and the chapters follow, if the timeline has them.
         var captionInput = audioPath is null ? 1 : 2;
         var chapterInput = captionInput + (captionPath is null ? 0 : 1);
+        // The loudness filter gives the full audio one loudness level.
+        string[] loud = timeline.Loudness < 0 ? ["-af", string.Create(CultureInfo.InvariantCulture, $"loudnorm=I={timeline.Loudness:0.#}:TP=-1.5:LRA=11"), "-ar", "48000"] : [];
+        string mixFilter = "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0" + (timeline.Loudness < 0 ? string.Create(CultureInfo.InvariantCulture, $",loudnorm=I={timeline.Loudness:0.#}:TP=-1.5:LRA=11") : "") + "[mix]";
         string[] arguments =
         [
             "-v", "error", "-y",
@@ -135,9 +138,9 @@ public static class VideoEncoder
             // The voice of the presenter is the last input. With the audio of the presentation, the two become one stream.
             .. (audioPath, microphonePath) switch
             {
-                (not null, not null) => (string[])["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[mix]", "-map", "[mix]", "-c:a", "aac", "-b:a", "192k"],
-                (not null, null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k"],
-                (null, not null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k"],
+                (not null, not null) => (string[])["-filter_complex", mixFilter, "-map", "[mix]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"],
+                (not null, null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", .. loud],
+                (null, not null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k", .. loud],
                 _ => [],
             },
             .. captionPath is not null

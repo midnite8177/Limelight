@@ -20,7 +20,11 @@ public sealed record AudioClip(
     bool Loop,
     double Volume,
     double FadeIn,
-    double FadeOut);
+    double FadeOut,
+    // True for the speech of a say call. While a speech clip sounds, the other clips become quieter.
+    bool Speech = false,
+    // The volume of the clip while a speech clip sounds, as a part of its volume. 1 is no change.
+    double Duck = 1);
 
 /// <summary>
 /// Mixes the audio clips of a timeline. The render uses it for the full timeline. The preview uses it in small parts
@@ -39,6 +43,9 @@ public sealed class AudioMixer
         /// <summary>The drift at the time when the clip started, or the current drift if the clip is in the future.</summary>
         public double StartDrift { get; set; }
     }
+
+    /// <summary>The time in which a clip becomes quieter at the start of a sentence, and louder after its end, in seconds.</summary>
+    private const double DuckDown = 0.25, DuckUp = 0.6;
 
     private readonly List<Voice> _voices = [];
 
@@ -96,11 +103,18 @@ public sealed class AudioMixer
         var frames = output.Length / AudioMix.Channels;
         var first = (long)Math.Round(elapsed * AudioMix.SampleRate);
 
+        // The parts of the elapsed clock where a sentence sounds, for the clips that become quieter then.
+        long down = (long)(DuckDown * AudioMix.SampleRate), up = (long)(DuckUp * AudioMix.SampleRate);
+        var sentences = _voices.Where(v => v.Clip.Speech)
+            .Select(v => (Start: (long)Math.Round((v.Clip.Time + v.StartDrift) * AudioMix.SampleRate), End: (long)Math.Round((v.Clip.Time + v.StartDrift + v.Clip.Duration) * AudioMix.SampleRate)))
+            .Where(s => s.Start < first + frames && s.End + up > first).ToArray();
+
         foreach (var voice in _voices)
         {
             var clip = voice.Clip;
             var length = voice.Samples.Length / AudioMix.Channels;
             if (length == 0) continue;
+            var ducks = !clip.Speech && clip.Duck < 1 && sentences.Length > 0;
             var start = (long)Math.Round((clip.Time + voice.StartDrift) * AudioMix.SampleRate);
             var held = drift - voice.StartDrift;
 
@@ -115,6 +129,18 @@ public sealed class AudioMixer
                 var gain = clip.Volume;
                 if (clip.FadeIn > 0) gain *= Math.Min(1, (double)position / AudioMix.SampleRate / clip.FadeIn);
                 if (clip.FadeOut > 0) gain *= Math.Clamp((clip.Duration - onTimeline) / clip.FadeOut, 0, 1);
+                if (ducks)
+                {
+                    // The clip goes down at the start of a sentence and comes up after its end.
+                    double quiet = 0;
+                    var at = first + i;
+                    foreach (var (from, to) in sentences)
+                    {
+                        if (at < from || at >= to + up) continue;
+                        quiet = Math.Max(quiet, at < to ? Math.Min(1, (double)(at - from) / down) : 1 - (double)(at - to) / up);
+                    }
+                    gain *= 1 - (1 - clip.Duck) * quiet;
+                }
 
                 for (var channel = 0; channel < AudioMix.Channels; channel++)
                 {

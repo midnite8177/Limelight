@@ -156,6 +156,8 @@ s.say("This presentation has a voice.", () => {
 - `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.
 - `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
 - The audio of each sentence goes into a cache, thus a sentence that did not change makes no speech again.
+- Music goes down under speech. While a sentence sounds, each other audio clip has 35 % of its volume, and it comes back after the sentence. `presentation({ duck: 0.2 })` sets that part, and `duck: 1` on a clip keeps its volume.
+- `presentation({ loudness: -16 })` gives the audio of the MP4 one loudness level, in LUFS. -16 is a usual value for a video on the web.
 - `examples/narrated.js` is a presentation of 15 seconds with four sentences.
 
 ## The library of parts

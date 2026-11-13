@@ -7,7 +7,8 @@ const colors = { text: "#ffffff", dim: "#9fb3c8", accent: "#b7f04a", second: "#3
 const show = (node, seconds = 0.5) => node.to({ opacity: 1 }, seconds);
 
 scene("narration", s => {
-  s.audio("assets/tune.m4a", { loop: true, volume: 0.12, fadeIn: 1, fadeOut: 1.5 });
+  // The music becomes quieter while a sentence sounds, and it comes back in each pause.
+  s.audio("assets/tune.m4a", { loop: true, volume: 0.4, fadeIn: 1, fadeOut: 1.5 });
 
   const title = s.text("Narration", { x: 960, y: 220, size: 150, bold: true, gradient: [colors.accent, colors.second], gradientAngle: 0, opacity: 0, blur: 30 });
   const code = s.text('s.say("The words set the timing.", () => {\n  s.play(title.to({ opacity: 1 }, 0.8));\n});',

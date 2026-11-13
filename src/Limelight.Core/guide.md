@@ -47,6 +47,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Give the audience time.** The MP4 does not wait at a mark. After the content of a scene is complete, add `s.wait(seconds)` with about one second for each three words on the screen.
 - **End each scene with `s.waitForInput()`.** A presenter then controls the pace of the live presentation.
 - **Use `s.say(sentence, () => { ... })` for a narrated video.** The speech sets the timing, the sentence shows as a caption, and the animations in the body run while the sentence sounds. Write short sentences.
+- **Add music with `s.audio("music.m4a", { loop: true, volume: 0.4 })`.** The music goes down while a sentence sounds, thus you do not set a low volume for the full video.
 - **Show a thing when the voice names it.** A cue in braces starts a function at that word: `s.say("First the {box} comes in, then the {arrow}.", { box: () => s.play(show(box)), arrow: () => s.play(show(arrow)) })`. This is better than `s.stagger` with a time that you estimate.
 - **Use `s.note(text)` for the presenter.** The audience does not see a note.
 - **A node belongs to its scene.** A scene starts empty. To show the same thing in two scenes, make it in each scene, or write a function that makes it.

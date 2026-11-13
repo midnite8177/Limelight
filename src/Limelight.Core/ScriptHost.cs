@@ -200,6 +200,12 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Note> _notes = [];
     private int _width = 1920, _height = 1080, _fps = 30;
     private double _perspective, _fadeIn, _fadeOut;
+    /// <summary>The volume of an audio clip while a sentence of a say call sounds, as a part of its volume.</summary>
+    public double Duck { get; private set; } = 0.35;
+
+    /// <summary>The loudness of the MP4 in LUFS, or zero for no change of the loudness.</summary>
+    public double Loudness { get; private set; }
+
     private string _transition = "";
     private double _transitionTime = 0.6, _moveTime = 0.6;
     // The transition that the scene before the current one asked for, to the current scene.
@@ -226,6 +232,10 @@ internal sealed class Recorder(string baseDirectory)
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
+        Duck = ScriptHost.Number(options, "duck", Duck);
+        Loudness = ScriptHost.Number(options, "loudness", Loudness);
+        if (Duck is < 0 or > 1) throw new ScriptException("The duck value must be from 0 to 1.");
+        if (Loudness is > 0 or < -70) throw new ScriptException("The loudness is in LUFS, which is a negative number such as -16.");
         _transition = Transition(options, _transition);
         _transitionTime = ScriptHost.Number(options, "transitionTime", _transitionTime);
         _moveTime = ScriptHost.Number(options, "moveTime", _moveTime);
@@ -378,6 +388,7 @@ internal sealed class Recorder(string baseDirectory)
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
+        Loudness = Loudness,
     };
 
     /// <summary>Makes sure that only one caption shows at a time: a caption stops where the subsequent caption starts.</summary>
@@ -595,8 +606,10 @@ public sealed class SceneRecorder
         double fadeIn = ScriptHost.Number(options, "fadeIn", 0), fadeOut = ScriptHost.Number(options, "fadeOut", 0);
         if (volume < 0 || fadeIn < 0 || fadeOut < 0)
             throw new ScriptException("The volume, the fadeIn and the fadeOut must be zero or more.");
+        var duck = ScriptHost.Number(options, "duck", _recorder.Duck);
+        if (duck is < 0 or > 1) throw new ScriptException("The duck value must be from 0 to 1.");
         return new AudioClip(source, Cursor, sourceStart, sourceEnd,
-            loop ? duration : Math.Min(duration, sourceEnd - sourceStart), loop, volume, fadeIn, fadeOut);
+            loop ? duration : Math.Min(duration, sourceEnd - sourceStart), loop, volume, fadeIn, fadeOut, Duck: duck);
     }
 
     public NodeHandle Ellipse(JsValue? options = null) => Ellipse(null, options);
@@ -714,7 +727,7 @@ public sealed class SceneRecorder
         if (audio is not null)
         {
             duration = Math.Round(MediaProbe.Audio(audio), 3);
-            var clip = new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0);
+            var clip = new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0, Speech: true);
             _recorder.AddAudio(clip);
             if (cues.Count > 0) words = SpeechTiming.WordStarts(text, AudioMixer.Decode(clip), AudioMix.SampleRate, AudioMix.Channels);
         }
