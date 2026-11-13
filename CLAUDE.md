@@ -103,6 +103,7 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 - `RemoteServer` in Core is the web server for a phone as the remote. Only the window thread uses the session: it gives the server the state and takes the commands from a queue. A new command must not read or write a file.
 - `TypeScript` in Core changes a `.ts` script to JavaScript with the TypeScript compiler, which it downloads and runs inside a script engine. The line of each result goes through the line map (`ScriptHost.MapLine`), thus a new place that reads a line of the script engine must use that map.
 - `ParallelFrames` in Core draws the frames of a render on more than one core, each with its own `FrameRenderer`. Draw code must thus keep no state that two renderers share. A test compares the frames of one renderer with the frames of many.
+- `src/Limelight.Svg` changes an SVG file into a PNG at record time. Only the command-line program and the tests refer to it, through `ScriptHost.SvgImages`, thus the player does not get the SVG library. A new format that only the record of a script needs goes the same way.
 - `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
 - A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.
 

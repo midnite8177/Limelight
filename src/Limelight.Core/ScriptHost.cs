@@ -17,6 +17,12 @@ public static partial class ScriptHost
     /// <summary>The source of the library of parts, which a script imports as "limelight/parts".</summary>
     public static string Parts() => Resource("parts.js");
 
+    /// <summary>
+    /// The service that changes an SVG file into a PNG file, or null. A program that records scripts sets it. The
+    /// live player does not, thus it does not hold the SVG library.
+    /// </summary>
+    public static ISvgImages? SvgImages { get; set; }
+
     /// <summary>A guide for an LLM or a person that writes a script: the procedure, the rules and the usual faults.</summary>
     public static string Guide() => Resource("guide.md");
 
@@ -654,6 +660,17 @@ public sealed class SceneRecorder
     internal NodeHandle Image(Node? parent, string path, JsValue? options)
     {
         var source = _recorder.AssetPath(path);
+        if (source.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            var images = ScriptHost.SvgImages ?? throw new ScriptException("This program cannot read an SVG file. Use the limelight program to record the script.");
+            // An SVG file has no pixels. The PNG has two pixels for each pixel of the node, thus the picture stays
+            // sharp when an animation makes the node larger.
+            var (natural, tall) = images.Size(source);
+            double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
+            var shown = !double.IsNaN(width) ? width / natural : !double.IsNaN(height) ? height / tall : 1;
+            var scale = Math.Clamp(shown * 2, 1, 4096 / Math.Max(natural, tall));
+            return Add(NodeKind.Image, "", options, images.ToPng(source, scale), new MediaInfo((int)Math.Round(natural), (int)Math.Round(tall), 0), parent);
+        }
         return Add(NodeKind.Image, "", options, source, MediaProbe.Image(source), parent);
     }
 

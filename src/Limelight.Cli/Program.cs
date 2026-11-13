@@ -79,6 +79,7 @@ public static class Cli
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
+        Limelight.Svg.SvgImages.Register();
         try
         {
             if (args is ["voices", ..])

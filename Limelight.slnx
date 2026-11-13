@@ -4,6 +4,7 @@
     <Project Path="src/Limelight.Core/Limelight.Core.csproj" />
     <Project Path="src/Limelight.Player/Limelight.Player.csproj" />
     <Project Path="src/Limelight.Preview/Limelight.Preview.csproj" />
+    <Project Path="src/Limelight.Svg/Limelight.Svg.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Limelight.Tests/Limelight.Tests.csproj" />

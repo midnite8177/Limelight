@@ -9,6 +9,16 @@ namespace Limelight.Core;
 /// <summary>The size and the duration of a media file. An image has a duration of zero.</summary>
 public sealed record MediaInfo(int Width, int Height, double Duration);
 
+/// <summary>Changes an SVG file, which has shapes and no pixels, into a PNG file.</summary>
+public interface ISvgImages
+{
+    /// <summary>The width and the height of the SVG file in its own units.</summary>
+    (double Width, double Height) Size(string path);
+
+    /// <summary>Writes a PNG of the SVG file with a number of pixels for each unit, and returns its path.</summary>
+    string ToPng(string path, double scale);
+}
+
 public static class MediaProbe
 {
     public static MediaInfo Image(string path)

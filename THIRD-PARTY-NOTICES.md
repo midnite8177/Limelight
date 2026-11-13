@@ -13,6 +13,10 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | Concentus.Oggfile | MIT | https://github.com/lostromb/concentus.oggfile |
 | SharpZipLib | MIT | https://github.com/icsharpcode/SharpZipLib |
 | QRCoder | MIT | https://github.com/Shane32/QRCoder |
+| Svg.Skia, with Svg.Model, Svg.Animation, Svg.SceneGraph and ShimSkiaSharp | MIT | https://github.com/wieslawsoltes/Svg.Skia. Only the command-line program contains it. |
+| Svg.Custom | Microsoft Public License | https://github.com/wieslawsoltes/Svg.Skia. Only the command-line program contains it. |
+| ExCSS | MIT | https://github.com/TylerBrinks/ExCSS. Only the command-line program contains it. |
+| HarfBuzzSharp, with the HarfBuzz library | MIT | https://github.com/mono/SkiaSharp. Only the command-line program contains it. |
 | ppy.SDL3-CS, with the SDL3 library | MIT, and zlib for SDL3 | https://github.com/ppy/SDL3-CS |
 | Inter, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/Inter-LICENSE.txt` |
 | JetBrains Mono, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/JetBrainsMono-LICENSE.txt` |

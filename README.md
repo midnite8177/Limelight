@@ -217,6 +217,15 @@ const back = s.shader(`
 - Shader code that is not correct is an error with the message of the shader compiler and the line of the script.
 - `examples/shader.js` has a background of waves.
 
+## SVG files
+
+`s.image("logo.svg", { width: 600 })` shows an SVG file. An SVG file has shapes and no pixels, thus it is sharp at each size.
+
+- With no size, the image has the size of the SVG file in its own units.
+- Limelight changes the file into a PNG with two pixels for each pixel of the node, thus the picture stays sharp when an animation makes the node two times larger.
+- A bundle holds that PNG. The live player thus has no SVG code, and its size does not change.
+- An animation in an SVG file does not play.
+
 ## Springs and curves
 
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
