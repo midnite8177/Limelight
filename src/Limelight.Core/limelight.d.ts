@@ -325,6 +325,8 @@ interface Group extends SceneNode {
   codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a formula in the LaTeX language: s.formula("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", { size: 80 }). In a JavaScript text, write each backslash two times, or use String.raw. The size is the size of the text of the formula in pixels, with a default of 64, and the fill is its color. The formula is an image node, thus it has the options and the animations of an image. */
+  formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
   line(options?: LineOptions): SceneNode;
@@ -358,6 +360,8 @@ interface Scene {
   ellipse(options?: ShapeOptions): SceneNode;
   /** Adds a terminal that plays a session, and moves the cursor to the end of the session. The session is a list of steps: "$ ls" or { type: "ls" } types a command, a text or { print: "done", color: "#3fb950" } prints lines, { wait: 1 } waits, and { clear: true } makes the terminal empty. The session can also be the path of a file that the asciinema program recorded. The terminal is text, thus it is sharp at each size. */
   terminal(session: TerminalStep[] | string, options?: TerminalOptions): Group;
+  /** Adds a formula in the LaTeX language: s.formula("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", { size: 80 }). In a JavaScript text, write each backslash two times, or use String.raw. The size is the size of the text of the formula in pixels, with a default of 64, and the fill is its color. The formula is an image node, thus it has the options and the animations of an image. */
+  formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */

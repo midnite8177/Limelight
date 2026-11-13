@@ -660,6 +660,24 @@ public sealed class SceneRecorder
     internal NodeHandle Rect(Node? parent, JsValue? options) => Add(NodeKind.Rect, "", options, parent: parent);
 
     /// <summary>
+    /// Adds a formula in the LaTeX language, such as E = mc^2. The formula is an image node: Limelight makes an SVG
+    /// picture of the formula and shows it as an image.
+    /// </summary>
+    public NodeHandle Formula(string tex, JsValue? options = null) => Formula(null, tex, options);
+
+    internal NodeHandle Formula(Node? parent, string tex, JsValue? options)
+    {
+        var size = ScriptHost.Number(options, "size", 64);
+        var fill = ScriptHost.Text(options, "fill", "#ffffff");
+        if (size <= 0) throw new ScriptException("formula() needs a size of more than zero.");
+        Color(fill);
+        string file;
+        // The first formula loads the formula library, and can download it.
+        using (_recorder.TimeLimit.Pause()) file = Limelight.Core.Formula.ToSvgFile(tex, size, fill, ScriptHost.Flag(options, "inline", false));
+        return Image(parent, file, options);
+    }
+
+    /// <summary>
     /// Adds a terminal that plays a session: a list of steps, or a file that the asciinema program recorded. The
     /// terminal is a group with a panel and one text node for each line, thus the text is sharp at each size. The
     /// call moves the cursor to the end of the session.
@@ -1597,6 +1615,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Ellipse(JsValue? options = null) => _scene.Ellipse(Node, options);
 
     public NodeHandle Shader(string code, JsValue? options = null) => _scene.Shader(Node, code, options);
+
+    public NodeHandle Formula(string tex, JsValue? options = null) => _scene.Formula(Node, tex, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 

@@ -54,6 +54,7 @@ limelight preview examples/parts.js            # six scenes from the library of 
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands
+limelight preview examples/formula.js          # a formula in the LaTeX language
 limelight present examples/quiz.js             # a quiz with a score: press the key of an answer
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
@@ -266,6 +267,19 @@ const back = s.shader(`
 - A shader runs on the processor, thus Limelight draws it at half of its size and scales the result. A smooth shader does not show that. Run `limelight bench` on a script with a shader, to make sure that the live player has no late frame.
 - Shader code that is not correct is an error with the message of the shader compiler and the line of the script.
 - `examples/shader.js` has a background of waves.
+
+## Formulas
+
+```js
+s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
+```
+
+- `s.formula(tex, options)` adds a formula in the LaTeX language. `size` is the size of its text in pixels, with a default of 64, and `fill` is its color. `inline: true` gives the small form of a formula in a line of text.
+- Write the formula with `String.raw`, thus each backslash stays as it is. In a usual JavaScript text, write each backslash two times.
+- A formula is an image node. It goes into a container, and it has the animations of an image.
+- A formula that is not correct is an error with the message of the formula library and the line of the script.
+- The MathJax library does the work. On the first formula, Limelight downloads it from the npm registry, 8.5 MB, makes sure that its hash is correct, and keeps it in a cache. Limelight runs it inside a script engine of its own. A script with no formula needs no download.
+- `examples/formula.js` has a formula with its steps.
 
 ## SVG files
 

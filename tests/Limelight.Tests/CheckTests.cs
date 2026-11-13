@@ -240,9 +240,11 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("shader.js")]
     [InlineData("terminal.js")]
     [InlineData("quiz.js")]
+    [InlineData("formula.js")]
     public void Each_example_has_no_fault(string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");
+        Limelight.Svg.SvgImages.Register();
         var timeline = ScriptHost.Record(File.ReadAllText(Path.Combine(folder, name)), folder, typeScript: TypeScript.IsTypeScript(name));
 
         Assert.Empty(Checker.Check(timeline));

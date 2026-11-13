@@ -68,8 +68,11 @@ public static unsafe class PreviewWindow
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_AUDIO)) throw Failure("start SDL");
 
         var (windowWidth, windowHeight) = WindowSize(session.Timeline);
+        // A presentation with no presenter view opens on the full display. A window that opens at its usual size
+        // and then changes to the full display does not get the keyboard on macOS until a click.
         var window = SDL_CreateWindow(name, windowWidth, windowHeight,
-            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY);
+            SDL_WindowFlags.SDL_WINDOW_RESIZABLE | SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY
+            | (present && !presenter ? SDL_WindowFlags.SDL_WINDOW_FULLSCREEN : 0));
         if (window == null) throw Failure("open the window");
         var renderer = SDL_CreateRenderer(window, (byte*)null);
         if (renderer == null) throw Failure("make the renderer");
