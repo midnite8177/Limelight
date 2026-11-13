@@ -144,6 +144,9 @@ public sealed class Node
     /// <summary>True if a line node has an arrow head at its end.</summary>
     public bool Arrow { get; init; }
 
+    /// <summary>The parts of a text node that have their own color or weight. They do not overlap.</summary>
+    public IReadOnlyList<TextSpan> Spans { get; init; } = [];
+
     /// <summary>True if a text node with no font file uses the monospace typeface, for code.</summary>
     public bool Mono { get; init; }
 

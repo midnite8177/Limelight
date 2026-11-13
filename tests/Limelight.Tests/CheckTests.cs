@@ -231,6 +231,7 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("look.js")]
     [InlineData("narrated.js")]
     [InlineData("layout.js")]
+    [InlineData("code.js")]
     public void Each_example_has_no_fault(string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");

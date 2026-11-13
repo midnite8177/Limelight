@@ -31,7 +31,8 @@ public static class Bundle
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
         NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
-        string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, Dictionary<string, TrackData> Tracks);
+        string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, List<TextSpan>? Spans,
+        Dictionary<string, TrackData> Tracks);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
@@ -161,7 +162,8 @@ public static class Bundle
                 node.Only, node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth,
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,
                 node.Parent is null && node.Camera is null,
-                node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur, Tracks(node));
+                node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur,
+                node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node));
         }
 
         static Dictionary<string, TrackData> Tracks(Node node) => node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
@@ -238,6 +240,7 @@ public static class Bundle
                 Radial = node.Radial,
                 Shadow = node.Shadow,
                 BackdropBlur = node.BackdropBlur,
+                Spans = node.Spans ?? [],
                 Parent = node.Parent is { } parent ? earlier[parent] : null,
                 Text = node.Text ?? "",
                 Width = node.Width,

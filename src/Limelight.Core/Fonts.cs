@@ -23,14 +23,17 @@ public static class Fonts
     public static SKTypeface Mono(bool bold = false) => bold ? MonoBold.Value : MonoRegular.Value;
 
     /// <summary>Makes the font of a text node at its size.</summary>
-    public static SKFont For(Node node)
+    public static SKFont For(Node node) => For(node, node.Bold);
+
+    /// <summary>Makes the font of a text node at its size, in the regular weight or in the bold weight.</summary>
+    public static SKFont For(Node node, bool bold)
     {
-        if (node.Font.Length == 0) return new SKFont(node.Mono ? Mono(node.Bold) : Default(node.Bold), (float)node.Size);
+        if (node.Font.Length == 0) return new SKFont(node.Mono ? Mono(bold) : Default(bold), (float)node.Size);
 
         var typeface = Files.GetOrAdd(node.Font, path => SKTypeface.FromFile(path)
             ?? throw new ScriptException($"Limelight cannot read the font \"{path}\"."));
         // A font file holds one weight, thus Skia makes the bold form of its shapes.
-        return new SKFont(typeface, (float)node.Size) { Embolden = node.Bold };
+        return new SKFont(typeface, (float)node.Size) { Embolden = bold };
     }
 
     private static SKTypeface Embedded(string name)

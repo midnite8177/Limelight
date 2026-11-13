@@ -44,6 +44,7 @@ limelight preview examples/templated.js        # scenes from templates in a shar
 limelight preview examples/camera.js           # a camera that goes across a large diagram
 limelight preview examples/look.js             # gradients, shadows and blur
 limelight preview examples/layout.js           # rows, columns and a card with no pixel positions
+limelight preview examples/code.js             # code with syntax colors in three languages
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -98,6 +99,8 @@ scene("intro", s => {
 - `gradient: ["#b7f04a", "#3fa7d6"]` fills a rectangle, an ellipse, a text or a line with a gradient. `gradientAngle` sets its direction, and `radial: true` makes it go from the center to the edge. `presentation({ background: ["#0b1020", "#1b2a4a"] })` gives a gradient background.
 - `shadow: { y: 12, blur: 30, opacity: 0.5 }` puts a shadow below a node. A shadow with a color and no offset is a glow.
 - An animation of `blur` from 20 to 0 brings a node into focus. `backdropBlur: 28` on a rectangle with a low opacity makes the picture below it soft, for a panel of frosted glass.
+- `s.code(source, { language: "csharp" })` adds code with syntax colors, in the monospace typeface. The languages are `js`, `ts`, `csharp`, `python` and `json`. A `theme` option replaces the color of a token kind.
+- `spans: [{ start: 0, end: 5, fill: "#ffb000", bold: true }]` gives a part of a text node its own color or weight.
 - `s.row(options, body)`, `s.column(options, body)` and `s.grid(options, body)` are layout containers. The body adds the nodes, and a node in a container needs no `x` and no `y`. The options are `gap`, `padding`, `align`, a fixed `width` or `height` with `justify`, `columns` for a grid, and a `background` rectangle that gets the size of the container. A container can hold a container. `examples/layout.js` has no pixel position for its content.
 - `node.box()` gives the box of a node in the space of its parent, and `node.sceneBox()` in the space of the scene. A line between two nodes uses the scene boxes. `s.width` and `s.height` are the size of the frame.
 - `s.camera` is the camera of the scene. `s.play(s.camera.to({ x: 400, y: 300, zoom: 2 }, 1))` puts that point of the scene at the center of the frame, at two times its size. The camera also has a `rotation`. A node with `fixed: true`, such as a heading, keeps its place while the camera moves.

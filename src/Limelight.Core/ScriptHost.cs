@@ -333,6 +333,25 @@ public sealed class SceneRecorder
 
     internal NodeHandle Text(Node? parent, string text, JsValue? options) => Add(NodeKind.Text, text, options, parent: parent);
 
+    /// <summary>
+    /// Adds a text node of code in the monospace typeface, aligned to the left, with syntax colors for a language.
+    /// </summary>
+    public NodeHandle Code(string code, JsValue? options = null) => Code(null, code, options);
+
+    internal NodeHandle Code(Node? parent, string code, JsValue? options)
+    {
+        var theme = new Dictionary<string, string>();
+        if (options is not null && options.IsObject() && options.AsObject().Get("theme") is { } colors && colors.IsObject())
+            foreach (var (key, value) in colors.AsObject().GetOwnProperties())
+            {
+                if (!Syntax.Theme.ContainsKey(key.ToString()))
+                    throw new ScriptException($"The theme has no color with the name \"{key}\". Use {string.Join(", ", Syntax.Theme.Keys)}.");
+                theme[key.ToString()] = TypeConverter.ToString(value.Value);
+                Color(theme[key.ToString()]);
+            }
+        return Add(NodeKind.Text, code, options, parent: parent, code: (ScriptHost.Text(options, "language", "js"), theme));
+    }
+
     internal NodeHandle Rect(Node? parent, JsValue? options) => Add(NodeKind.Rect, "", options, parent: parent);
 
     internal NodeHandle Ellipse(Node? parent, JsValue? options) => Add(NodeKind.Ellipse, "", options, parent: parent);
@@ -557,6 +576,26 @@ public sealed class SceneRecorder
 
     internal static SKColor Color(string text) => ScriptHost.Color(text);
 
+    /// <summary>Reads the spans option of a text node: a list of objects with start, end, fill and bold.</summary>
+    private static TextSpan[] Spans(JsValue? options, string text)
+    {
+        if (options is null || !options.IsObject() || options.AsObject().Get("spans") is not { } list || !list.IsArray()) return [];
+        if (ScriptHost.Number(options, "width", 0) > 0)
+            throw new ScriptException("A text node with spans cannot have a width, because a line that goes on to a new line changes the positions in the text.");
+        var spans = list.AsArray().Select(item =>
+        {
+            var (start, end) = ((int)ScriptHost.Number(item, "start", -1), (int)ScriptHost.Number(item, "end", -1));
+            if (start < 0 || end <= start || end > text.Length)
+                throw new ScriptException($"A span needs a start and an end in the text, with the end after the start. The text has {text.Length} characters.");
+            var fill = ScriptHost.Text(item, "fill", "");
+            if (fill.Length > 0) Color(fill);
+            return new TextSpan(start, end, fill.Length > 0 ? fill : null, ScriptHost.Flag(item, "bold", false));
+        }).OrderBy(span => span.Start).ToArray();
+        for (var i = 1; i < spans.Length; i++)
+            if (spans[i].Start < spans[i - 1].End) throw new ScriptException("Two spans of a text node cannot hold the same character.");
+        return spans;
+    }
+
     /// <summary>Reads the shadow option: an object with x, y, blur, color and opacity, each with a default.</summary>
     private static Shadow? Shadow(JsValue? options)
     {
@@ -567,7 +606,8 @@ public sealed class SceneRecorder
             color, Math.Clamp(ScriptHost.Number(value, "opacity", 0.5), 0, 1));
     }
 
-    private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null)
+    private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null,
+        (string Language, Dictionary<string, string> Theme)? code = null)
     {
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
         if (media is not null)
@@ -649,15 +689,16 @@ public sealed class SceneRecorder
             Arrow = ScriptHost.Flag(options, "arrow", false),
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
-            Mono = ScriptHost.Flag(options, "mono", false),
-            Align = (kind == NodeKind.Text ? ScriptHost.Text(options, "align", "center") : "center") switch
+            Spans = code is { } syntax ? Syntax.Spans(text, syntax.Language, syntax.Theme) : kind == NodeKind.Text ? Spans(options, text) : [],
+            Mono = ScriptHost.Flag(options, "mono", code is not null),
+            Align = (kind == NodeKind.Text ? ScriptHost.Text(options, "align", code is not null ? "left" : "center") : "center") switch
             {
                 "center" => TextAlign.Center,
                 "left" => TextAlign.Left,
                 "right" => TextAlign.Right,
                 var other => throw new ScriptException($"The align \"{other}\" is not valid. Use left, center or right."),
             },
-            LineHeight = ScriptHost.Number(options, "lineHeight", 1.25),
+            LineHeight = ScriptHost.Number(options, "lineHeight", code is not null ? 1.5 : 1.25),
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));
@@ -843,6 +884,8 @@ public sealed class GroupHandle : NodeHandle
     }
 
     public NodeHandle Text(string text, JsValue? options = null) => _scene.Text(Node, text, options);
+
+    public NodeHandle Code(string code, JsValue? options = null) => _scene.Code(Node, code, options);
 
     public NodeHandle Rect(JsValue? options = null) => _scene.Rect(Node, options);
 

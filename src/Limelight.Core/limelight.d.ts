@@ -153,6 +153,16 @@ interface TextOptions extends NodeOptions, GradientOptions {
   width?: number;
   /** The distance between lines, as a multiple of the size. The default is 1.25. */
   lineHeight?: number;
+  /** Parts of the text with their own color or weight. The start and the end are positions in the text, and the end is not a part of the span. A text with spans cannot have a width. */
+  spans?: { start: number; end: number; fill?: string; bold?: boolean }[];
+}
+
+/** The options of a code node. It is a text node in the monospace typeface, aligned to the left, with a line height of 1.5. */
+interface CodeOptions extends TextOptions {
+  /** The language for the syntax colors: "js", "ts", "csharp", "python" or "json". The default is "js". */
+  language?: "js" | "ts" | "javascript" | "typescript" | "csharp" | "cs" | "python" | "py" | "json";
+  /** Colors that replace the default colors of the token kinds. */
+  theme?: { keyword?: string; string?: string; number?: string; comment?: string; function?: string; type?: string };
 }
 
 /** With no size, the node has the size of the file. With only a width or only a height, the other side keeps the shape. */
@@ -245,6 +255,8 @@ interface ContainerOptions extends NodeOptions {
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
   text(text: string, options?: TextOptions): TextNode;
+  /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
+  code(code: string, options?: CodeOptions): TextNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   line(options?: LineOptions): SceneNode;
@@ -270,6 +282,8 @@ interface Scene {
   /** The camera of the scene: s.play(s.camera.to({ x: 400, y: 300, zoom: 2 }, 1)). A node with fixed: true does not follow it. */
   camera: Camera;
   text(text: string, options?: TextOptions): TextNode;
+  /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
+  code(code: string, options?: CodeOptions): TextNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */
