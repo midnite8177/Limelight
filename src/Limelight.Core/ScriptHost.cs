@@ -200,6 +200,10 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Note> _notes = [];
     private int _width = 1920, _height = 1080, _fps = 30;
     private double _perspective, _fadeIn, _fadeOut;
+    private string _transition = "";
+    private double _transitionTime = 0.6, _moveTime = 0.6;
+    // The transition that the scene before the current one asked for, to the current scene.
+    private (string Name, double Time) _pending = ("", 0);
     private string _background = "#000000";
     private string[] _backgroundGradient = [];
     private double _backgroundAngle = 90;
@@ -222,6 +226,10 @@ internal sealed class Recorder(string baseDirectory)
         _fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn);
         _fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
+        _transition = Transition(options, _transition);
+        _transitionTime = ScriptHost.Number(options, "transitionTime", _transitionTime);
+        _moveTime = ScriptHost.Number(options, "moveTime", _moveTime);
+        if (_transitionTime <= 0 || _moveTime <= 0) throw new ScriptException("The transitionTime and the moveTime must be more than zero.");
         if (_perspective < 0) throw new ScriptException("The perspective must be zero or more.");
         if (_width <= 0 || _height <= 0 || _fps <= 0)
             throw new ScriptException("The width, the height, and the fps must be more than zero.");
@@ -244,14 +252,35 @@ internal sealed class Recorder(string baseDirectory)
         return File.Exists(full) ? full : throw new ScriptException($"The asset \"{path}\" does not exist. Limelight looked for {full}.");
     }
 
+    /// <summary>Reads the transition option. The value "none" gives no transition.</summary>
+    private static string Transition(JsValue? options, string fallback)
+    {
+        var name = ScriptHost.Text(options, "transition", fallback);
+        if (name == "none") return "";
+        return name.Length == 0 || Scene.Transitions.Contains(name)
+            ? name
+            : throw new ScriptException($"The transition \"{name}\" does not exist. Use none, {string.Join(", ", Scene.Transitions)}.");
+    }
+
     public SceneRecorder StartScene(string name, JsValue? options, int line)
     {
         double fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn), fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (fadeIn < 0 || fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut of a scene must be zero or more.");
+        double transitionTime = ScriptHost.Number(options, "transitionTime", _transitionTime), moveTime = ScriptHost.Number(options, "moveTime", _moveTime);
+        if (transitionTime <= 0 || moveTime <= 0) throw new ScriptException("The transitionTime and the moveTime of a scene must be more than zero.");
+        var leave = Transition(options, _transition);
+        // A transition shows the two scenes at the same time, thus the scenes do not also fade to the background.
+        var arrive = _scenes.Count > 0 ? _pending : ("", 0);
+        if (arrive.Name.Length > 0) fadeIn = 0;
+        if (leave.Length > 0) fadeOut = 0;
         var camera = new Node { Kind = NodeKind.Group, Width = _width, Height = _height };
         camera.Tracks[Node.X] = new Track(_width / 2.0);
         camera.Tracks[Node.Y] = new Track(_height / 2.0);
-        return new SceneRecorder(this, name, _cursor, camera) { FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line };
+        return new SceneRecorder(this, name, _cursor, camera)
+        {
+            FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line, MoveTime = moveTime,
+            Arrive = arrive, Leave = (leave, leave.Length > 0 ? transitionTime : 0),
+        };
     }
 
     public void EndScene(SceneRecorder scene)
@@ -262,7 +291,13 @@ internal sealed class Recorder(string baseDirectory)
         for (var i = 0; i < _marks.Count; i++)
             if (_marks[i] is { Kind: MarkKind.Jump } jump && jump.Time == scene.Cursor && jump.Time > scene.Start)
                 _marks[i] = jump with { Time = end };
-        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine });
+        if (_scenes.Count > 0) MoveSharedNodes(_scenes[^1], scene);
+        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes)
+        {
+            FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine,
+            Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time,
+        });
+        _pending = scene.Leave;
         _cursor = end;
         // A caption with no duration stops at the end of its scene.
         _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = end } : c));
@@ -276,6 +311,47 @@ internal sealed class Recorder(string baseDirectory)
 
     /// <summary>The place in the script of the code that runs now.</summary>
     public (int Line, string Origin) Location() => ScriptHost.Locate(Engine.Advanced.StackTrace);
+
+    /// <summary>
+    /// Makes each node that shares its name with a node of the scene before it move from the place of that node.
+    /// The node starts with the position, the size and the color of the other node, and it gets its own values in
+    /// the move time. A node that the script made after the start of its scene does not move.
+    /// </summary>
+    private void MoveSharedNodes(Scene before, SceneRecorder scene)
+    {
+        // The values of the other node are its values after its last animation.
+        var last = before.End;
+        double from = scene.Start, to = scene.Start + scene.MoveTime;
+        foreach (var node in scene.Nodes.Where(n => n.Id.Length > 0 && n.Start == scene.Start))
+        {
+            if (before.Nodes.LastOrDefault(n => n.Id == node.Id && n.Kind == node.Kind) is not { } other) continue;
+            SkiaSharp.SKRect old = SceneBox(other, before.Nodes, last), box = SceneBox(node, scene.Nodes, from);
+            Move(Node.X, node.Value(Node.X, from) + old.MidX - box.MidX);
+            Move(Node.Y, node.Value(Node.Y, from) + old.MidY - box.MidY);
+            if (old.Height > 1 && box.Height > 1) Move(Node.Scale, node.Value(Node.Scale, from) * old.Height / box.Height);
+            foreach (var color in (string[])[Node.FillRed, Node.FillGreen, Node.FillBlue])
+                if (node.Tracks.ContainsKey(color) && other.Tracks.ContainsKey(color)) Move(color, other.Value(color, last));
+
+            void Move(string track, double start)
+            {
+                var own = node.Value(track, from);
+                if (Math.Abs(start - own) > 1e-6) node.Tracks[track].Add(new Segment(from, to, start, own, "easeInOutCubic"));
+            }
+        }
+    }
+
+    /// <summary>The box of a node in the space of its scene at a time.</summary>
+    private static SkiaSharp.SKRect SceneBox(Node node, IReadOnlyList<Node> all, double time)
+    {
+        // The layout gives the box at the first position of the node, with no scale.
+        var box = Layout.Box(node, all, time);
+        box.Offset((float)(node.Value(Node.X, time) - node.Tracks[Node.X].Initial), (float)(node.Value(Node.Y, time) - node.Tracks[Node.Y].Initial));
+        var scale = (float)node.Value(Node.Scale, time);
+        box = SkiaSharp.SKRect.Create(box.MidX - box.Width * scale / 2, box.MidY - box.Height * scale / 2, box.Width * scale, box.Height * scale);
+        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
+            box.Offset((float)parent.Value(Node.X, time), (float)parent.Value(Node.Y, time));
+        return box;
+    }
 
     public void AddMark(Mark mark) => _marks.Add(mark);
 
@@ -348,6 +424,10 @@ public sealed class SceneRecorder
     internal double FadeIn { get; init; }
     internal double FadeOut { get; init; }
     internal int ScriptLine { get; init; }
+    internal double MoveTime { get; init; }
+    /// <summary>The transition from the scene before this one, and the transition to the scene after this one.</summary>
+    internal (string Name, double Time) Arrive { get; init; }
+    internal (string Name, double Time) Leave { get; init; }
     internal List<Node> Nodes { get; } = [];
     internal List<AudioClip> NodeAudio { get; } = [];
     internal List<Caption> Captions { get; } = [];
@@ -792,6 +872,7 @@ public sealed class SceneRecorder
         {
             Line = line,
             Origin = origin,
+            Id = ScriptHost.Text(options, "id", ""),
             Kind = kind,
             Parent = parent,
             Camera = parent is null && !ScriptHost.Flag(options, "fixed", false) ? CameraNode : null,

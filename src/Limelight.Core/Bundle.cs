@@ -33,7 +33,8 @@ public static class Bundle
         NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
         string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, List<TextSpan>? Spans,
         Dictionary<string, TrackData> Tracks);
-    private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes);
+    private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes,
+        string? Transition = null, double TransitionTime = 0);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
@@ -181,7 +182,7 @@ public static class Bundle
 
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
             timeline.BackgroundGradient.Count > 0 ? [.. timeline.BackgroundGradient] : null, timeline.BackgroundAngle, timeline.Perspective,
-            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
+            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))], s.Transition.Length > 0 ? s.Transition : null, s.TransitionTime))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions],
@@ -277,7 +278,7 @@ public static class Bundle
             {
                 var nodes = new List<Node>();
                 var camera = Camera(s);
-                return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes, camera))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut, Camera = camera };
+                return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes, camera))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut, Camera = camera, Transition = s.Transition ?? "", TransitionTime = s.TransitionTime };
             })],
             data.Marks ?? [])
         {

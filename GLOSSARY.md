@@ -17,6 +17,8 @@
 - **Audio clip.** One sound on the timeline, from an audio file or from the audio of a video file. Avoid: sound, track.
 - **Mix.** The one audio stream that the encoder makes from all the audio clips.
 - **Narration.** The speech of a presentation. A say call makes the speech of one sentence, its caption and its timing. Avoid: voice-over.
+- **Transition.** The change from one scene to the scene that follows, in which the two scenes show at the same time: dissolve, push, wipe or zoom. Avoid: effect, animation between scenes.
+- **Shared node.** A node with an id that a node of the scene before also has. It moves from the place of that other node. Avoid: magic move, morph.
 - **Note.** A text for the presenter, from a note call. Only the presenter view shows it. Avoid: speaker note, comment.
 - **Presenter view.** A second window of the live player for the presenter: the current frame, the note, the scene that follows, the time and the state of the playback. Avoid: presenter mode, notes window.
 - **Scene overview.** A picture of all scenes in a grid. The presenter selects a scene there to go to it. Avoid: slide sorter, grid view.

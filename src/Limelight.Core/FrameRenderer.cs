@@ -76,8 +76,27 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         }
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
+        var part = scene.TransitionTime > 0 ? (time - scene.Start) / scene.TransitionTime : 1;
+        if (scene.Transition.Length > 0 && part < 1 && Before(scene) is { } before)
+            DrawTransition(before, scene, time, drift, Easing.Named("easeInOutCubic")(Math.Max(0, part)));
+        else
+            DrawScene(scene, time, drift, 1);
+        if (ShowCaptions && _timeline.CaptionAt(time) is { } caption) DrawCaption(caption);
+        _canvas.Flush();
+    }
+
+    private Scene? Before(Scene scene)
+    {
+        for (var i = 1; i < _timeline.Scenes.Count; i++)
+            if (ReferenceEquals(_timeline.Scenes[i], scene)) return _timeline.Scenes[i - 1];
+        return null;
+    }
+
+    /// <summary>Draws the nodes of a scene, with the fades of the scene and one more opacity.</summary>
+    private void DrawScene(Scene scene, double time, double drift, double opacity)
+    {
         var roots = scene.Nodes.Where(n => n.Parent is null);
-        var fade = scene.Opacity(time);
+        var fade = scene.Opacity(time) * opacity;
         if (fade >= 1)
         {
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
@@ -90,8 +109,57 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
             _canvas.Restore();
         }
-        if (ShowCaptions && _timeline.CaptionAt(time) is { } caption) DrawCaption(caption);
-        _canvas.Flush();
+    }
+
+    /// <summary>
+    /// Draws the transition between two scenes: the last frame of the scene before, together with the scene at the
+    /// time. The background is the same for the two, thus only the nodes move.
+    /// </summary>
+    /// <param name="part">The part of the transition that is complete, from 0 to 1.</param>
+    private void DrawTransition(Scene before, Scene scene, double time, double drift, double part)
+    {
+        var last = Math.Max(before.Start, before.End - 1.0 / _timeline.Fps);
+        float width = _timeline.Width, height = _timeline.Height, done = (float)part;
+        switch (scene.Transition)
+        {
+            case "push":
+                // The scene before goes out to the left, and the scene comes in from the right.
+                _canvas.Save();
+                _canvas.Translate(-done * width, 0);
+                DrawScene(before, last, drift, 1);
+                _canvas.Translate(width, 0);
+                DrawScene(scene, time, drift, 1);
+                _canvas.Restore();
+                break;
+            case "wipe":
+                // An edge moves from the left to the right. The scene shows on the left of the edge.
+                _canvas.Save();
+                _canvas.ClipRect(new SKRect(done * width, 0, width, height));
+                DrawScene(before, last, drift, 1);
+                _canvas.Restore();
+                _canvas.Save();
+                _canvas.ClipRect(new SKRect(0, 0, done * width, height));
+                DrawScene(scene, time, drift, 1);
+                _canvas.Restore();
+                break;
+            case "zoom":
+                // The scene before becomes larger and goes out, and the scene comes in from a smaller size.
+                Scaled(1 + 0.25f * done, () => DrawScene(before, last, drift, 1 - part));
+                Scaled(0.8f + 0.2f * done, () => DrawScene(scene, time, drift, part));
+                break;
+            default:
+                DrawScene(before, last, drift, 1 - part);
+                DrawScene(scene, time, drift, part);
+                break;
+        }
+
+        void Scaled(float scale, Action draw)
+        {
+            _canvas.Save();
+            _canvas.Scale(scale, scale, width / 2, height / 2);
+            draw();
+            _canvas.Restore();
+        }
     }
 
     /// <summary>Draws a caption at the bottom center, as white text on a dark box.</summary>

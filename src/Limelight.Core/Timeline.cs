@@ -109,6 +109,12 @@ public sealed class Node
     /// <summary>The file and the line that made the node, if that code is in a file that the script imports. If not, an empty text.</summary>
     public string Origin { get; init; } = "";
 
+    /// <summary>
+    /// The name that the node shares with a node of the scene before its scene, or an empty text. A node with such
+    /// a name moves from the place of that other node at the start of its scene.
+    /// </summary>
+    public string Id { get; init; } = "";
+
     public string Text { get; init; } = "";
     /// <summary>The width of the node. For a text node, it is the width where the text goes on to a new line, or zero.</summary>
     public double Width { get; init; }
@@ -233,6 +239,18 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
 {
     /// <summary>The line of the script where the scene starts, or zero. A bundle does not hold it.</summary>
     public int Line { get; init; }
+
+    /// <summary>
+    /// The transition from the scene before this one: dissolve, push, wipe or zoom, or an empty text for none. The
+    /// transition shows the last frame of that scene together with the start of this scene.
+    /// </summary>
+    public string Transition { get; init; } = "";
+
+    /// <summary>The duration of the transition at the start of this scene, in seconds.</summary>
+    public double TransitionTime { get; init; }
+
+    /// <summary>The names of the transitions.</summary>
+    public static readonly IReadOnlyList<string> Transitions = ["dissolve", "push", "wipe", "zoom"];
 
     /// <summary>The time at the start of the scene in which the scene fades in from the background color.</summary>
     public double FadeIn { get; init; }

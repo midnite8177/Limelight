@@ -49,6 +49,7 @@ limelight preview examples/layout.js           # rows, columns and a card with n
 limelight preview examples/code.js             # code with syntax colors in three languages
 limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
+limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -175,6 +176,26 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 - The arrows of a diagram find their own path: a straight line between two boxes in one row or one column, and a line with corners between other boxes.
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
+
+## Moves between scenes
+
+```js
+scene("title", { transition: "push" }, s => {
+  s.text("Limelight", { id: "title", x: 960, y: 480, size: 220 });
+  s.wait(2);
+});
+scene("points", s => {
+  s.text("Limelight", { id: "title", x: 230, y: 120, size: 72 });
+  // ...
+});
+```
+
+- A transition is an option of the scene that it leaves. It shows the last frame of that scene together with the start of the scene that follows. The transitions are `dissolve`, `push`, `wipe` and `zoom`, and `transitionTime` sets the duration, with a default of 0.6 seconds.
+- `presentation({ transition: "dissolve" })` sets the transition of each scene. `scene("a", { transition: "none" }, ...)` gives one scene no transition.
+- A scene with a transition has no fade out, and the scene that follows has no fade in.
+- A node with an `id` moves from the node with the same `id` in the scene before. At the start of its scene it has the position, the size and the color of that other node, and it gets its own values in the `moveTime`, with a default of 0.6 seconds. Use it for a title or a picture that stays while its scene changes.
+- A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
+- `examples/moves.js` shows a shared title and the four transitions.
 
 ## Notes and the presenter view
 

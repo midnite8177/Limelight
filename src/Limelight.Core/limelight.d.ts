@@ -25,7 +25,16 @@ declare function presentation(options: {
   fadeIn?: number;
   /** The fade out of each scene that does not set its own, in seconds. */
   fadeOut?: number;
+  /** The transition between scenes, for each scene that does not set its own. See the transition option of a scene. */
+  transition?: Transition;
+  /** The duration of a transition in seconds. The default is 0.6. */
+  transitionTime?: number;
+  /** The time in which a node with an id moves from the place of the node with the same id in the scene before. The default is 0.6. */
+  moveTime?: number;
 }): void;
+
+/** dissolve: the two scenes change opacity. push: the new scene pushes the old scene out to the left. wipe: an edge moves from the left to the right. zoom: the old scene becomes larger and goes out. */
+type Transition = "none" | "dissolve" | "push" | "wipe" | "zoom";
 
 /** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
 declare function scene(name: string, body: (s: Scene) => void): void;
@@ -37,6 +46,12 @@ interface SceneOptions {
   fadeIn?: number;
   /** The time in seconds in which the scene fades out to the background color. This time comes after the last call of the body, thus it makes the scene longer. */
   fadeOut?: number;
+  /** The transition from this scene to the scene that follows. It shows the last frame of this scene together with the start of that scene, for the transition time. A scene with a transition has no fade out, and the scene that follows has no fade in. */
+  transition?: Transition;
+  /** The duration of the transition in seconds. The default is 0.6. */
+  transitionTime?: number;
+  /** The time in which a node with an id moves from the place of the node with the same id in the scene before. The default is 0.6. */
+  moveTime?: number;
 }
 
 /** The names of the easing functions. */
@@ -80,6 +95,8 @@ interface AnimationTarget extends Animated {
 
 /** The options that each node accepts. */
 interface NodeOptions extends Animated {
+  /** A name that the node shares with a node of the scene before this scene. At the start of the scene, the node moves from the position, the size and the color of that other node to its own. Use it for a title that stays while its scene changes. The script must make the node at the start of the scene, and the scene must have no fade in. */
+  id?: string;
   /** "live" shows the node only in the live presentation, for example the text that names the key of a choice. "video" shows it only in the linear MP4. With no value, the node shows in the two. */
   only?: "live" | "video";
   /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
