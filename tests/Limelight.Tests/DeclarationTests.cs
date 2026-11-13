@@ -57,7 +57,7 @@ public class DeclarationTests
     {
         var names = Regex.Match(ScriptHost.Declarations(), @"type Easing = (.*);").Groups[1].Value
             .Split('|').Select(n => n.Trim().Trim('"')).ToArray();
-        Assert.Equal(4, names.Length);
+        Assert.Equal(Easing.Names, names);
 
         foreach (var name in names)
             ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ x: 1 }}, 1, '{name}')); }});");

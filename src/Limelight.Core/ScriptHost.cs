@@ -1066,6 +1066,66 @@ public class NodeHandle
     /// <summary>The name of the track for a property name of the script.</summary>
     private protected virtual string Property(string name) => name;
 
+    /// <summary>The number of straight parts for each second of a move along a curve.</summary>
+    private const int PathParts = 30;
+
+    /// <summary>
+    /// Makes an animation that moves the node along a smooth curve. The curve starts at the position of the node
+    /// and goes through each point. The node has the same speed on all of the curve, and the easing changes that speed.
+    /// </summary>
+    public Animation Along(JsValue points, double duration = 1, string easing = "easeInOutCubic")
+    {
+        if (!points.IsArray() || points.AsArray().Length == 0)
+            throw new ScriptException("along() needs a list of points, for example [{ x: 400, y: 200 }, { x: 800, y: 500 }].");
+        if (duration <= 0) throw new ScriptException("along() needs a duration of more than zero.");
+        var ease = Easing.Named(easing);
+        var through = points.AsArray().Select(point => point.IsObject() && point.AsObject() is var o && o.Get("x").IsNumber() && o.Get("y").IsNumber()
+            ? (X: o.Get("x").AsNumber(), Y: o.Get("y").AsNumber())
+            : throw new ScriptException("Each point of along() needs an x and a y, for example { x: 400, y: 200 }.")).ToArray();
+
+        return new Animation(duration, start =>
+        {
+            (double X, double Y)[] all = [(_node.Latest[Node.X], _node.Latest[Node.Y]), .. through];
+            // Many points on the curve, each with its distance from the start of the curve.
+            var curve = new List<(double X, double Y, double Length)> { (all[0].X, all[0].Y, 0) };
+            for (var i = 0; i < all.Length - 1; i++)
+            {
+                var (p0, p1, p2, p3) = (all[Math.Max(0, i - 1)], all[i], all[i + 1], all[Math.Min(all.Length - 1, i + 2)]);
+                for (var step = 1; step <= 40; step++)
+                {
+                    double t = step / 40.0, x = Spline(p0.X, p1.X, p2.X, p3.X, t), y = Spline(p0.Y, p1.Y, p2.Y, p3.Y, t);
+                    curve.Add((x, y, curve[^1].Length + Math.Sqrt(Math.Pow(x - curve[^1].X, 2) + Math.Pow(y - curve[^1].Y, 2))));
+                }
+            }
+
+            (double X, double Y) At(double part)
+            {
+                var length = part * curve[^1].Length;
+                var index = Math.Clamp(curve.FindIndex(c => c.Length >= length), 1, curve.Count - 1);
+                var (a, b) = (curve[index - 1], curve[index]);
+                var along = b.Length > a.Length ? (length - a.Length) / (b.Length - a.Length) : 0;
+                return (a.X + (b.X - a.X) * along, a.Y + (b.Y - a.Y) * along);
+            }
+
+            // The move is a sequence of short straight parts, thus a bundle and the renderer need no curve.
+            var parts = Math.Max(2, (int)Math.Ceiling(duration * PathParts));
+            var from = At(0);
+            for (var i = 1; i <= parts; i++)
+            {
+                var to = At(Math.Clamp(ease((double)i / parts), 0, 1));
+                double t0 = start + duration * (i - 1) / parts, t1 = start + duration * i / parts;
+                _node.Tracks[Node.X].Add(new Segment(t0, t1, from.X, to.X, "linear"));
+                _node.Tracks[Node.Y].Add(new Segment(t0, t1, from.Y, to.Y, "linear"));
+                from = to;
+            }
+            (_node.Latest[Node.X], _node.Latest[Node.Y]) = all[^1];
+        });
+
+        // The value of a Catmull-Rom curve between the second point and the third point.
+        static double Spline(double a, double b, double c, double d, double t) =>
+            0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    }
+
     /// <summary>Makes an animation that changes the given properties to new values during the duration.</summary>
     public Animation To(JsValue properties, double duration = 0, string easing = "easeInOutCubic")
     {

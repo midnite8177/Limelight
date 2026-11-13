@@ -346,14 +346,40 @@ public sealed record Timeline(
 
 public static class Easing
 {
-    public static Func<double, double> Named(string name) => name switch
+    /// <summary>How far a back easing goes past its end value, and the constants of the bounce.</summary>
+    private const double Back = 1.70158, BounceGain = 7.5625, BounceStep = 2.75;
+
+    private static readonly Dictionary<string, Func<double, double>> Functions = new()
     {
-        "linear" => u => u,
-        "easeInCubic" => u => u * u * u,
-        "easeOutCubic" => u => 1 - Math.Pow(1 - u, 3),
-        "easeInOutCubic" => u => u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2,
-        _ => throw new ScriptException($"The easing \"{name}\" does not exist. Use linear, easeInCubic, easeOutCubic, or easeInOutCubic."),
+        ["linear"] = u => u,
+        ["easeInQuad"] = u => u * u,
+        ["easeOutQuad"] = u => 1 - (1 - u) * (1 - u),
+        ["easeInOutQuad"] = u => u < 0.5 ? 2 * u * u : 1 - Math.Pow(-2 * u + 2, 2) / 2,
+        ["easeInCubic"] = u => u * u * u,
+        ["easeOutCubic"] = u => 1 - Math.Pow(1 - u, 3),
+        ["easeInOutCubic"] = u => u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2,
+        // The value goes back a small distance before it moves to its end.
+        ["easeInBack"] = u => (Back + 1) * u * u * u - Back * u * u,
+        // The value goes past its end and comes back.
+        ["easeOutBack"] = u => 1 + (Back + 1) * Math.Pow(u - 1, 3) + Back * Math.Pow(u - 1, 2),
+        // The value swings around its end as a spring does, and each swing is smaller.
+        ["spring"] = u => u >= 1 ? 1 : 1 - Math.Exp(-6 * u) * Math.Cos(13 * u) * (1 - u),
+        // The value swings fast around its end, as a rubber band does.
+        ["easeOutElastic"] = u => u is <= 0 or >= 1 ? Math.Clamp(u, 0, 1) : Math.Pow(2, -10 * u) * Math.Sin((u * 10 - 0.75) * (2 * Math.PI / 3)) + 1,
+        // The value hits its end and bounces back, as a ball on a floor does.
+        ["easeOutBounce"] = u =>
+            u < 1 / BounceStep ? BounceGain * u * u
+            : u < 2 / BounceStep ? BounceGain * (u -= 1.5 / BounceStep) * u + 0.75
+            : u < 2.5 / BounceStep ? BounceGain * (u -= 2.25 / BounceStep) * u + 0.9375
+            : BounceGain * (u -= 2.625 / BounceStep) * u + 0.984375,
     };
+
+    /// <summary>The names of the easing functions.</summary>
+    public static IReadOnlyCollection<string> Names => Functions.Keys;
+
+    public static Func<double, double> Named(string name) => Functions.TryGetValue(name, out var function)
+        ? function
+        : throw new ScriptException($"The easing \"{name}\" does not exist. Use {string.Join(", ", Functions.Keys)}.");
 }
 
 public sealed class ScriptException(string message, Exception? inner = null) : Exception(message, inner);

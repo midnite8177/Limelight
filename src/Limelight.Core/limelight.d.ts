@@ -60,8 +60,8 @@ interface SceneOptions {
   moveTime?: number;
 }
 
-/** The names of the easing functions. */
-type Easing = "linear" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic";
+/** The names of the easing functions. easeInBack goes back before it moves, and easeOutBack goes past its end and comes back. spring and easeOutElastic swing around the end value. easeOutBounce bounces as a ball on a floor. */
+type Easing = "linear" | "easeInQuad" | "easeOutQuad" | "easeInOutQuad" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic" | "easeInBack" | "easeOutBack" | "spring" | "easeOutElastic" | "easeOutBounce";
 
 /** The properties of a node that can change with time. */
 interface Animated {
@@ -233,6 +233,8 @@ interface Animation {
 interface SceneNode {
   /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
   to(properties: AnimationTarget, seconds?: number, easing?: Easing): Animation;
+  /** Makes an animation that moves the node along a smooth curve: from its position through each point, in the sequence of the list. The node has the same speed on all of the curve, and the easing changes that speed. The default duration is 1 second. */
+  along(points: { x: number; y: number }[], seconds?: number, easing?: Easing): Animation;
   /** The box of the node in the space of its parent, for the position that the node has when the script calls this. A rectangle with the same parent that gets this object covers the node. */
   box(): Box;
   /** The box of the node in the space of the scene. Use it to connect two nodes of different groups with a line. It does not follow a scale or a rotation of a group. */

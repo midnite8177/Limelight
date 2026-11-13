@@ -194,6 +194,11 @@ To make a voice from your own speech:
 
 No person tested steps 1 to 4 with Limelight. Limelight only needs the folder of step 5.
 
+## Springs and curves
+
+- An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
+- `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
+
 ## Moves between scenes
 
 ```js
