@@ -12,6 +12,9 @@ public interface IDrawHost
     /// <summary>The picture of an image node. The renderer reads each file one time.</summary>
     SKImage Image(Node node);
 
+    /// <summary>The text of a text node, with the value of each state variable at the place of its name in braces.</summary>
+    string Text(Node node);
+
     /// <summary>The frames of a video node.</summary>
     IFrameSource Video(Node node);
 
@@ -349,7 +352,7 @@ public sealed class TextType : NodeType
         }
         using (var font = Fonts.For(node))
         {
-            var block = TextLayout.Of(node, font);
+            var block = TextLayout.Of(host.Text(node), font, (float)node.Width, (float)(node.Size * node.LineHeight));
             var metrics = font.Metrics;
             var align = node.Align switch
             {

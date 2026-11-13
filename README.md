@@ -54,6 +54,7 @@ limelight preview examples/parts.js            # six scenes from the library of 
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands
+limelight present examples/quiz.js             # a quiz with a score: press the key of an answer
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -198,6 +199,34 @@ To make a voice from your own speech:
 5. Put the model, `tokens.txt` and a copy of `espeak-ng-data` into one folder. A voice that Limelight downloaded has that data: look in the `voices` folder of the Limelight cache.
 
 No person tested steps 1 to 4 with Limelight. Limelight only needs the folder of step 5.
+
+## State in a live presentation
+
+```js
+presentation({ state: { score: 0 } });
+
+scene("question", s => {
+  s.text("Score: {score}", { x: 1700, y: 120, size: 44 });
+  // ...
+  s.choice({ a: { scene: "next", add: { score: 1 } }, b: "next" });
+});
+
+scene("result", s => {
+  s.waitForInput();
+  s.goTo("perfect", { if: { score: { atLeast: 3 } } });
+  s.setState({ score: 0 });
+  s.goTo("question");
+});
+```
+
+- The state of a live presentation is a set of variables with numbers. `presentation({ state: { score: 0 } })` gives each variable its start value.
+- A key of a choice changes variables: `{ scene, set, add }` in place of a scene name. `s.setState({ score: 0 })` and `s.addState({ score: 1 })` change variables when the playback passes that place.
+- A text shows the value of a variable at the place of its name in braces: `"Score: {score}"`.
+- `s.goTo(scene, { if: { score: { atLeast: 3 } } })` goes to the scene only if each test passes. The tests are `is`, `not`, `atLeast`, `atMost`, `moreThan` and `lessThan`, and a number alone is a test for that value. If a test does not pass, the playback continues after the mark.
+- The marks at one place have the sequence of the script: a state change after a `goTo` with a condition occurs only if that `goTo` did not go.
+- A move with no playback, such as the scene overview or the Back key, does not change the state. A new start of the presentation gives each variable its start value.
+- The MP4 has no state: it shows the start values, and a `goTo` with a condition does not go. The MP4 of a recorded talk has the state of that talk.
+- `examples/quiz.js` is a quiz with a score.
 
 ## A terminal
 

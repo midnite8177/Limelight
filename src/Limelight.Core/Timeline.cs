@@ -5,7 +5,29 @@ public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader }
 /// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
 public enum NodeOnly { Both, Live, Video }
 
-public enum MarkKind { Hold, Loop, Choice, Jump }
+public enum MarkKind { Hold, Loop, Choice, Jump, State }
+
+/// <summary>A change of one variable of the state of a live presentation: a new value, or a number to add.</summary>
+public sealed record StateChange(string Name, bool Add, double Value)
+{
+    public double Apply(double current) => Add ? current + Value : Value;
+}
+
+/// <summary>A test of one variable of the state. The test is is, not, atLeast, atMost, moreThan or lessThan.</summary>
+public sealed record StateTest(string Name, string Test, double Value)
+{
+    public static readonly IReadOnlyList<string> Tests = ["is", "not", "atLeast", "atMost", "moreThan", "lessThan"];
+
+    public bool Passes(double current) => Test switch
+    {
+        "is" => current == Value,
+        "not" => current != Value,
+        "atLeast" => current >= Value,
+        "atMost" => current <= Value,
+        "moreThan" => current > Value,
+        _ => current < Value,
+    };
+}
 
 /// <summary>
 /// A time where the playback waits for an input from the presenter. At a hold mark, the playback stops. At a loop
@@ -13,13 +35,23 @@ public enum MarkKind { Hold, Loop, Choice, Jump }
 ///
 /// At a choice mark, the playback stops until the presenter presses one of the keys of the mark, then it goes to
 /// the scene of that key. At a jump mark, the playback goes to the target scene immediately.
+///
+/// A state mark changes variables of the state when the playback passes it, and it does not stop the playback.
+/// A key of a choice mark can also change variables, and a jump mark can have a condition: the playback then goes
+/// to the target scene only if each test of the condition passes.
 /// </summary>
 public sealed record Mark(
     MarkKind Kind,
     double Time,
     double? LoopStart = null,
     IReadOnlyDictionary<string, string>? Choices = null,
-    string? Target = null);
+    string? Target = null,
+    IReadOnlyList<StateChange>? Changes = null,
+    IReadOnlyDictionary<string, IReadOnlyList<StateChange>>? ChoiceChanges = null,
+    IReadOnlyList<StateTest>? Condition = null,
+    // True for a state mark at the end of its scene. Its time is also the start of the scene that follows, but
+    // it is not a part of that scene.
+    bool AtEnd = false);
 
 /// <summary>
 /// A text for the presenter, from a start time to an end time. Only the presenter view shows it. The audience does
@@ -305,6 +337,22 @@ public sealed record Timeline(
     public double BackgroundAngle { get; init; }
 
     public IReadOnlyList<AudioClip> Audio { get; init; } = [];
+
+    /// <summary>
+    /// The variables of the state of a live presentation, with their start values. A choice changes them, a jump
+    /// reads them, and a text shows the value of a variable at the place of its name in braces. The MP4 shows the
+    /// start values.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> State { get; init; } = new Dictionary<string, double>();
+
+    /// <summary>A text with the value of each variable at the place of its name in braces, such as {score}.</summary>
+    public static string StateText(string text, IReadOnlyDictionary<string, double> state)
+    {
+        if (state.Count == 0 || !text.Contains('{')) return text;
+        foreach (var (name, value) in state)
+            text = text.Replace("{" + name + "}", value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        return text;
+    }
 
     /// <summary>The loudness that the encoder gives to the audio of the MP4, in LUFS, or zero for no change.</summary>
     public double Loudness { get; init; }

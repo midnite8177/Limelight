@@ -10,6 +10,10 @@ public sealed class PreviewSession
 
     private readonly Func<ICollection<string>, Timeline> _load;
     private Mark? _released;
+    private Dictionary<string, double> _state = [];
+    // The state marks whose changes the playback did, or went past with no playback.
+    // Two marks with the same values are two marks, thus the set compares the objects and not their values.
+    private readonly HashSet<Mark> _done = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Makes a session for a script. Each reload runs the script again.</summary>
     /// <param name="typeScript">True if the script is TypeScript.</param>
@@ -44,6 +48,12 @@ public sealed class PreviewSession
     public string? Error { get; private set; }
 
     public double Time { get; private set; }
+
+    /// <summary>
+    /// The values of the state variables now. Each change makes a new object, thus a reader can keep an object as
+    /// the values of one moment.
+    /// </summary>
+    public IReadOnlyDictionary<string, double> State => _state;
 
     /// <summary>
     /// The time that the playback spent at marks: the time at hold marks, and the time of each completed loop. The
@@ -106,6 +116,7 @@ public sealed class PreviewSession
             Imports = imports;
             Timeline = _load(imports);
             Error = null;
+            ResetState();
         }
         catch (ScriptException e)
         {
@@ -134,26 +145,50 @@ public sealed class PreviewSession
         }
 
         var target = Time + seconds;
-        var mark = Timeline.Marks.Where(m => m.Time > Time && m.Time <= target).MinBy(m => m.Time);
+        // The next mark that can stop the playback or move it. A jump whose condition does not pass is not such a mark.
+        Mark? mark;
+        var passed = new HashSet<Mark>(ReferenceEqualityComparer.Instance);
+        // A jump that the script made after a wait at the same time is the next mark when the playback leaves the wait.
+        var marks = Timeline.Marks;
+        var wait = -1;
+        for (var i = 0; i < marks.Count && wait < 0; i++)
+            if (marks[i].Kind is MarkKind.Hold or MarkKind.Choice && marks[i].Time == Time) wait = i;
+        var afterWait = wait < 0 ? [] : marks.Skip(wait + 1).Where(m => m.Kind == MarkKind.Jump && m.Time == Time).ToHashSet(ReferenceEqualityComparer.Instance);
+        while (true)
+        {
+            mark = marks.Where(m => m.Kind != MarkKind.State && (m.Time > Time || afterWait.Contains(m)) && m.Time <= target && !passed.Contains(m)).MinBy(m => m.Time);
+            if (mark is not { Kind: MarkKind.Jump, Condition: { } condition }) break;
+            // The condition reads the state at the mark, thus the changes before the mark come first.
+            ApplyStates(mark.Time, mark);
+            if (condition.All(test => test.Passes(_state.GetValueOrDefault(test.Name)))) break;
+            passed.Add(mark);
+        }
+
         if (mark is { Kind: MarkKind.Hold or MarkKind.Choice })
         {
+            ApplyStates(mark.Time, mark);
             Time = mark.Time;
             Playing = false;
         }
         else if (mark is { Kind: MarkKind.Jump, Target: { } scene })
         {
+            ApplyStates(mark.Time, mark);
             MoveTo(mark.Time, Start(scene) + (target - mark.Time), target);
         }
         else if (mark is { Kind: MarkKind.Loop, LoopStart: { } start } && mark != _released)
         {
+            ApplyStates(mark.Time, mark);
             Time = start + (target - mark.Time) % (mark.Time - start);
             Drift += target - Time;
+            // The state marks in the loop do their changes again in each turn of the loop.
+            _done.RemoveWhere(m => m.Time >= start);
             Wrapped?.Invoke(start);
         }
         else
         {
             if (mark is not null) _released = null;
             Time = Math.Min(target, Timeline.Duration);
+            ApplyStates(Time, null);
             Playing = Time < Timeline.Duration;
         }
     }
@@ -172,6 +207,7 @@ public sealed class PreviewSession
         if (!Playing && Time >= Timeline.Duration)
         {
             Time = 0;
+            ResetState();
             Jumped?.Invoke();
         }
         Playing = !Playing && Timeline.Duration > 0;
@@ -194,7 +230,8 @@ public sealed class PreviewSession
     /// </summary>
     public bool Choose(string key)
     {
-        if (Choice?.Choices is not { } choices || !choices.TryGetValue(key.ToLowerInvariant(), out var scene)) return false;
+        if (Choice is not { Choices: { } choices } choice || !choices.TryGetValue(key.ToLowerInvariant(), out var scene)) return false;
+        if (choice.ChoiceChanges is { } all && all.TryGetValue(key.ToLowerInvariant(), out var changes)) Change(changes);
         MoveTo(Time, Start(scene), Time);
         Playing = true;
         return true;
@@ -211,6 +248,7 @@ public sealed class PreviewSession
         Time = Math.Min(to, Timeline.Duration);
         Drift += elapsedTime - Time;
         _released = null;
+        SkipStates();
         Moved?.Invoke(from, Time);
     }
 
@@ -254,6 +292,54 @@ public sealed class PreviewSession
         Playing = false;
         _released = null;
         Time = Math.Clamp(time, 0, Timeline.Duration);
+        SkipStates();
         Jumped?.Invoke();
+    }
+
+    /// <summary>Gives each state variable its start value.</summary>
+    private void ResetState()
+    {
+        _state = new Dictionary<string, double>(Timeline.State);
+        _done.Clear();
+        SkipStates();
+    }
+
+    /// <summary>
+    /// After a move of the time position with no playback, the state marks before the position do not do their
+    /// changes, and the state marks at the position and after it do them when the playback passes them.
+    /// </summary>
+    private void SkipStates()
+    {
+        _done.Clear();
+        foreach (var mark in Timeline.Marks.Where(m => m.Kind == MarkKind.State && (m.Time < Time || (m.Time == Time && m.AtEnd)))) _done.Add(mark);
+    }
+
+    /// <summary>
+    /// Does the changes of the state marks that the playback passed. A state mark at the time of a mark that stops
+    /// the playback does its changes before the stop only if the script made it before that mark.
+    /// </summary>
+    private void ApplyStates(double time, Mark? stop)
+    {
+        var marks = Timeline.Marks;
+        var limit = marks.Count;
+        for (var i = 0; stop is not null && i < marks.Count; i++)
+            if (ReferenceEquals(marks[i], stop)) limit = i;
+        for (var i = 0; i < marks.Count; i++)
+        {
+            var mark = marks[i];
+            if (mark.Kind != MarkKind.State || mark.Changes is null || _done.Contains(mark)) continue;
+            if (mark.Time < time || (mark.Time == time && i < limit))
+            {
+                _done.Add(mark);
+                Change(mark.Changes);
+            }
+        }
+    }
+
+    private void Change(IReadOnlyList<StateChange> changes)
+    {
+        var next = new Dictionary<string, double>(_state);
+        foreach (var change in changes) next[change.Name] = change.Apply(next.GetValueOrDefault(change.Name));
+        _state = next;
     }
 }

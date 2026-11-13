@@ -77,6 +77,10 @@ public static class Talk
     public static IReadOnlyList<(double Time, double Drift)> Frames(Timeline timeline, TalkRecording recording) =>
         [.. Replay(timeline, recording, null).Select(f => (f.Time, f.Drift))];
 
+    /// <summary>The values of the state variables for each frame of the talk.</summary>
+    public static IReadOnlyList<IReadOnlyDictionary<string, double>> States(Timeline timeline, TalkRecording recording) =>
+        [.. Replay(timeline, recording, null).Select(f => f.State)];
+
     /// <summary>
     /// The audio of the presentation in the talk: signed 16 bits, little endian, stereo, at the sample rate of the
     /// mix. The audio clips follow the actions of the presenter, as they did in the live player.
@@ -90,7 +94,7 @@ public static class Talk
     }
 
     /// <summary>Moves a session through the talk in steps of one frame, and gives the state of each frame.</summary>
-    private static IEnumerable<(double Time, double Drift)> Replay(Timeline timeline, TalkRecording recording, List<short>? audio)
+    private static IEnumerable<(double Time, double Drift, IReadOnlyDictionary<string, double> State)> Replay(Timeline timeline, TalkRecording recording, List<short>? audio)
     {
         var session = new PreviewSession(() => timeline);
         var mixer = audio is null ? null : new AudioMixer(timeline);
@@ -116,7 +120,7 @@ public static class Talk
                 Apply(session, events[next].Action, events[next].Argument);
                 next++;
             }
-            yield return (session.FrameTime, session.Drift);
+            yield return (session.FrameTime, session.Drift, session.State);
 
             if (mixer is not null && audio is not null)
             {

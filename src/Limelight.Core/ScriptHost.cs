@@ -255,6 +255,29 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     /// <summary>The loudness of the MP4 in LUFS, or zero for no change of the loudness.</summary>
     public double Loudness { get; private set; }
 
+    /// <summary>The variables of the state of a live presentation, with their start values.</summary>
+    public Dictionary<string, double> State { get; } = [];
+
+    /// <summary>Reads an object of variable names and numbers as changes of the state.</summary>
+    public IReadOnlyList<StateChange> Changes(JsValue? values, bool add, string function)
+    {
+        if (values is null || !values.IsObject()) throw new ScriptException($"{function} needs an object of variables and numbers, for example {{ score: 1 }}.");
+        var changes = new List<StateChange>();
+        foreach (var (key, value) in values.AsObject().GetOwnProperties())
+        {
+            Declared(key.ToString(), function);
+            changes.Add(new StateChange(key.ToString(), add, value.Value.IsNumber() ? value.Value.AsNumber() : throw new ScriptException($"{function} needs a number for the variable \"{key}\".")));
+        }
+        return changes;
+    }
+
+    /// <summary>Makes sure that the presentation has a state variable with a name.</summary>
+    public void Declared(string name, string function)
+    {
+        if (!State.ContainsKey(name))
+            throw new ScriptException($"{function} uses the state variable \"{name}\", which the presentation does not have. Give it a start value: presentation({{ state: {{ {name}: 0 }} }}).{(State.Count > 0 ? $" The variables are {string.Join(", ", State.Keys)}." : "")}");
+    }
+
     // The time that the presenter plans for the full talk, in seconds, or zero.
     private double _talkTime;
     private string _transition = "";
@@ -285,6 +308,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         if (_fadeIn < 0 || _fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut must be zero or more.");
         _talkTime = ScriptHost.Number(options, "talkTime", _talkTime);
         if (_talkTime < 0) throw new ScriptException("The talkTime must be zero or more seconds.");
+        if (options.IsObject() && options.AsObject().Get("state") is { } state && state.IsObject())
+            foreach (var (key, value) in state.AsObject().GetOwnProperties())
+                State[key.ToString()] = value.Value.IsNumber() ? value.Value.AsNumber() : throw new ScriptException($"The state variable \"{key}\" needs a number as its start value.");
         Duck = ScriptHost.Number(options, "duck", Duck);
         Loudness = ScriptHost.Number(options, "loudness", Loudness);
         if (Duck is < 0 or > 1) throw new ScriptException("The duck value must be from 0 to 1.");
@@ -362,9 +388,13 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         // The fade out adds its duration to the scene, thus it does not cover the last part of the content. A jump
         // mark at the end of the content moves to the end of the fade, thus the fade shows before the jump.
         var end = Math.Round(scene.Cursor + scene.FadeOut, 6);
+        // A state mark that the script made after such a jump moves with it, thus the marks keep the sequence of the script.
+        var moved = false;
         for (var i = 0; i < _marks.Count; i++)
             if (_marks[i] is { Kind: MarkKind.Jump } jump && jump.Time == scene.Cursor && jump.Time > scene.Start)
-                _marks[i] = jump with { Time = end };
+                (_marks[i], moved) = (jump with { Time = end }, true);
+            else if (moved && _marks[i] is { Kind: MarkKind.State } state && state.Time == scene.Cursor)
+                _marks[i] = state with { Time = end, AtEnd = true };
         if (_scenes.Count > 0) MoveSharedNodes(_scenes[^1], scene);
         _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes)
         {
@@ -465,6 +495,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
         Loudness = Loudness,
+        State = new Dictionary<string, double>(State),
     };
 
     /// <summary>Makes sure that only one caption shows at a time: a caption stops where the subsequent caption starts.</summary>
@@ -970,19 +1001,66 @@ public sealed class SceneRecorder
     {
         if (!keys.IsObject()) throw new ScriptException("choice() needs an object of keys and scene names, for example { 1: \"details\" }.");
         var choices = new Dictionary<string, string>();
+        var changes = new Dictionary<string, IReadOnlyList<StateChange>>();
         foreach (var (key, value) in keys.AsObject().GetOwnProperties())
         {
             var name = key.ToString().ToLowerInvariant();
             if (name.Length != 1 || !char.IsAsciiLetterOrDigit(name[0]))
                 throw new ScriptException($"The key \"{key}\" of choice() is not valid. A key is one letter or one digit.");
-            choices[name] = TypeConverter.ToString(value.Value);
+            // A key gives a scene name, or an object with the scene and the changes of the state for that key.
+            if (value.Value.IsObject())
+            {
+                var options = value.Value.AsObject();
+                choices[name] = options.Get("scene").IsString() ? options.Get("scene").AsString() : throw new ScriptException($"The key \"{key}\" of choice() needs a scene, for example {{ scene: \"details\", add: {{ score: 1 }} }}.");
+                changes[name] =
+                [
+                    .. options.Get("set").IsObject() ? _recorder.Changes(options.Get("set"), add: false, "choice()") : [],
+                    .. options.Get("add").IsObject() ? _recorder.Changes(options.Get("add"), add: true, "choice()") : [],
+                ];
+            }
+            else
+            {
+                choices[name] = TypeConverter.ToString(value.Value);
+            }
         }
         if (choices.Count == 0) throw new ScriptException("choice() needs one key or more.");
-        _recorder.AddMark(new Mark(MarkKind.Choice, Cursor, Choices: choices));
+        _recorder.AddMark(new Mark(MarkKind.Choice, Cursor, Choices: choices, ChoiceChanges: changes.Values.Any(c => c.Count > 0) ? changes : null));
     }
 
-    /// <summary>Sets a jump mark at the cursor. The playback goes from the mark to the start of the scene.</summary>
-    public void GoTo(string scene) => _recorder.AddMark(new Mark(MarkKind.Jump, Cursor, Target: scene));
+    /// <summary>
+    /// Sets a jump mark at the cursor. The playback goes from the mark to the start of the scene. With a condition,
+    /// such as { if: { score: { atLeast: 3 } } }, the playback goes there only if each test passes.
+    /// </summary>
+    public void GoTo(string scene, JsValue? options = null)
+    {
+        List<StateTest>? condition = null;
+        if (options is not null && options.IsObject() && options.AsObject().Get("if") is { } tests && tests.IsObject())
+        {
+            condition = [];
+            foreach (var (key, value) in tests.AsObject().GetOwnProperties())
+            {
+                _recorder.Declared(key.ToString(), "goTo()");
+                // A number is a test for that value. An object has one test or more, such as { atLeast: 3 }.
+                if (value.Value.IsNumber())
+                {
+                    condition.Add(new StateTest(key.ToString(), "is", value.Value.AsNumber()));
+                    continue;
+                }
+                if (!value.Value.IsObject()) throw new ScriptException($"The condition of goTo() needs a number or a test for \"{key}\", for example {{ {key}: {{ atLeast: 3 }} }}.");
+                foreach (var (test, limit) in value.Value.AsObject().GetOwnProperties())
+                    condition.Add(StateTest.Tests.Contains(test.ToString()) && limit.Value.IsNumber()
+                        ? new StateTest(key.ToString(), test.ToString(), limit.Value.AsNumber())
+                        : throw new ScriptException($"The test \"{test}\" of goTo() is not valid. Use {string.Join(", ", StateTest.Tests)} with a number."));
+            }
+        }
+        _recorder.AddMark(new Mark(MarkKind.Jump, Cursor, Target: scene, Condition: condition));
+    }
+
+    /// <summary>Sets a state mark at the cursor that gives variables of the state new values: s.setState({ score: 0 }).</summary>
+    public void SetState(JsValue values) => _recorder.AddMark(new Mark(MarkKind.State, Cursor, Changes: _recorder.Changes(values, add: false, "setState()")));
+
+    /// <summary>Sets a state mark at the cursor that adds numbers to variables of the state: s.addState({ score: 1 }).</summary>
+    public void AddState(JsValue values) => _recorder.AddMark(new Mark(MarkKind.State, Cursor, Changes: _recorder.Changes(values, add: true, "addState()")));
 
     /// <summary>
     /// Records the calls of the body as a loop. The playback does the loop again and again until the presenter gives

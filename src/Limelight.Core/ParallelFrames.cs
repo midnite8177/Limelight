@@ -23,13 +23,19 @@ public static class ParallelFrames
     /// <summary>Draws each frame and calls the write function with its pixels, in the sequence of the frames.</summary>
     /// <param name="frames">The time of the timeline and the drift of each frame.</param>
     /// <param name="workers">The number of renderers. Zero selects the number for the timeline.</param>
-    public static void Draw(Timeline timeline, IReadOnlyList<(double Time, double Drift)> frames, bool captions, bool live, Action<ReadOnlySpan<byte>> write, int workers = 0)
+    /// <param name="states">The values of the state variables for each frame, or null for the start values.</param>
+    public static void Draw(Timeline timeline, IReadOnlyList<(double Time, double Drift)> frames, bool captions, bool live, Action<ReadOnlySpan<byte>> write, int workers = 0,
+        IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null)
     {
         if (workers <= 0) workers = Workers(timeline, frames.Count);
         if (workers == 1)
         {
             using var renderer = new FrameRenderer(timeline) { ShowCaptions = captions, Live = live };
-            foreach (var (time, drift) in frames) write(renderer.Render(time, drift));
+            for (var i = 0; i < frames.Count; i++)
+            {
+                renderer.State = states?[i];
+                write(renderer.Render(frames[i].Time, frames[i].Drift));
+            }
             return;
         }
 
@@ -56,6 +62,7 @@ public static class ParallelFrames
                         index = next++;
                     }
                     var pixels = ArrayPool<byte>.Shared.Rent(size);
+                    renderer.State = states?[index];
                     renderer.Render(frames[index].Time, frames[index].Drift).CopyTo(pixels);
                     lock (gate)
                     {

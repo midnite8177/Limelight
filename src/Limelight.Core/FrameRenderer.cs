@@ -40,6 +40,11 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     /// </summary>
     public bool Live { get; init; }
 
+    /// <summary>The values of the state variables that the frames show, or null for the start values of the timeline.</summary>
+    public IReadOnlyDictionary<string, double>? State { get; set; }
+
+    string IDrawHost.Text(Node node) => Timeline.StateText(node.Text, State ?? _timeline.State);
+
     /// <summary>True to draw the caption of the frame time at the bottom of each frame.</summary>
     public bool ShowCaptions { get; set; }
 

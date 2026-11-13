@@ -24,7 +24,8 @@ public static class Manifest
         timeline.Fps,
         timeline.Duration,
         scenes = timeline.Scenes.Select(s => new { s.Name, s.Start, s.End, fadeIn = s.FadeIn > 0 ? s.FadeIn : (double?)null, fadeOut = s.FadeOut > 0 ? s.FadeOut : (double?)null }),
-        marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target }),
+        marks = timeline.Marks.Select(m => new { m.Kind, m.Time, m.LoopStart, m.Choices, m.Target, m.Changes, m.ChoiceChanges, m.Condition }),
+        state = timeline.State.Count > 0 ? timeline.State : null,
         captions = timeline.Captions.Count > 0 ? timeline.Captions : null,
         notes = timeline.Notes.Count > 0 ? timeline.Notes : null,
         audio = timeline.Audio.Select(a => new

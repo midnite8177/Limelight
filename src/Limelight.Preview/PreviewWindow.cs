@@ -401,7 +401,8 @@ public static unsafe class PreviewWindow
                 string? drawError = null;
                 try
                 {
-                    var frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene()) : frames!.Render(frameTime, session.Drift);
+                    frames!.State = session.State;
+                    var frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene()) : frames.Render(frameTime, session.Drift);
                     fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
                     if (server is not null)

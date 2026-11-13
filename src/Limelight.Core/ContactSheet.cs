@@ -14,7 +14,7 @@ public static class ContactSheet
         var marks = timeline.Marks.SelectMany(m => m.Kind switch
         {
             MarkKind.Loop => (double[])[m.Time, m.LoopStart ?? m.Time],
-            MarkKind.Jump => [],
+            MarkKind.Jump or MarkKind.State => [],
             _ => [timeline.WaitTime(m)],
         });
         return even.Concat(marks)

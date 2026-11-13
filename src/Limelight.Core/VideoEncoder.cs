@@ -60,7 +60,7 @@ public static class VideoEncoder
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
         try
         {
-            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath);
+            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath, Talk.States(timeline, recording));
         }
         finally
         {
@@ -70,7 +70,7 @@ public static class VideoEncoder
 
     /// <param name="frames">The time and the drift of each frame for the record of a talk, or null for the frames of the timeline.</param>
     private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions,
-        IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null)
+        IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null, IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null)
     {
         foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath, chapterPath, microphonePath, talkSeconds: (frames?.Count ?? 0) / (double)timeline.Fps)) start.ArgumentList.Add(argument);
 
@@ -93,7 +93,7 @@ public static class VideoEncoder
                 var live = frames is not null;
                 frames ??= [.. Enumerable.Range(0, timeline.FrameCount).Select(frame => ((double)frame / timeline.Fps, 0.0))];
                 using var input = process.StandardInput.BaseStream;
-                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels));
+                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states);
             }
             catch (IOException)
             {

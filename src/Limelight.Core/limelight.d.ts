@@ -25,6 +25,8 @@ declare function presentation(options: {
   fadeIn?: number;
   /** The fade out of each scene that does not set its own, in seconds. */
   fadeOut?: number;
+  /** The variables of the state of a live presentation, with their start values: state: { score: 0 }. A key of a choice changes them, a goTo with a condition reads them, and a text shows the value of a variable at the place of its name in braces: s.text("Score: {score}"). The MP4 shows the start values. */
+  state?: Record<string, number>;
   /** The time that the presenter plans for the full talk, in seconds. Each scene with no target gets an equal part of the time that the scenes with a target do not use. */
   talkTime?: number;
   /** The volume of each audio clip while a sentence of a say call sounds, as a part of its volume. The default is 0.35, thus music goes down under speech. Use 1 for no change. */
@@ -399,9 +401,15 @@ interface Scene {
   /** Starts a note for the presenter at the cursor. It does not move the cursor. The note shows only in the presenter view of the live player, until the subsequent note or the end of the scene. An empty text stops the current note. */
   note(text: string): void;
   /** Sets a choice mark: the playback stops here until the presenter presses one of the keys, then it goes to the scene of that key. A key is one letter or one digit. For example { 1: "details", 2: "summary" }. Audio and ambient videos continue. */
-  choice(keys: Record<string, string>): void;
+  choice(keys: Record<string, string | { scene: string; set?: Record<string, number>; add?: Record<string, number> }>): void;
   /** Sets a jump mark: the playback goes from here to the start of the scene. Put it at the end of a scene. A scene with no goTo continues with the scene that follows. */
   goTo(scene: string): void;
+  /** Sets a jump mark with a condition: the playback goes to the scene only if each test of the state passes, for example s.goTo("win", { if: { score: { atLeast: 3 } } }). A number is a test for that value. If a test does not pass, the playback continues after the mark. The MP4 has no state, thus it does not jump. */
+  goTo(scene: string, options: { if: Record<string, number | { is?: number; not?: number; atLeast?: number; atMost?: number; moreThan?: number; lessThan?: number }> }): void;
+  /** Sets a state mark: when the live playback passes it, the variables get these values. The presentation must have the variables: presentation({ state: { score: 0 } }). */
+  setState(values: Record<string, number>): void;
+  /** Sets a state mark: when the live playback passes it, it adds these numbers to the variables. */
+  addState(values: Record<string, number>): void;
   /** Records the body as a loop that the playback does again until the presenter gives an input. Make the end of the body equal to its start. */
   loopUntilInput(body: () => void): void;
 }
