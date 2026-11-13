@@ -77,36 +77,7 @@ public static class Geometry
     /// The box of the content of a node in its own space, before its transform. A group has no content, thus it has
     /// no box.
     /// </summary>
-    public static SKRect? LocalBox(Node node, double time)
-    {
-        switch (node.Kind)
-        {
-            case NodeKind.Group:
-                return null;
-            case NodeKind.Text:
-                using (var font = Fonts.For(node))
-                {
-                    var block = TextLayout.Of(node, font);
-                    var left = node.Align switch { TextAlign.Left => 0, TextAlign.Right => -block.Width, _ => -block.Width / 2 };
-                    return new SKRect(left, -block.Height / 2, left + block.Width, block.Height / 2);
-                }
-            case NodeKind.Line:
-                float minX = 0, minY = 0, maxX = 0, maxY = 0;
-                foreach (var (x, y) in node.Points)
-                {
-                    minX = Math.Min(minX, (float)x);
-                    maxX = Math.Max(maxX, (float)x);
-                    minY = Math.Min(minY, (float)y);
-                    maxY = Math.Max(maxY, (float)y);
-                }
-                var half = (float)node.StrokeWidth / 2;
-                return new SKRect(minX - half, minY - half, maxX + half, maxY + half);
-            default:
-                float halfWidth = (float)node.Value(Node.WidthTrack, time) / 2, halfHeight = (float)node.Value(Node.HeightTrack, time) / 2;
-                float centerX = -node.AnchorX * halfWidth, centerY = -node.AnchorY * halfHeight;
-                return new SKRect(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
-        }
-    }
+    public static SKRect? LocalBox(Node node, double time) => NodeType.For(node.Kind).LocalBox(node, time);
 
     /// <summary>
     /// The smallest box in the frame, with sides parallel to the frame, that holds the content of a node at a time.

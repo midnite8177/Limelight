@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace Limelight.Core;
 
 /// <summary>Draws the frame of a timeline at a given time. The pixels are RGBA, 8 bits for each channel.</summary>
-public sealed class FrameRenderer : IDisposable
+public sealed class FrameRenderer : IDisposable, IDrawHost
 {
     private readonly Timeline _timeline;
     private readonly SKBitmap _bitmap;
@@ -169,11 +169,12 @@ public sealed class FrameRenderer : IDisposable
     {
         var alpha = (byte)Math.Round(opacity * 255);
         static byte Part(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
-        var fill = node.Kind is NodeKind.Image or NodeKind.Video
+        var type = NodeType.For(node.Kind);
+        var fill = !type.HasFill
             ? SKColors.White
             : new SKColor(Part(node.Value(Node.FillRed, time)), Part(node.Value(Node.FillGreen, time)), Part(node.Value(Node.FillBlue, time)));
         using var paint = new SKPaint { IsAntialias = true, Color = fill.WithAlpha(alpha) };
-        using var outline = node.Stroke.Length > 0 && node.StrokeWidth > 0
+        using var outline = type.HasSize && node.Stroke.Length > 0 && node.StrokeWidth > 0
             ? new SKPaint
             {
                 IsAntialias = true,
@@ -203,10 +204,10 @@ public sealed class FrameRenderer : IDisposable
             return;
         }
 
-        float width = (float)node.Value(Node.WidthTrack, time), height = (float)node.Value(Node.HeightTrack, time);
+        float width = type.HasSize ? (float)node.Value(Node.WidthTrack, time) : 0, height = type.HasSize ? (float)node.Value(Node.HeightTrack, time) : 0;
         float halfWidth = width / 2, halfHeight = height / 2;
         // The anchor is the point of the node that is at its position. The default is the center.
-        if (node.Kind is NodeKind.Rect or NodeKind.Ellipse or NodeKind.Image or NodeKind.Video)
+        if (type.HasSize)
             _canvas.Translate(-node.AnchorX * halfWidth, -node.AnchorY * halfHeight);
         var box = new SKRect(-halfWidth, -halfHeight, halfWidth, halfHeight);
         var radius = (float)node.Radius;
@@ -215,7 +216,7 @@ public sealed class FrameRenderer : IDisposable
         if (node.Kind == NodeKind.Rect && node.BackdropBlur > 0) BlurBelow(box, radius, (float)node.BackdropBlur);
 
         using var gradient = node.Gradient.Count > 1 && node.Kind is NodeKind.Rect or NodeKind.Ellipse or NodeKind.Text or NodeKind.Line
-            ? Gradient(node.Gradient, node.GradientAngle, node.Radial, node.Kind is NodeKind.Rect or NodeKind.Ellipse ? box : Geometry.LocalBox(node, time) ?? box)
+            ? Gradient(node.Gradient, node.GradientAngle, node.Radial, type.HasSize ? box : Geometry.LocalBox(node, time) ?? box)
             : null;
         if (gradient is not null)
         {
@@ -227,130 +228,8 @@ public sealed class FrameRenderer : IDisposable
         using var filter = Filter(node, time);
         if (filter is not null) (filled || outline is null ? paint : outline).ImageFilter = filter;
 
-        switch (node.Kind)
-        {
-            case NodeKind.Rect:
-                if (filled) _canvas.DrawRoundRect(box, radius, radius, paint);
-                if (outline is not null) _canvas.DrawRoundRect(box, radius, radius, outline);
-                break;
-            case NodeKind.Ellipse:
-                if (filled) _canvas.DrawOval(0, 0, halfWidth, halfHeight, paint);
-                if (outline is not null) _canvas.DrawOval(0, 0, halfWidth, halfHeight, outline);
-                break;
-            case NodeKind.Line:
-                DrawLine(node, time, paint);
-                break;
-            case NodeKind.Image:
-                if (!_images.TryGetValue(node, out var image))
-                {
-                    image = SKImage.FromEncodedData(node.Source)
-                        ?? throw new ScriptException($"Limelight cannot read the image \"{node.Source}\".");
-                    _images[node] = image;
-                }
-                DrawPicture(image, box, radius, paint, outline, flat);
-                break;
-            case NodeKind.Video:
-                var video = Video(node);
-                using (var frame = SKImage.FromBitmap(video.Frame(node.SourceFrame(node.Ambient ? time + drift : time, _timeline.Fps))))
-                    DrawPicture(frame, box, radius, paint, outline, flat);
-                break;
-            case NodeKind.Text:
-                using (var font = Fonts.For(node))
-                {
-                    var block = TextLayout.Of(node, font);
-                    var metrics = font.Metrics;
-                    var align = node.Align switch
-                    {
-                        TextAlign.Left => SKTextAlign.Left,
-                        TextAlign.Right => SKTextAlign.Right,
-                        _ => SKTextAlign.Center,
-                    };
-                    // The block of lines is centered on the position. Each line is centered in its own row.
-                    // The reveal shows the characters of the text from the first one. A line that shows in part keeps
-                    // the position of the full line, thus its characters do not move while more of them show.
-                    var reveal = Math.Clamp(node.Value(Node.Reveal, time), 0, 1);
-                    var hidden = reveal >= 1 ? 0 : block.Lines.Sum(line => line.Length) - (int)Math.Round(reveal * block.Lines.Sum(line => line.Length));
-                    var shown = block.Lines.Sum(line => line.Length) - hidden;
-                    for (var i = 0; i < block.Lines.Count && (reveal >= 1 || shown > 0); i++)
-                    {
-                        var line = block.Lines[i];
-                        var baseline = -block.Height / 2 + (i + 0.5f) * block.LineHeight - (metrics.Ascent + metrics.Descent) / 2;
-                        if (reveal >= 1)
-                        {
-                            _canvas.DrawText(line, 0, baseline, align, font, paint);
-                            continue;
-                        }
-                        var lineWidth = font.MeasureText(line);
-                        var start = node.Align switch { TextAlign.Left => 0, TextAlign.Right => -lineWidth, _ => -lineWidth / 2 };
-                        _canvas.DrawText(line[..Math.Min(line.Length, shown)], start, baseline, SKTextAlign.Left, font, paint);
-                        shown -= line.Length;
-                    }
-                }
-                break;
-        }
+        type.Draw(this, new Shape(node, time, drift, paint, outline, filled, box, radius, flat));
         _canvas.Restore();
-    }
-
-    /// <summary>
-    /// Draws a line node from its start to the part of its length that the progress gives. An arrow head is a
-    /// triangle at the end of that part, thus the head moves with the line while the line grows.
-    /// </summary>
-    private void DrawLine(Node node, double time, SKPaint paint)
-    {
-        var progress = (float)Math.Clamp(node.Value(Node.Progress, time), 0, 1);
-        var corners = new List<SKPoint> { SKPoint.Empty };
-        corners.AddRange(node.Points.Select(point => new SKPoint((float)point.X, (float)point.Y)));
-        var length = 0f;
-        for (var i = 1; i < corners.Count; i++) length += SKPoint.Distance(corners[i - 1], corners[i]);
-        if (progress <= 0 || length <= 0) return;
-
-        var thickness = (float)node.StrokeWidth;
-        var drawn = length * progress;
-        var head = node.Arrow ? Math.Min(thickness * 4, drawn) : 0;
-
-        // The path goes through the points and stops where the arrow head starts. The tip is where the drawn part ends.
-        using var builder = new SKPathBuilder();
-        builder.MoveTo(corners[0]);
-        float left = drawn - head, tipLeft = drawn;
-        SKPoint end = corners[0], tip = corners[0], direction = new(1, 0);
-        for (var i = 1; i < corners.Count; i++)
-        {
-            var part = SKPoint.Distance(corners[i - 1], corners[i]);
-            if (part <= 0) continue;
-            var unit = new SKPoint((corners[i].X - corners[i - 1].X) / part, (corners[i].Y - corners[i - 1].Y) / part);
-            if (left > 0)
-            {
-                var step = Math.Min(left, part);
-                end = new SKPoint(corners[i - 1].X + unit.X * step, corners[i - 1].Y + unit.Y * step);
-                builder.LineTo(end);
-                left -= step;
-            }
-            if (tipLeft > 0)
-            {
-                var step = Math.Min(tipLeft, part);
-                tip = new SKPoint(corners[i - 1].X + unit.X * step, corners[i - 1].Y + unit.Y * step);
-                direction = unit;
-                tipLeft -= step;
-            }
-        }
-
-        paint.Style = SKPaintStyle.Stroke;
-        paint.StrokeWidth = thickness;
-        paint.StrokeCap = node.Arrow ? SKStrokeCap.Butt : SKStrokeCap.Round;
-        paint.StrokeJoin = SKStrokeJoin.Round;
-        using (var path = builder.Detach()) _canvas.DrawPath(path, paint);
-        paint.Style = SKPaintStyle.Fill;
-
-        if (head <= 0) return;
-        var half = thickness * 2;
-        var back = new SKPoint(tip.X - direction.X * head, tip.Y - direction.Y * head);
-        using var triangle = new SKPathBuilder();
-        triangle.MoveTo(tip);
-        triangle.LineTo(back.X - direction.Y * half, back.Y + direction.X * half);
-        triangle.LineTo(back.X + direction.Y * half, back.Y - direction.X * half);
-        triangle.Close();
-        using var headPath = triangle.Detach();
-        _canvas.DrawPath(headPath, paint);
     }
 
     /// <summary>
@@ -424,6 +303,22 @@ public sealed class FrameRenderer : IDisposable
         _canvas.Restore();
         _canvas.Restore();
     }
+
+    SKCanvas IDrawHost.Canvas => _canvas;
+
+    Timeline IDrawHost.Timeline => _timeline;
+
+    SKImage IDrawHost.Image(Node node)
+    {
+        if (_images.TryGetValue(node, out var image)) return image;
+        return _images[node] = SKImage.FromEncodedData(node.Source)
+            ?? throw new ScriptException($"Limelight cannot read the image \"{node.Source}\".");
+    }
+
+    IFrameSource IDrawHost.Video(Node node) => Video(node);
+
+    void IDrawHost.Picture(SKImage image, SKRect rect, float radius, SKPaint paint, SKPaint? outline, bool flat) =>
+        DrawPicture(image, rect, radius, paint, outline, flat);
 
     private IFrameSource Video(Node node)
     {

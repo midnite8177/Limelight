@@ -157,6 +157,35 @@ public class ShapeTests : IDisposable
         Assert.Contains(expected, error.Message);
     }
 
+    [Theory]
+    [InlineData("s.text('x').to({ width: 100 }, 1)", "width")]
+    [InlineData("s.text('x').to({ progress: 1 }, 1)", "progress")]
+    [InlineData("s.rect().to({ reveal: 1 }, 1)", "reveal")]
+    [InlineData("s.line().to({ width: 100 }, 1)", "width")]
+    [InlineData("s.group().to({ fill: '#ff0000' }, 1)", "fill")]
+    [InlineData("s.text('x').to({ stroke: '#ff0000' }, 1)", "stroke")]
+    public void An_animation_of_a_property_that_the_kind_of_the_node_does_not_have_gives_an_error(string animation, string property)
+    {
+        var error = Assert.Throws<ScriptException>(() => Record($"s.play({animation});"));
+
+        Assert.Contains($"\"{property}\"", error.Message);
+        Assert.Contains("cannot change with time", error.Message);
+    }
+
+    [Fact]
+    public void A_node_has_only_the_properties_of_its_kind()
+    {
+        var nodes = Record("s.text('x'); s.rect(); s.line(); s.group();").Scenes[0].Nodes;
+
+        Assert.Contains(Node.Reveal, nodes[0].Tracks.Keys);
+        Assert.DoesNotContain(Node.WidthTrack, nodes[0].Tracks.Keys);
+        Assert.Contains(Node.WidthTrack, nodes[1].Tracks.Keys);
+        Assert.DoesNotContain(Node.Reveal, nodes[1].Tracks.Keys);
+        Assert.Contains(Node.Progress, nodes[2].Tracks.Keys);
+        Assert.DoesNotContain(Node.FillRed, nodes[3].Tracks.Keys);
+        Assert.Equal(9, nodes[3].Tracks.Count);
+    }
+
     [Fact]
     public void The_inspect_output_gives_the_current_size_and_color_and_the_ends_of_a_line()
     {

@@ -89,7 +89,11 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+- `src/Limelight.Core` holds all the logic. `ScriptHost` runs a script one time and records a `Timeline`. `FrameRenderer` draws a frame from a timeline and a time. `AudioMixer` mixes the audio clips. `VideoEncoder` writes the MP4. `Bundle` writes and reads the data for the live player. `Checker` finds layout faults with no picture.
+- Each node kind is one class in `NodeTypes.cs`: its properties, the box of its content, and its draw code. A new node kind is a new class there, a call in `ScriptHost`, and its options in `limelight.d.ts`.
+- `src/Limelight.Preview` holds the SDL3 window for the preview and the live player. `PreviewSession` in Core holds its logic, with no window.
+- `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
+- A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.
 
 ## Conventions & Patterns
 

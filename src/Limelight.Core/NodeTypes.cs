@@ -1,0 +1,300 @@
+using SkiaSharp;
+
+namespace Limelight.Core;
+
+/// <summary>The services of the renderer that a node kind uses to draw a node.</summary>
+public interface IDrawHost
+{
+    SKCanvas Canvas { get; }
+
+    Timeline Timeline { get; }
+
+    /// <summary>The picture of an image node. The renderer reads each file one time.</summary>
+    SKImage Image(Node node);
+
+    /// <summary>The frames of a video node.</summary>
+    IFrameSource Video(Node node);
+
+    /// <summary>Draws a picture into a rectangle, with round corners and an outline if the node has them.</summary>
+    void Picture(SKImage image, SKRect rect, float radius, SKPaint paint, SKPaint? outline, bool flat);
+}
+
+/// <summary>
+/// What the renderer gives to a node kind for one draw of a node. The canvas already has the transform of the node,
+/// and the paint already has its color, its gradient, its shadow and its blur.
+/// </summary>
+public readonly record struct Shape(
+    Node Node, double Time, double Drift, SKPaint Paint, SKPaint? Outline, bool Filled, SKRect Box, float Radius, bool Flat);
+
+/// <summary>
+/// One kind of node: the properties that an animation can change, the box of its content, and its draw code. Each
+/// kind is one class, thus a new kind does not add a case to the renderer and to the geometry.
+/// </summary>
+public abstract class NodeType
+{
+    private static readonly Dictionary<NodeKind, NodeType> Types = new NodeType[]
+    {
+        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(),
+    }.ToDictionary(type => type.Kind);
+
+    /// <summary>The properties that each node has.</summary>
+    private static readonly (string Name, double Initial)[] Common =
+    [
+        (Node.X, 0), (Node.Y, 0), (Node.Opacity, 1), (Node.Scale, 1), (Node.Rotation, 0),
+        (Node.Z, 0), (Node.RotationX, 0), (Node.RotationY, 0), (Node.Blur, 0),
+    ];
+
+    private static readonly (string Name, double Initial)[] Size =
+        [(Node.WidthTrack, 0), (Node.HeightTrack, 0), (Node.StrokeRed, 255), (Node.StrokeGreen, 255), (Node.StrokeBlue, 255)];
+
+    private static readonly (string Name, double Initial)[] Fill = [(Node.FillRed, 255), (Node.FillGreen, 255), (Node.FillBlue, 255)];
+
+    public static NodeType For(NodeKind kind) => Types[kind];
+
+    public abstract NodeKind Kind { get; }
+
+    /// <summary>True for a kind that has a width, a height, an anchor and an outline.</summary>
+    public virtual bool HasSize => false;
+
+    /// <summary>True for a kind that has a fill color.</summary>
+    public virtual bool HasFill => false;
+
+    /// <summary>The properties of this kind that only this kind has, with their start values.</summary>
+    protected virtual IEnumerable<(string Name, double Initial)> Own => [];
+
+    /// <summary>Makes the tracks of a new node of this kind: the common properties and those of the kind.</summary>
+    public Dictionary<string, Track> NewTracks() => Common
+        .Concat(HasSize ? Size : [])
+        .Concat(HasFill ? Fill : [])
+        .Concat(Own)
+        .ToDictionary(track => track.Name, track => new Track(track.Initial));
+
+    /// <summary>The box of the content of a node in its own space, before its transform, or null for a kind with no content.</summary>
+    public abstract SKRect? LocalBox(Node node, double time);
+
+    /// <summary>Draws the content of a node.</summary>
+    public abstract void Draw(IDrawHost host, in Shape shape);
+
+    /// <summary>The box of a kind that has a size: its width and its height around its anchor.</summary>
+    protected static SKRect SizedBox(Node node, double time)
+    {
+        float halfWidth = (float)node.Value(Node.WidthTrack, time) / 2, halfHeight = (float)node.Value(Node.HeightTrack, time) / 2;
+        float centerX = -node.AnchorX * halfWidth, centerY = -node.AnchorY * halfHeight;
+        return new SKRect(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
+    }
+}
+
+public sealed class GroupType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Group;
+
+    public override SKRect? LocalBox(Node node, double time) => null;
+
+    /// <summary>A group draws nothing. The renderer draws its nodes.</summary>
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+    }
+}
+
+public sealed class RectType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Rect;
+
+    public override bool HasSize => true;
+
+    public override bool HasFill => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        if (shape.Filled) host.Canvas.DrawRoundRect(shape.Box, shape.Radius, shape.Radius, shape.Paint);
+        if (shape.Outline is not null) host.Canvas.DrawRoundRect(shape.Box, shape.Radius, shape.Radius, shape.Outline);
+    }
+}
+
+public sealed class EllipseType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Ellipse;
+
+    public override bool HasSize => true;
+
+    public override bool HasFill => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        if (shape.Filled) host.Canvas.DrawOval(0, 0, shape.Box.Width / 2, shape.Box.Height / 2, shape.Paint);
+        if (shape.Outline is not null) host.Canvas.DrawOval(0, 0, shape.Box.Width / 2, shape.Box.Height / 2, shape.Outline);
+    }
+}
+
+public sealed class ImageType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Image;
+
+    public override bool HasSize => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape) =>
+        host.Picture(host.Image(shape.Node), shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
+}
+
+public sealed class VideoType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Video;
+
+    public override bool HasSize => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        // An ambient video follows the elapsed clock, which is the time of the timeline plus the drift.
+        var node = shape.Node;
+        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        using var frame = SKImage.FromBitmap(host.Video(node).Frame(node.SourceFrame(time, host.Timeline.Fps)));
+        host.Picture(frame, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
+    }
+}
+
+public sealed class LineType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Line;
+
+    public override bool HasFill => true;
+
+    protected override IEnumerable<(string Name, double Initial)> Own => [(Node.Progress, 1)];
+
+    public override SKRect? LocalBox(Node node, double time)
+    {
+        float minX = 0, minY = 0, maxX = 0, maxY = 0;
+        foreach (var (x, y) in node.Points)
+        {
+            minX = Math.Min(minX, (float)x);
+            maxX = Math.Max(maxX, (float)x);
+            minY = Math.Min(minY, (float)y);
+            maxY = Math.Max(maxY, (float)y);
+        }
+        var half = (float)node.StrokeWidth / 2;
+        return new SKRect(minX - half, minY - half, maxX + half, maxY + half);
+    }
+
+    /// <summary>
+    /// Draws a line node from its start to the part of its length that the progress gives. An arrow head is a
+    /// triangle at the end of that part, thus the head moves with the line while the line grows.
+    /// </summary>
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var (canvas, node, time, paint) = (host.Canvas, shape.Node, shape.Time, shape.Paint);
+        var progress = (float)Math.Clamp(node.Value(Node.Progress, time), 0, 1);
+        var corners = new List<SKPoint> { SKPoint.Empty };
+        corners.AddRange(node.Points.Select(point => new SKPoint((float)point.X, (float)point.Y)));
+        var length = 0f;
+        for (var i = 1; i < corners.Count; i++) length += SKPoint.Distance(corners[i - 1], corners[i]);
+        if (progress <= 0 || length <= 0) return;
+
+        var thickness = (float)node.StrokeWidth;
+        var drawn = length * progress;
+        var head = node.Arrow ? Math.Min(thickness * 4, drawn) : 0;
+
+        // The path goes through the points and stops where the arrow head starts. The tip is where the drawn part ends.
+        using var builder = new SKPathBuilder();
+        builder.MoveTo(corners[0]);
+        float left = drawn - head, tipLeft = drawn;
+        SKPoint end = corners[0], tip = corners[0], direction = new(1, 0);
+        for (var i = 1; i < corners.Count; i++)
+        {
+            var part = SKPoint.Distance(corners[i - 1], corners[i]);
+            if (part <= 0) continue;
+            var unit = new SKPoint((corners[i].X - corners[i - 1].X) / part, (corners[i].Y - corners[i - 1].Y) / part);
+            if (left > 0)
+            {
+                var step = Math.Min(left, part);
+                end = new SKPoint(corners[i - 1].X + unit.X * step, corners[i - 1].Y + unit.Y * step);
+                builder.LineTo(end);
+                left -= step;
+            }
+            if (tipLeft > 0)
+            {
+                var step = Math.Min(tipLeft, part);
+                tip = new SKPoint(corners[i - 1].X + unit.X * step, corners[i - 1].Y + unit.Y * step);
+                direction = unit;
+                tipLeft -= step;
+            }
+        }
+
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = thickness;
+        paint.StrokeCap = node.Arrow ? SKStrokeCap.Butt : SKStrokeCap.Round;
+        paint.StrokeJoin = SKStrokeJoin.Round;
+        using (var path = builder.Detach()) canvas.DrawPath(path, paint);
+        paint.Style = SKPaintStyle.Fill;
+
+        if (head <= 0) return;
+        var half = thickness * 2;
+        var back = new SKPoint(tip.X - direction.X * head, tip.Y - direction.Y * head);
+        using var triangle = new SKPathBuilder();
+        triangle.MoveTo(tip);
+        triangle.LineTo(back.X - direction.Y * half, back.Y + direction.X * half);
+        triangle.LineTo(back.X + direction.Y * half, back.Y - direction.X * half);
+        triangle.Close();
+        using var headPath = triangle.Detach();
+        canvas.DrawPath(headPath, paint);
+    }
+}
+
+public sealed class TextType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Text;
+
+    public override bool HasFill => true;
+
+    protected override IEnumerable<(string Name, double Initial)> Own => [(Node.Reveal, 1)];
+
+    public override SKRect? LocalBox(Node node, double time)
+    {
+        using var font = Fonts.For(node);
+        var block = TextLayout.Of(node, font);
+        var left = node.Align switch { TextAlign.Left => 0, TextAlign.Right => -block.Width, _ => -block.Width / 2 };
+        return new SKRect(left, -block.Height / 2, left + block.Width, block.Height / 2);
+    }
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var (canvas, node, time, paint) = (host.Canvas, shape.Node, shape.Time, shape.Paint);
+        using (var font = Fonts.For(node))
+        {
+            var block = TextLayout.Of(node, font);
+            var metrics = font.Metrics;
+            var align = node.Align switch
+            {
+                TextAlign.Left => SKTextAlign.Left,
+                TextAlign.Right => SKTextAlign.Right,
+                _ => SKTextAlign.Center,
+            };
+            // The block of lines is centered on the position. Each line is centered in its own row.
+            // The reveal shows the characters of the text from the first one. A line that shows in part keeps
+            // the position of the full line, thus its characters do not move while more of them show.
+            var reveal = Math.Clamp(node.Value(Node.Reveal, time), 0, 1);
+            var hidden = reveal >= 1 ? 0 : block.Lines.Sum(line => line.Length) - (int)Math.Round(reveal * block.Lines.Sum(line => line.Length));
+            var shown = block.Lines.Sum(line => line.Length) - hidden;
+            for (var i = 0; i < block.Lines.Count && (reveal >= 1 || shown > 0); i++)
+            {
+                var line = block.Lines[i];
+                var baseline = -block.Height / 2 + (i + 0.5f) * block.LineHeight - (metrics.Ascent + metrics.Descent) / 2;
+                if (reveal >= 1)
+                {
+                    canvas.DrawText(line, 0, baseline, align, font, paint);
+                    continue;
+                }
+                var lineWidth = font.MeasureText(line);
+                var start = node.Align switch { TextAlign.Left => 0, TextAlign.Right => -lineWidth, _ => -lineWidth / 2 };
+                canvas.DrawText(line[..Math.Min(line.Length, shown)], start, baseline, SKTextAlign.Left, font, paint);
+                shown -= line.Length;
+            }
+        }
+    }
+}

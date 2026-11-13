@@ -615,16 +615,23 @@ public sealed class SceneRecorder
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));
         // The size and the color are options with their own rules, and their tracks start at those values.
-        node.Tracks[Node.WidthTrack] = new Track(node.Width);
-        node.Tracks[Node.HeightTrack] = new Track(node.Height);
-        var color = fill == Node.NoFill ? SKColors.White : Color(fill);
-        node.Tracks[Node.FillRed] = new Track(color.Red);
-        node.Tracks[Node.FillGreen] = new Track(color.Green);
-        node.Tracks[Node.FillBlue] = new Track(color.Blue);
-        var edge = stroke.Length > 0 ? Color(stroke) : SKColors.White;
-        node.Tracks[Node.StrokeRed] = new Track(edge.Red);
-        node.Tracks[Node.StrokeGreen] = new Track(edge.Green);
-        node.Tracks[Node.StrokeBlue] = new Track(edge.Blue);
+        var type = NodeType.For(kind);
+        if (type.HasSize)
+        {
+            node.Tracks[Node.WidthTrack] = new Track(node.Width);
+            node.Tracks[Node.HeightTrack] = new Track(node.Height);
+            var edge = stroke.Length > 0 ? Color(stroke) : SKColors.White;
+            node.Tracks[Node.StrokeRed] = new Track(edge.Red);
+            node.Tracks[Node.StrokeGreen] = new Track(edge.Green);
+            node.Tracks[Node.StrokeBlue] = new Track(edge.Blue);
+        }
+        if (type.HasFill)
+        {
+            var color = fill == Node.NoFill ? SKColors.White : Color(fill);
+            node.Tracks[Node.FillRed] = new Track(color.Red);
+            node.Tracks[Node.FillGreen] = new Track(color.Green);
+            node.Tracks[Node.FillBlue] = new Track(color.Blue);
+        }
         if (kind == NodeKind.Line)
         {
             node.Tracks[Node.X] = new Track(x1);
@@ -717,7 +724,9 @@ public class NodeHandle
         foreach (var (key, value) in properties.AsObject().GetOwnProperties())
         {
             var name = Property(key.ToString());
-            if (name is "fill" or "stroke")
+            var type = NodeType.For(_node.Kind);
+            var names = _node.Tracks.Keys.Where(k => !Node.ColorTracks.Contains(k)).Concat(type.HasFill ? ["fill"] : []).Concat(type.HasSize ? ["stroke"] : []);
+            if (name is "fill" && type.HasFill || name is "stroke" && type.HasSize)
             {
                 // A color changes as three numbers: its red, green and blue parts.
                 var color = SceneRecorder.Color(TypeConverter.ToString(value.Value));
@@ -727,7 +736,7 @@ public class NodeHandle
                 continue;
             }
             if (!_node.Tracks.ContainsKey(name) || Node.ColorTracks.Contains(name))
-                throw new ScriptException($"The property \"{name}\" cannot change with time. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !Node.ColorTracks.Contains(k)))}, fill or stroke.");
+                throw new ScriptException($"The property \"{name}\" of this node cannot change with time. Use {string.Join(", ", names)}.");
             targets[name] = TypeConverter.ToNumber(value.Value);
         }
         return new Animation(duration, start =>

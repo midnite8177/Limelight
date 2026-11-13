@@ -186,28 +186,10 @@ public sealed class Node
         return Loop ? index % count : Math.Min(index, count - 1);
     }
 
-    public Dictionary<string, Track> Tracks { get; } = new()
-    {
-        [X] = new Track(0),
-        [Y] = new Track(0),
-        [Opacity] = new Track(1),
-        [Scale] = new Track(1),
-        [Rotation] = new Track(0),
-        [Z] = new Track(0),
-        [RotationX] = new Track(0),
-        [RotationY] = new Track(0),
-        [WidthTrack] = new Track(0),
-        [HeightTrack] = new Track(0),
-        [Progress] = new Track(1),
-        [FillRed] = new Track(255),
-        [FillGreen] = new Track(255),
-        [FillBlue] = new Track(255),
-        [StrokeRed] = new Track(255),
-        [StrokeGreen] = new Track(255),
-        [StrokeBlue] = new Track(255),
-        [Reveal] = new Track(1),
-        [Blur] = new Track(0),
-    };
+    private Dictionary<string, Track>? _tracks;
+
+    /// <summary>The properties of the node that an animation can change. A node has only the properties of its kind.</summary>
+    public Dictionary<string, Track> Tracks => _tracks ??= NodeType.For(Kind).NewTracks();
 
     public double Value(string property, double time) => Tracks[property].At(time);
 }

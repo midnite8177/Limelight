@@ -70,8 +70,12 @@ public class DeclarationTests
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(13, names.Length);
 
+        // The progress is a property of a line, and the reveal of a text. A rectangle has all the others.
         foreach (var name in names)
-            ScriptHost.Record($"scene('one', s => {{ s.play(s.rect().to({{ {name}: 1 }}, 1)); }});");
+        {
+            var node = name switch { "progress" => "s.line()", "reveal" => "s.text('x')", _ => "s.rect()" };
+            ScriptHost.Record($"scene('one', s => {{ s.play({node}.to({{ {name}: 1 }}, 1)); }});");
+        }
     }
 
     [Fact]

@@ -58,10 +58,10 @@ public static class Manifest
                 text = node.Kind == NodeKind.Text ? node.Text : null,
                 font = node.Font.Length > 0 ? Path.GetFileName(node.Font) : null,
                 bold = node.Bold ? true : (bool?)null,
-                fill = node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Group ? null
+                fill = !NodeType.For(node.Kind).HasFill ? null
                     : node.Fill == Node.NoFill ? Node.NoFill
                     : $"#{Part(node, Node.FillRed, time):x2}{Part(node, Node.FillGreen, time):x2}{Part(node, Node.FillBlue, time):x2}",
-                stroke = node.Stroke.Length > 0 ? $"#{Part(node, Node.StrokeRed, time):x2}{Part(node, Node.StrokeGreen, time):x2}{Part(node, Node.StrokeBlue, time):x2}" : null,
+                stroke = node.Stroke.Length > 0 && NodeType.For(node.Kind).HasSize ? $"#{Part(node, Node.StrokeRed, time):x2}{Part(node, Node.StrokeGreen, time):x2}{Part(node, Node.StrokeBlue, time):x2}" : null,
                 radius = node.Radius > 0 ? node.Radius : (double?)null,
                 gradient = node.Gradient.Count > 1 ? node.Gradient : null,
                 shadow = node.Shadow,
