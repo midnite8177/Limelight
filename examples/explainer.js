@@ -259,6 +259,7 @@ scene("marks", s => {
 
   s.caption("The timeline stops at a mark. The elapsed clock continues.");
   s.play(show(mark, 0.2), show(markLabel, 0.2), elapsed.to(0.72, 1), show(rule, 0.5).delay(1));
+  s.wait(0.3);
 
   // A loop mark: the mark shows a pulse again and again until the presenter presses Space.
   s.loopUntilInput(() => {

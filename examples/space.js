@@ -11,7 +11,7 @@ scene("flight", s => {
 
   const title = s.text("Limelight", { x: 640, y: 320, size: 140, opacity: 0, scale: 0.8 });
   const hint = s.text("Press Space", { x: 640, y: 470, size: 36, fill: "#9fb3c8", opacity: 0 });
-  s.caption("The title comes in.\nThe stars and the music continue.");
+  s.caption("The stars and the music continue.");
   s.play(title.to({ opacity: 1, scale: 1 }, 0.8, "easeOutCubic"));
 
   // The hint fades in and out again and again until the presenter presses Space.

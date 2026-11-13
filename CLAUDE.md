@@ -73,6 +73,7 @@ This section overrides the Beads block above and the `bd prime` output.
 - Do not publish the player with `EnableCompressionInSingleFile`. On osx-arm64 with .NET 10, a compressed single-file program fails with an access violation in about 30 of 100 starts when it uses `Parallel.For`.
 - After a change to the player, to the package command or to a decoder, run `scripts/stress-player.sh <player program>`. A failure that occurs in 4 of 100 starts does not show in one manual run.
 - `bench <script>` and the window give the true draw time. To check the window code for a pause, run `present <source>` with the dummy SDL drivers and look for `Late frame` lines. A check of single frames does not show a pause.
+- After a change to an example script, run `limelight check` on it. A test runs the check on each example, and a finding fails that test.
 - Do not capture the screen of the user. Use `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` to run a window program with no window and no sound.
 
 ## Build & Test

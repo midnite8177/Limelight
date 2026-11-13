@@ -48,6 +48,7 @@ limelight present out/space.limelight           # full screen; Space continues, 
 limelight bench out/space.limelight             # the draw time of each frame
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
+limelight check examples/explainer.js           # find layout faults with no picture
 limelight inspect examples/hello.js
 limelight inspect examples/hello.js --at 1.5
 ```
@@ -131,9 +132,10 @@ listScene("why", "Why templates", ["The first point.", "The second point."]);
 
 These commands need no window, and each one runs the script again.
 
-1. Run `inspect` to read the scenes, the marks and the duration.
-2. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
-3. Run `frame --at` to look at one time at full size.
-4. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
+1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, and a caption that shows for too short a time. Each finding has the scene, the time span and the node. The exit code is 1 if there is a finding.
+2. Run `inspect` to read the scenes, the marks and the duration.
+3. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
+4. Run `frame --at` to look at one time at full size.
+5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
 
 A script error goes to the error output with exit code 1. The message gives the line number or the name of the incorrect call.

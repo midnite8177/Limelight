@@ -63,6 +63,11 @@ public static class ScriptHost
         return recorder.Build();
     }
 
+    /// <summary>Reads a hex color. A text that is not a color is an error.</summary>
+    public static SKColor Color(string text) => SKColor.TryParse(text, out var color)
+        ? color
+        : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
+
     internal static double Number(JsValue? options, string name, double fallback)
     {
         if (options is null || !options.IsObject()) return fallback;
@@ -430,9 +435,7 @@ public sealed class SceneRecorder
         _recorder.AddMark(new Mark(MarkKind.Loop, Cursor, start));
     }
 
-    internal static SKColor Color(string text) => SKColor.TryParse(text, out var color)
-        ? color
-        : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
+    internal static SKColor Color(string text) => ScriptHost.Color(text);
 
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null)
     {

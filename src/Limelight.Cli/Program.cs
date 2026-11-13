@@ -34,6 +34,10 @@ public static class Cli
               Print the TypeScript declarations of the script API, or write them to a file.
           limelight bench <source>
               Draw each frame in sequence and print the draw time. This shows if the live player can keep the frame rate.
+          limelight check <source> [--min-text <pixels at 1080>] [--min-contrast <ratio>] [--caption-speed <characters for each second>] [--min-seconds <seconds>]
+              Find layout faults with no picture: text outside the frame, text that covers other text, text that is wider
+              than the box below it, small text, low contrast, and a caption that shows for too short a time.
+              The exit code is 1 if the check finds a fault.
           limelight inspect <source> [--at <seconds>]
               Print the manifest. With --at, print the property values of each node at that time.
         """;
@@ -148,6 +152,23 @@ public static class Cli
                     var package = Option(args, "-o") ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(scriptPath))!, $"{title}-{target}");
                     Packager.Write(timeline, title, target, package, output);
                     return 0;
+                case "check":
+                    double Limit(string name, double fallback) => Option(args, name) is { } value
+                        ? double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && number >= 0
+                            ? number
+                            : throw new ScriptException($"\"{value}\" is not a valid value for {name}. Use a number of 0 or more.")
+                        : fallback;
+                    var limits = new CheckOptions();
+                    limits = limits with
+                    {
+                        MinTextSize = Limit("--min-text", limits.MinTextSize * 1080) / 1080,
+                        MinContrast = Limit("--min-contrast", limits.MinContrast),
+                        MaxCaptionSpeed = Limit("--caption-speed", limits.MaxCaptionSpeed),
+                        MinSeconds = Limit("--min-seconds", limits.MinSeconds),
+                    };
+                    var findings = Checker.Check(timeline, limits);
+                    output.WriteLine(Checker.Format(findings));
+                    return findings.Count == 0 ? 0 : 1;
                 case "inspect":
                     output.WriteLine(Option(args, "--at") is { } at
                         ? Manifest.StateJson(timeline, Times(at)[0])

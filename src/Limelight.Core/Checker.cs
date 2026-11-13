@@ -1,0 +1,183 @@
+using System.Globalization;
+using SkiaSharp;
+
+namespace Limelight.Core;
+
+/// <summary>The limits of the check command.</summary>
+public sealed record CheckOptions
+{
+    /// <summary>The smallest text height, as a part of the frame height. The default is 24 pixels in a frame of 1080.</summary>
+    public double MinTextSize { get; init; } = 24.0 / 1080;
+
+    /// <summary>The smallest contrast ratio between a text and what is below it.</summary>
+    public double MinContrast { get; init; } = 3;
+
+    /// <summary>The largest number of characters of a caption for each second that it shows.</summary>
+    public double MaxCaptionSpeed { get; init; } = 20;
+
+    /// <summary>A fault that shows for less than this time is not a fault. It is a node on its way in or out.</summary>
+    public double MinSeconds { get; init; } = 0.5;
+}
+
+/// <summary>One layout fault, with the scene and the time span where it shows.</summary>
+public sealed record Finding(string Kind, string Scene, double Start, double End, string Message, int Node = -1);
+
+/// <summary>
+/// Finds layout faults in a timeline with no picture: text that leaves the frame, text that covers other text, text
+/// that is wider than the box below it, small text, text with low contrast, and a caption that an audience cannot
+/// read in its time.
+/// </summary>
+public static class Checker
+{
+    private const double Step = 0.1;
+
+    /// <summary>The opacity below which a node does not count as visible.</summary>
+    private const double Visible = 0.3;
+
+    public static IReadOnlyList<Finding> Check(Timeline timeline, CheckOptions? options = null)
+    {
+        options ??= new CheckOptions();
+        var spans = new Dictionary<(string Kind, Scene Scene, int Node, int Other), (double Start, double End, double Last, string Message)>();
+        var findings = new List<Finding>();
+
+        void Close((string Kind, Scene Scene, int Node, int Other) key)
+        {
+            var (start, end, _, message) = spans[key];
+            spans.Remove(key);
+            if (end - start + Step >= options.MinSeconds)
+                findings.Add(new Finding(key.Kind, key.Scene.Name, Math.Round(start, 2), Math.Round(end + Step, 2), message, key.Node));
+        }
+
+        void Report(string kind, Scene scene, double time, int node, string message, int other = -1)
+        {
+            var key = (kind, scene, node, other);
+            if (spans.TryGetValue(key, out var span) && time - span.Last > Step * 1.5) Close(key);
+            spans[key] = spans.TryGetValue(key, out span) ? (span.Start, time, time, span.Message) : (time, time, time, message);
+        }
+
+        foreach (var scene in timeline.Scenes)
+            for (var time = scene.Start; time < scene.End; time += Step)
+                CheckFrame(timeline, scene, time, options, Report);
+
+        foreach (var key in spans.Keys.ToArray()) Close(key);
+
+        foreach (var caption in timeline.Captions)
+        {
+            var seconds = caption.End - caption.Start;
+            var needed = Math.Max(1, caption.Text.Length / options.MaxCaptionSpeed);
+            if (seconds + 1e-6 < needed)
+                findings.Add(new Finding("caption", timeline.SceneAt(caption.Start)?.Name ?? "", caption.Start, caption.End,
+                    string.Create(CultureInfo.InvariantCulture, $"The caption \"{Short(caption.Text)}\" shows for {seconds:0.##} seconds. An audience needs {needed:0.##} seconds to read {caption.Text.Length} characters.")));
+        }
+
+        return [.. findings.OrderBy(f => f.Start).ThenBy(f => f.Kind)];
+    }
+
+    private static void CheckFrame(Timeline timeline, Scene scene, double time, CheckOptions options, Action<string, Scene, double, int, string, int> report)
+    {
+        var frame = new SKRect(0, 0, timeline.Width, timeline.Height);
+        var shown = new List<(int Index, Node Node, SKRect Bounds, double Opacity)>();
+        for (var i = 0; i < scene.Nodes.Count; i++)
+        {
+            var node = scene.Nodes[i];
+            var opacity = Geometry.Opacity(scene, node, time);
+            if (opacity < Visible || node.Value(Node.Scale, time) <= 0.05) continue;
+            if (Geometry.Bounds(timeline, node, time) is { } bounds && bounds.Width > 0 && bounds.Height > 0)
+                shown.Add((i, node, bounds, opacity));
+        }
+
+        var texts = shown.Where(s => s.Node.Kind == NodeKind.Text && s.Node.Text.Trim().Length > 0 && s.Node.Value(Node.Reveal, time) > 0).ToArray();
+        foreach (var text in texts)
+        {
+            var name = $"The text \"{Short(text.Node.Text)}\"";
+
+            // The frame.
+            var outside = Math.Max(Math.Max(-text.Bounds.Left, text.Bounds.Right - frame.Right), Math.Max(-text.Bounds.Top, text.Bounds.Bottom - frame.Bottom));
+            if (outside > 2)
+                report("outside", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} is outside the frame by {outside:0} pixels."), -1);
+
+            // The size.
+            using (var font = Fonts.For(text.Node))
+            {
+                var size = text.Node.Size * Geometry.VerticalScale(timeline, text.Node, time);
+                var limit = options.MinTextSize * timeline.Height;
+                if (size + 0.5 < limit)
+                    report("small", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} has a size of {size:0} pixels. The limit is {limit:0} pixels."), -1);
+            }
+
+            // The box below the text: the smallest rectangle that is earlier in the script and holds the center of the text.
+            var center = new SKPoint(text.Bounds.MidX, text.Bounds.MidY);
+            var below = shown
+                .Where(s => s.Index < text.Index && s.Node.Kind == NodeKind.Rect && s.Bounds.Contains(center) && (s.Node.Fill != Node.NoFill || s.Node.Stroke.Length > 0))
+                .OrderBy(s => s.Bounds.Width * s.Bounds.Height)
+                .Select(s => ((int Index, Node Node, SKRect Bounds, double Opacity)?)s)
+                .FirstOrDefault();
+            if (below is { } box && box.Bounds.Width < frame.Width * 0.95)
+            {
+                var over = Math.Max(Math.Max(box.Bounds.Left - text.Bounds.Left, text.Bounds.Right - box.Bounds.Right), 0);
+                if (over > 2)
+                    report("overflow", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} is wider than the box below it by {over:0} pixels on one side."), box.Index);
+            }
+
+            // The contrast, against the fill of the box below the text or against the background.
+            var filled = shown
+                .Where(s => s.Index < text.Index && s.Node.Kind == NodeKind.Rect && s.Node.Fill != Node.NoFill && s.Opacity > 0.9 && s.Bounds.Contains(center))
+                .Select(s => ((int Index, Node Node)?)(s.Index, s.Node))
+                .LastOrDefault();
+            var picture = shown.Any(s => s.Index < text.Index && s.Node.Kind is NodeKind.Image or NodeKind.Video && s.Bounds.Contains(center)
+                && (filled is null || s.Index > filled.Value.Index));
+            if (!picture && text.Opacity > 0.9)
+            {
+                var back = filled is null ? ScriptHost.Color(timeline.Background) : Color(filled.Value.Node, time, Node.FillRed, Node.FillGreen, Node.FillBlue);
+                var ratio = Contrast(Color(text.Node, time, Node.FillRed, Node.FillGreen, Node.FillBlue), back);
+                if (ratio < options.MinContrast)
+                    report("contrast", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} has a contrast of {ratio:0.0} to 1 against what is below it. The limit is {options.MinContrast:0.0} to 1."), -1);
+            }
+        }
+
+        // Two texts that cover each other.
+        for (var a = 0; a < texts.Length; a++)
+            for (var b = a + 1; b < texts.Length; b++)
+            {
+                var both = SKRect.Intersect(texts[a].Bounds, texts[b].Bounds);
+                if (both.IsEmpty) continue;
+                var smaller = Math.Min(texts[a].Bounds.Width * texts[a].Bounds.Height, texts[b].Bounds.Width * texts[b].Bounds.Height);
+                if (both.Width * both.Height > smaller * 0.1 && both.Height > texts[a].Node.Size * 0.3)
+                    report("overlap", scene, time, texts[a].Index, $"The text \"{Short(texts[a].Node.Text)}\" and the text \"{Short(texts[b].Node.Text)}\" cover each other.", texts[b].Index);
+            }
+    }
+
+    private static SKColor Color(Node node, double time, string red, string green, string blue)
+    {
+        static byte Part(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
+        return new SKColor(Part(node.Value(red, time)), Part(node.Value(green, time)), Part(node.Value(blue, time)));
+    }
+
+    /// <summary>The contrast ratio of two colors, from 1 (the same) to 21 (black and white), by the WCAG formula.</summary>
+    public static double Contrast(SKColor first, SKColor second)
+    {
+        static double Channel(byte value)
+        {
+            var part = value / 255.0;
+            return part <= 0.03928 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+        static double Luminance(SKColor color) => 0.2126 * Channel(color.Red) + 0.7152 * Channel(color.Green) + 0.0722 * Channel(color.Blue);
+        double a = Luminance(first), b = Luminance(second);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    private static string Short(string text)
+    {
+        var line = text.ReplaceLineEndings(" ").Trim();
+        return line.Length <= 40 ? line : line[..37] + "...";
+    }
+
+    /// <summary>The findings as lines of text for a person or an LLM.</summary>
+    public static string Format(IReadOnlyList<Finding> findings)
+    {
+        if (findings.Count == 0) return "The check found no fault.";
+        var lines = findings.Select(f => string.Create(CultureInfo.InvariantCulture,
+            $"[{f.Kind}] scene \"{f.Scene}\", {f.Start:0.00} to {f.End:0.00} s{(f.Node >= 0 ? $", node {f.Node}" : "")}: {f.Message}"));
+        return string.Join("\n", lines) + $"\nThe check found {findings.Count} {(findings.Count == 1 ? "fault" : "faults")}.";
+    }
+}

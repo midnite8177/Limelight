@@ -116,12 +116,12 @@ public sealed class FrameRenderer : IDisposable
     /// </summary>
     private void DrawNodes(IEnumerable<Node> nodes, double time, double drift, Matrix4x4 parent, double parentOpacity, bool sort)
     {
-        var placed = nodes.Select(node => (Node: node, World: Local(node, time) * parent));
+        var placed = nodes.Select(node => (Node: node, World: Geometry.Local(node, time) * parent));
         if (sort)
         {
             // The sequence is by the distance from the viewer to the center of each node. For the faces of a box, this
             // puts each face that looks away from the viewer before each face that looks at the viewer.
-            var viewer = new Vector3(_timeline.Width / 2f, _timeline.Height / 2f, Distance);
+            var viewer = new Vector3(_timeline.Width / 2f, _timeline.Height / 2f, Geometry.Distance(_timeline));
             placed = placed.OrderByDescending(p => Vector3.DistanceSquared(viewer, p.World.Translation)).ToArray();
         }
 
@@ -156,54 +156,10 @@ public sealed class FrameRenderer : IDisposable
         }
     }
 
-    /// <summary>The distance from the viewer to the plane of the frame.</summary>
-    private float Distance => (float)(_timeline.Perspective > 0 ? _timeline.Perspective : 2.0 * _timeline.Height);
-
     private IReadOnlyList<Node> Children(Node group)
     {
         if (_children.TryGetValue(group, out var children)) return children;
         return _children[group] = [.. _timeline.Scenes.SelectMany(s => s.Nodes).Where(n => n.Parent == group)];
-    }
-
-    /// <summary>
-    /// The transform of a node relative to its parent: the scale, then the rotation in the plane, then the rotation
-    /// around the Y axis, then the rotation around the X axis, then the position.
-    /// </summary>
-    private static Matrix4x4 Local(Node node, double time)
-    {
-        static float Radians(double degrees) => (float)(degrees * Math.PI / 180);
-        var scale = (float)node.Value(Node.Scale, time);
-        return Matrix4x4.CreateScale(scale)
-            * Matrix4x4.CreateRotationZ(Radians(node.Value(Node.Rotation, time)))
-            * Matrix4x4.CreateRotationY(Radians(node.Value(Node.RotationY, time)))
-            * Matrix4x4.CreateRotationX(Radians(node.Value(Node.RotationX, time)))
-            * Matrix4x4.CreateTranslation((float)node.Value(Node.X, time), (float)node.Value(Node.Y, time), (float)node.Value(Node.Z, time));
-    }
-
-    /// <summary>
-    /// Makes the matrix that draws the flat picture of a node at its place in space. The viewer is in front of the
-    /// center of the frame at the perspective distance, thus a near point is large and a far point is small.
-    /// Returns null if the node is behind the viewer.
-    /// </summary>
-    private SKMatrix? Projection(Matrix4x4 world)
-    {
-        var distance = Distance;
-        float centerX = _timeline.Width / 2f, centerY = _timeline.Height / 2f;
-        if (1 - world.M43 / distance <= 0.01f) return null;
-
-        // A point of the picture (u, v) is at u * row 1 + v * row 2 + row 4 of the world matrix.
-        return new SKMatrix
-        {
-            ScaleX = world.M11 - centerX * world.M13 / distance,
-            SkewX = world.M21 - centerX * world.M23 / distance,
-            TransX = world.M41 - centerX * world.M43 / distance,
-            SkewY = world.M12 - centerY * world.M13 / distance,
-            ScaleY = world.M22 - centerY * world.M23 / distance,
-            TransY = world.M42 - centerY * world.M43 / distance,
-            Persp0 = -world.M13 / distance,
-            Persp1 = -world.M23 / distance,
-            Persp2 = 1 - world.M43 / distance,
-        };
     }
 
     private void DrawNode(Node node, double time, double drift, Matrix4x4 world, double opacity)
@@ -234,7 +190,7 @@ public sealed class FrameRenderer : IDisposable
             _canvas.RotateDegrees((float)node.Value(Node.Rotation, time));
             _canvas.Scale(scale);
         }
-        else if (Projection(world) is { } projection)
+        else if (Geometry.Projection(_timeline, world) is { } projection)
         {
             _canvas.SetMatrix(projection);
         }
