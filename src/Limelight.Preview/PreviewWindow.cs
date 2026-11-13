@@ -35,6 +35,7 @@ public static unsafe class PreviewWindow
         Tab                          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
         Shift+Tab                    Show all scenes only in the presenter view. The audience sees the current frame.
         T                            Set the clock of the presenter view to zero.
+        Q                            Show or hide the code for a phone, with the remote option.
         Left, Backspace              Go back to the earlier mark or scene start.
         Escape                       Close the presentation.
         """;
@@ -54,7 +55,8 @@ public static unsafe class PreviewWindow
     /// </param>
     /// <param name="captions">True to show the captions when the window opens. The C key changes this.</param>
     /// <param name="presenter">True to open the presenter view when the window opens. The P key changes this.</param>
-    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false)
+    /// <param name="remote">True to start the web server that makes a phone the remote, and to show its code.</param>
+    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false, bool remote = false)
     {
         var scriptPath = sourcePath;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
@@ -72,6 +74,20 @@ public static unsafe class PreviewWindow
         PresenterWindow? notes = presenter ? new PresenterWindow() : null;
         Arrange(window, notes, present);
         if (present) session.Continue();
+
+        // The remote: a web server for a phone, and a picture with the code of its address.
+        var server = remote ? new RemoteServer() : null;
+        SDL_Texture* codeTexture = null;
+        float codeWidth = 0, codeHeight = 0;
+        var showCode = server is not null;
+        if (server is not null)
+        {
+            log.WriteLine($"The remote for a phone on the same network: {server.Url}");
+            var (pixels, width, height) = server.Overlay();
+            codeTexture = SDL_CreateTexture(renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, width, height);
+            fixed (byte* data = pixels) SDL_UpdateTexture(codeTexture, null, (nint)data, width * 4);
+            (codeWidth, codeHeight) = (width, height);
+        }
 
         var audio = new PreviewAudio(session);
         if (!audio.Available) log.WriteLine("The preview has no audio, because it cannot open an audio device.");
@@ -207,6 +223,11 @@ public static unsafe class PreviewWindow
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
                         && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
                         continue;
+                    if (server is not null && e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_Q)
+                    {
+                        showCode = !showCode;
+                        continue;
+                    }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_T)
                     {
                         clockStart = clock.Elapsed;
@@ -260,6 +281,21 @@ public static unsafe class PreviewWindow
                             session.Reload();
                             Report(session, log);
                             break;
+                    }
+                }
+
+                // The commands from the phone do the same as the keys of the presenter.
+                while (server is not null && server.TryRead(out var command))
+                {
+                    showCode = false;
+                    if (overview is not null) CloseOverview(go: false);
+                    switch (command.Name)
+                    {
+                        case "next": session.Continue(); break;
+                        case "back": session.Back(); break;
+                        case "clock": clockStart = clock.Elapsed; break;
+                        case "choose": session.Choose(command.Argument); break;
+                        case "scene" when int.TryParse(command.Argument, out var index): session.GoToScene(index, play: present); break;
                     }
                 }
 
@@ -323,6 +359,11 @@ public static unsafe class PreviewWindow
                     var frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene()) : frames!.Render(frameTime, session.Drift);
                     fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
+                    if (server is not null)
+                    {
+                        server.Publish(RemoteState.From(session, clock.Elapsed - clockStart, DateTime.Now));
+                        server.PublishFrame(frame, timeline.Width, timeline.Height);
+                    }
                     var state = PresenterState.From(session, clock.Elapsed - clockStart, DateTime.Now);
                     if (overview is not null && forPresenter) notes?.Show(overview.Draw(selected, CurrentScene()), state, full: true);
                     else notes?.Show(frame, state, full: false);
@@ -348,6 +389,14 @@ public static unsafe class PreviewWindow
                 SDL_RenderClear(renderer);
                 SDL_RenderTexture(renderer, texture, null, null);
                 if (!present) DrawProgress(renderer, session);
+                if (showCode && codeTexture != null)
+                {
+                    // The code is in the center, at 70 % of the height of the frame.
+                    var height = timeline.Height * 0.7f;
+                    var width = height * codeWidth / codeHeight;
+                    var box = new SDL_FRect { x = (timeline.Width - width) / 2, y = (timeline.Height - height) / 2, w = width, h = height };
+                    SDL_RenderTexture(renderer, codeTexture, null, &box);
+                }
                 // A frame that needs more time than the frame budget makes the playback stop for a moment. The log tells
                 // the author of a script where that occurs.
                 var work = (clock.Elapsed - frameStart).TotalMilliseconds;
@@ -362,6 +411,8 @@ public static unsafe class PreviewWindow
         }
         finally
         {
+            server?.Dispose();
+            if (codeTexture != null) SDL_DestroyTexture(codeTexture);
             notes?.Dispose();
             overview?.Dispose();
             frames?.Dispose();

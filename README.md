@@ -219,6 +219,22 @@ scene("intro", s => {
 - Each scene function of the library of parts accepts the option `presenterNote`, for example `listScene("why", "Why", items, { presenterNote: "Give an example." })`.
 - `examples/hello.js` has three notes.
 
+## A phone as the remote
+
+`limelight present talk.js --remote` makes a phone the remote of the presentation. A packaged player accepts the same argument.
+
+- The window shows a QR code. Scan it with a phone on the same network. The page shows the current frame, the note, the time since the start, the time of day and the state of the playback.
+- The page has a Next button and a Back button, a list of the scenes to go to one, a button for each key of a choice mark, and a button that sets the clock to zero.
+- The `Q` key shows or hides the code. The code also goes away after the first command from the phone.
+- The phone thus replaces a second display: the audience sees the presentation, and the presenter reads the notes on the phone.
+
+What the option opens on the computer:
+
+- A web server on port 8765 of the computer, or on a different port if a program uses that one. A device on the same network can connect to it. The operating system can ask if it must permit that.
+- Each address has a random code of 12 characters, which is new at each start. A request with no code gets no content.
+- A command can only continue, go back, go to a scene, select a choice, and set the clock to zero. The server reads no file and writes no file.
+- The connection has no encryption. A person on the same network who sees the address can read the notes and control the presentation. Do not use the option on a network that you do not trust.
+
 ## The scene overview
 
 The `Tab` key in the live player and in the preview shows all scenes as small pictures with their numbers and their names. The playback stops while the overview shows.

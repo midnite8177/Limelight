@@ -12,6 +12,7 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | Concentus | BSD 3-Clause, the license of Opus | https://github.com/lostromb/concentus |
 | Concentus.Oggfile | MIT | https://github.com/lostromb/concentus.oggfile |
 | SharpZipLib | MIT | https://github.com/icsharpcode/SharpZipLib |
+| QRCoder | MIT | https://github.com/Shane32/QRCoder |
 | ppy.SDL3-CS, with the SDL3 library | MIT, and zlib for SDL3 | https://github.com/ppy/SDL3-CS |
 | Inter, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/Inter-LICENSE.txt` |
 | JetBrains Mono, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/JetBrainsMono-LICENSE.txt` |
