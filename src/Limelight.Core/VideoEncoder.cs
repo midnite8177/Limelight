@@ -44,9 +44,35 @@ public static class VideoEncoder
         }
     }
 
-    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions)
+    /// <summary>
+    /// Renders the record of a talk to an MP4: the frames that the audience saw, the audio of the presentation, and
+    /// the voice of the presenter. The frames come from the timeline and the actions of the presenter, thus they have
+    /// the full quality.
+    /// </summary>
+    /// <param name="microphonePath">The audio file with the voice of the presenter, or null.</param>
+    public static void EncodeTalk(Timeline timeline, TalkRecording recording, string outputPath, string? microphonePath)
     {
-        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath, chapterPath)) start.ArgumentList.Add(argument);
+        var frames = Talk.Frames(timeline, recording);
+        if (frames.Count == 0) throw new ScriptException("The record of the talk has no duration.");
+        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false };
+        var pcm = Talk.Audio(timeline, recording);
+        var audioPath = pcm.Length > 0 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.pcm") : null;
+        if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
+        try
+        {
+            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath);
+        }
+        finally
+        {
+            if (audioPath is not null) File.Delete(audioPath);
+        }
+    }
+
+    /// <param name="frames">The time and the drift of each frame for the record of a talk, or null for the frames of the timeline.</param>
+    private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions,
+        IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null)
+    {
+        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath, chapterPath, microphonePath, talkSeconds: (frames?.Count ?? 0) / (double)timeline.Fps)) start.ArgumentList.Add(argument);
 
         Process process;
         try
@@ -63,10 +89,14 @@ public static class VideoEncoder
             var errors = process.StandardError.ReadToEndAsync();
             try
             {
-                using var renderer = new FrameRenderer(timeline) { ShowCaptions = burnCaptions };
+                // The record of a talk shows what the audience of the live presentation saw.
+                using var renderer = new FrameRenderer(timeline) { ShowCaptions = burnCaptions, Live = frames is not null };
                 using var input = process.StandardInput.BaseStream;
-                for (var frame = 0; frame < timeline.FrameCount; frame++)
-                    input.Write(renderer.Render((double)frame / timeline.Fps));
+                if (frames is not null)
+                    foreach (var (time, drift) in frames) input.Write(renderer.Render(time, drift));
+                else
+                    for (var frame = 0; frame < timeline.FrameCount; frame++)
+                        input.Write(renderer.Render((double)frame / timeline.Fps));
             }
             catch (IOException)
             {
@@ -78,8 +108,9 @@ public static class VideoEncoder
         }
     }
 
-    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath)
+    private static IEnumerable<string> Arguments(Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, string? microphonePath = null, double talkSeconds = 0)
     {
+        var talk = talkSeconds > 0;
         // The frames are input 0. The audio mix, the captions and the chapters follow, if the timeline has them.
         var captionInput = audioPath is null ? 1 : 2;
         var chapterInput = captionInput + (captionPath is null ? 0 : 1);
@@ -99,14 +130,23 @@ public static class VideoEncoder
                 : [],
             .. captionPath is not null ? (string[])["-i", captionPath] : [],
             .. chapterPath is not null ? (string[])["-f", "ffmetadata", "-i", chapterPath, "-map_chapters", chapterInput.ToString(CultureInfo.InvariantCulture)] : [],
+            .. microphonePath is not null ? (string[])["-i", microphonePath] : [],
             "-map", "0:v",
-            .. audioPath is not null ? (string[])["-map", "1:a", "-c:a", "aac", "-b:a", "192k"] : [],
+            // The voice of the presenter is the last input. With the audio of the presentation, the two become one stream.
+            .. (audioPath, microphonePath) switch
+            {
+                (not null, not null) => (string[])["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[mix]", "-map", "[mix]", "-c:a", "aac", "-b:a", "192k"],
+                (not null, null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k"],
+                (null, not null) => ["-map", "1:a", "-c:a", "aac", "-b:a", "192k"],
+                _ => [],
+            },
             .. captionPath is not null
                 ? (string[])["-map", $"{captionInput}:s", "-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
                 : [],
             .. Encoders.ForMp4(timeline.Width, timeline.Height, timeline.Fps),
             "-movflags", "+use_metadata_tags+faststart",
-            "-metadata", $"{Manifest.TagName}={Manifest.ToJson(timeline)}",
+            // The manifest tells a player how to control the MP4 of a timeline. The record of a talk is not such an MP4.
+            .. talk ? (string[])[] : ["-metadata", $"{Manifest.TagName}={Manifest.ToJson(timeline)}"],
         ];
         foreach (var argument in arguments) yield return argument;
 
@@ -114,10 +154,16 @@ public static class VideoEncoder
         var times = timeline.Marks.SelectMany(m => (double[])[m.Time, m.LoopStart ?? m.Time]).Concat(timeline.Scenes.Select(s => s.Start))
             .Where(t => t > 0).Distinct().Order()
             .Select(t => t.ToString("0.######", CultureInfo.InvariantCulture)).ToArray();
-        if (times.Length > 0)
+        if (times.Length > 0 && !talk)
         {
             yield return "-force_key_frames";
             yield return string.Join(",", times);
+        }
+        if (talk)
+        {
+            // The voice file can be longer than the frames, because it stops a moment later.
+            yield return "-t";
+            yield return talkSeconds.ToString("0.######", CultureInfo.InvariantCulture);
         }
         yield return outputPath;
     }

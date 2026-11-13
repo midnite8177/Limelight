@@ -99,6 +99,7 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 - `Piper` in Core is the speech engine "piper". It downloads the sherpa-onnx speech program and a voice, and runs the program as a separate process. Do not link that program or its library into Limelight: it holds espeak-ng, which has the GPL license.
 - `PresenterView` in Core draws the presenter view with no window. `frame <source> --at <seconds> --presenter` writes it to a PNG, which is the way to look at it with no screen. `PresenterWindow` in Preview shows it. `SceneOverview` in Core draws the scene overview, and `frame <source> --overview` writes it to a PNG.
 - A node and a scene have the line of the script that made them (`Node.Line`, `Scene.Line`), from the call stack of the script engine. A new result for an author or an LLM must give that line.
+- `Talk` in Core plays the record of a talk again with no window. The window and the replay do each action of the presenter through `Talk.Apply`, thus an action has the same effect in the two. A new key of the presenter must go through that function, or the MP4 of a talk does not have it.
 - `RemoteServer` in Core is the web server for a phone as the remote. Only the window thread uses the session: it gives the server the state and takes the commands from a queue. A new command must not read or write a file.
 - `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
 - A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.

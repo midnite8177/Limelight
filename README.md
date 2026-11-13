@@ -219,6 +219,21 @@ scene("intro", s => {
 - Each scene function of the library of parts accepts the option `presenterNote`, for example `listScene("why", "Why", items, { presenterNote: "Give an example." })`.
 - `examples/hello.js` has three notes.
 
+## A record of a talk
+
+```bash
+limelight present talk.js --record        # writes talk.talk.json and talk.talk.wav
+limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
+```
+
+- With `--record`, the live player writes the record of the talk when it closes: each action of the presenter with its time, and the microphone in a WAV file beside it. `--no-microphone` records only the actions.
+- `render --talk` makes an MP4 of the talk. Limelight draws each frame again from the script and the actions, thus the MP4 has the full quality and is not a capture of the screen. The audio of the presentation continues at each wait, as it did in the talk, and the voice of the presenter is in the same audio stream.
+- The record is a small JSON file. You can change the time of an action in it, or delete an action, and render again.
+- A change of the script after the talk changes the MP4 of the talk. Keep the script that you presented.
+- The operating system asks for permission to use the microphone at the first record. With no permission, the voice file has silence.
+- The scene overview does not show in the MP4 of a talk. The picture waits while the overview was open.
+- A packaged player accepts `--record` and `--no-microphone`. It writes the record beside the bundle file.
+
 ## A handout and chapters
 
 - `limelight handout talk.js` writes `talk.pdf`: one picture for each scene and each wait, two on each page, with the title of the scene and the note of the presenter below each picture. `--paper a4` selects the paper, and `--no-notes` gives a handout for the audience.

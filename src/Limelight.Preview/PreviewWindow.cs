@@ -56,7 +56,10 @@ public static unsafe class PreviewWindow
     /// <param name="captions">True to show the captions when the window opens. The C key changes this.</param>
     /// <param name="presenter">True to open the presenter view when the window opens. The P key changes this.</param>
     /// <param name="remote">True to start the web server that makes a phone the remote, and to show its code.</param>
-    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false, bool remote = false)
+    /// <param name="record">The file for the record of the talk, or null. The record has the actions of the presenter and, in a file beside it, the microphone.</param>
+    /// <param name="microphone">False for a record with no microphone.</param>
+    public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false, bool remote = false,
+        string? record = null, bool microphone = true)
     {
         var scriptPath = sourcePath;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath));
@@ -73,7 +76,31 @@ public static unsafe class PreviewWindow
         SDL_SetRenderVSync(renderer, 1);
         PresenterWindow? notes = presenter ? new PresenterWindow() : null;
         Arrange(window, notes, present);
-        if (present) session.Continue();
+        // The record of the talk. Its clock starts after the first frame, as the playback does.
+        var recording = present && record is not null ? new TalkRecording() : null;
+        var talkClock = new Stopwatch();
+        MicrophoneRecorder? voice = null;
+        if (recording is not null && microphone)
+        {
+            var voicePath = Path.ChangeExtension(record!, ".wav");
+            voice = MicrophoneRecorder.Start(voicePath);
+            if (voice is null) log.WriteLine("The record has no voice, because Limelight cannot open a microphone.");
+            else recording.Microphone = Path.GetFileName(voicePath);
+        }
+
+        // An action of the presenter in a presentation. The record keeps each action that had an effect.
+        bool Act(string action, string argument = "")
+        {
+            if (!Talk.Apply(session, action, argument)) return false;
+            recording?.Events.Add(new TalkEvent(Math.Round(talkClock.Elapsed.TotalSeconds, 3), action, argument));
+            return true;
+        }
+
+        if (present) Act("continue");
+        // A stop signal, such as Control+C in the terminal, closes the window, thus the record goes to its file.
+        var stop = false;
+        using var interrupt = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGINT, context => { context.Cancel = true; stop = true; });
+        using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, context => { context.Cancel = true; stop = true; });
 
         // The remote: a web server for a phone, and a picture with the code of its address.
         var server = remote ? new RemoteServer() : null;
@@ -127,14 +154,17 @@ public static unsafe class PreviewWindow
             overview = new SceneOverview(session.Timeline);
             selected = Math.Max(0, CurrentScene());
             resume = session.Playing;
-            session.Seek(session.Time);
+            if (present) Act("pause");
+            else session.Seek(session.Time);
         }
 
         void CloseOverview(bool go)
         {
             overview?.Dispose();
             overview = null;
-            if (go) session.GoToScene(selected, play: present);
+            if (go && present) Act("scene", selected.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            else if (go) session.GoToScene(selected, play: false);
+            else if (resume && present) Act("continue");
             else if (resume) session.Continue();
         }
 
@@ -148,7 +178,7 @@ public static unsafe class PreviewWindow
 
         try
         {
-            for (var open = true; open;)
+            for (var open = true; open && !stop;)
             {
                 var frameStart = clock.Elapsed;
                 var firstFrame = false;
@@ -221,7 +251,7 @@ public static unsafe class PreviewWindow
                     }
                     // At a choice mark, a letter key or a digit key selects a scene.
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && (uint)e.key.key is var code
-                        && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && session.Choose(((char)code).ToString()))
+                        && (code is >= 'a' and <= 'z' || code is >= '0' and <= '9') && (present ? Act("choose", ((char)code).ToString()) : session.Choose(((char)code).ToString())))
                         continue;
                     if (server is not null && e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_Q)
                     {
@@ -242,18 +272,18 @@ public static unsafe class PreviewWindow
                     if (present)
                     {
                         // A click in the presenter view only gives the keyboard to that window.
-                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window)) session.Continue();
+                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window)) Act("continue");
                         if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
                         switch (e.key.scancode)
                         {
                             case SDL_Scancode.SDL_SCANCODE_ESCAPE: open = false; break;
                             case SDL_Scancode.SDL_SCANCODE_SPACE or SDL_Scancode.SDL_SCANCODE_RIGHT or SDL_Scancode.SDL_SCANCODE_RETURN
                                 or SDL_Scancode.SDL_SCANCODE_PAGEDOWN or SDL_Scancode.SDL_SCANCODE_DOWN:
-                                session.Continue();
+                                Act("continue");
                                 break;
                             case SDL_Scancode.SDL_SCANCODE_LEFT or SDL_Scancode.SDL_SCANCODE_BACKSPACE
                                 or SDL_Scancode.SDL_SCANCODE_PAGEUP or SDL_Scancode.SDL_SCANCODE_UP:
-                                session.Back();
+                                Act("back");
                                 break;
                         }
                         continue;
@@ -291,11 +321,15 @@ public static unsafe class PreviewWindow
                     if (overview is not null) CloseOverview(go: false);
                     switch (command.Name)
                     {
+                        case "next" when present: Act("continue"); break;
                         case "next": session.Continue(); break;
+                        case "back" when present: Act("back"); break;
                         case "back": session.Back(); break;
                         case "clock": clockStart = clock.Elapsed; break;
+                        case "choose" when present: Act("choose", command.Argument); break;
                         case "choose": session.Choose(command.Argument); break;
-                        case "scene" when int.TryParse(command.Argument, out var index): session.GoToScene(index, play: present); break;
+                        case "scene" when present: Act("scene", command.Argument); break;
+                        case "scene" when int.TryParse(command.Argument, out var index): session.GoToScene(index, play: false); break;
                     }
                 }
 
@@ -375,6 +409,7 @@ public static unsafe class PreviewWindow
 
                 if (overview is null) audio.Update();
                 else audio.Pause();
+                voice?.Update();
 
                 // The first frame after a load is slow, because it opens the fonts and the assets. The playback clock
                 // starts after that frame, thus the playback does not jump over the start.
@@ -383,6 +418,7 @@ public static unsafe class PreviewWindow
                     firstFrame = true;
                     loaded = false;
                     lastTick = clock.Elapsed;
+                    if (recording is not null && !talkClock.IsRunning) talkClock.Start();
                 }
 
                 SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -411,6 +447,14 @@ public static unsafe class PreviewWindow
         }
         finally
         {
+            if (recording is not null)
+            {
+                voice?.Dispose();
+                recording.Duration = Math.Round(talkClock.Elapsed.TotalSeconds, 3);
+                recording.Save(record!);
+                log.WriteLine($"Wrote {record}: a talk of {recording.Duration:0.#} seconds with {recording.Events.Count} actions{(recording.Microphone is null ? "" : " and the voice in " + recording.Microphone)}.");
+                log.WriteLine($"To make the MP4 of the talk: limelight render {sourcePath} --talk {record}");
+            }
             server?.Dispose();
             if (codeTexture != null) SDL_DestroyTexture(codeTexture);
             notes?.Dispose();

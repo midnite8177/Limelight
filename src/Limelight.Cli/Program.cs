@@ -10,9 +10,10 @@ public static class Cli
         Usage:
           A <source> is a script file or a bundle file.
 
-          limelight render <source> [-o <output.mp4>] [--captions]
+          limelight render <source> [-o <output.mp4>] [--captions] [--talk <file.talk.json>]
               Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
               With --captions, the captions are a part of the picture.
+              With --talk, render the record of a talk: the frames that the audience saw, with the voice.
               The preview, present, frame and sheet commands also accept --captions.
               The frame and sheet commands show the frames of the MP4. With --live, they show the frames of the live player.
           limelight preview <script.js>
@@ -23,12 +24,14 @@ public static class Cli
               Write a folder with a player program and the presentation, for a computer that has no Limelight.
               The computer needs no ffmpeg and no .NET. If the presentation has video, the player downloads the
               video decoder from Cisco on its first start. With --include-decoder, the folder holds the decoder.
-          limelight present <source> [--presenter] [--remote]
+          limelight present <source> [--presenter] [--remote] [--record [<file.talk.json>]] [--no-microphone]
               Show the presentation in a full-screen live player. With --presenter, a second window shows the
               presenter view: the notes, the scene that follows, the time and the state of the playback. With two
               displays, the presenter view is on the primary display. The preview command also accepts --presenter.
               With --remote, a phone on the same network is the remote: the window shows a code, and the page
               of that code shows the frame, the notes and the buttons of the presenter.
+              With --record, write the record of the talk: each action of the presenter with its time, and the
+              microphone in a WAV file beside it. The render command makes an MP4 from the record.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
               With --presenter, the PNG shows the presenter view at that time. With --overview, the PNG shows the
@@ -130,7 +133,9 @@ public static class Cli
                 var session = new PreviewSession(Load);
                 if (session.Error is not null) throw new ScriptException(session.Error);
                 output.WriteLine(PreviewWindow.PresentKeys);
-                PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions, presenter: args.Contains("--presenter"), remote: args.Contains("--remote"));
+                PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions, presenter: args.Contains("--presenter"), remote: args.Contains("--remote"),
+                    record: args.Contains("--record") ? Option(args, "--record") is { } named && !named.StartsWith("--", StringComparison.Ordinal) && named != scriptPath ? named : Path.ChangeExtension(scriptPath, ".talk.json") : null,
+                    microphone: !args.Contains("--no-microphone"));
                 return 0;
             }
 
@@ -139,6 +144,16 @@ public static class Cli
             switch (args[0])
             {
                 case "render":
+                    if (Option(args, "--talk") is { } talkFile)
+                    {
+                        var talk = TalkRecording.Load(talkFile);
+                        var talkVideo = Option(args, "-o") ?? Path.ChangeExtension(talkFile, ".mp4");
+                        var voice = talk.Microphone is null ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(talkFile))!, talk.Microphone);
+                        if (voice is not null && !File.Exists(voice)) throw new ScriptException($"The voice file \"{voice}\" of the talk does not exist.");
+                        VideoEncoder.EncodeTalk(timeline, talk, talkVideo, voice);
+                        output.WriteLine($"Wrote {talkVideo}: the talk of {talk.Duration:0.##} seconds with {talk.Events.Count} actions.");
+                        return 0;
+                    }
                     var video = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".mp4");
                     VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
