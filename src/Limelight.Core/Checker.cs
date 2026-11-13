@@ -108,7 +108,8 @@ public static class Checker
             using (var font = Fonts.For(text.Node))
             {
                 var size = text.Node.Size * Geometry.VerticalScale(timeline, text.Node, time);
-                var limit = options.MinTextSize * timeline.Height;
+                // The limit follows the shorter side of the frame, thus a tall frame has the same limit as a wide frame.
+                var limit = options.MinTextSize * Math.Min(timeline.Width, timeline.Height);
                 if (size + 0.5 < limit)
                     report("small", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} has a size of {size:0} pixels. The limit is {limit:0} pixels."), -1);
             }

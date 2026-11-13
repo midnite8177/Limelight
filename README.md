@@ -360,6 +360,20 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 `limelight types -o limelight.d.ts` writes the TypeScript declarations of the script API. An editor uses the file for completion, and an LLM reads it to learn each function and each option.
 
+## Other frame shapes
+
+```bash
+limelight render talk.js --size tall      # 1080 x 1920, writes talk-1080x1920.mp4
+limelight check talk.js --size square     # 1080 x 1080
+limelight preview talk.js --size 1280x720
+```
+
+- `--size` replaces the frame size of the script. Each command with a script accepts it. The names are `wide` (1920 x 1080), `tall` (1080 x 1920) and `square` (1080 x 1080).
+- One script thus gives a wide video and a tall video, if it finds its positions from the size of the frame: `s.width`, `s.height` and the layout containers.
+- The scenes of the library of parts fit a wide frame, a tall frame and a square frame. In a tall frame, a note is below the code or the image, a diagram has two columns, and a long line of code goes on to a new line.
+- A script with fixed pixel positions does not fit a different shape. Run `check` with the size: it finds each text that is outside the frame.
+- The sizes of the library of parts are for a frame whose shorter side is 1080 pixels.
+
 ## A script in TypeScript
 
 A script can be a `.ts` file. Each command accepts it in place of a `.js` file, and a script can import a `.ts` file, with or with no extension in the import.

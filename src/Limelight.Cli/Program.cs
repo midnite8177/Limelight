@@ -9,6 +9,8 @@ public static class Cli
     private const string Usage = """
         Usage:
           A <source> is a script file or a bundle file. A script file is JavaScript (.js) or TypeScript (.ts).
+          Each command with a script accepts --size <width>x<height>, or --size wide, tall or square. That frame
+          size replaces the size of the script, thus one script gives a wide video and a tall video.
 
           limelight render <source> [-o <output.mp4>] [--captions] [--talk <file.talk.json>]
               Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
@@ -118,9 +120,11 @@ public static class Cli
             var isBundle = Bundle.IsBundle(scriptPath);
             if (!isBundle && !File.Exists(scriptPath))
                 throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle.");
+            var size = FrameSize(Option(args, "--size"));
+            if (size is not null && isBundle) throw new ScriptException("A bundle has a fixed frame size. Use --size with a script.");
             Timeline Load() => isBundle
                 ? Bundle.Read(scriptPath)
-                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath));
+                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath), size: size);
 
             var showCaptions = args.Contains("--captions");
             if (args[0] == "preview")
@@ -155,7 +159,8 @@ public static class Cli
                         output.WriteLine($"Wrote {talkVideo}: the talk of {talk.Duration:0.##} seconds with {talk.Events.Count} actions.");
                         return 0;
                     }
-                    var video = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".mp4");
+                    // A render with a different frame size does not replace the usual MP4 of the script.
+                    var video = Option(args, "-o") ?? (size is { } other ? Path.ChangeExtension(scriptPath, null) + $"-{other.Width}x{other.Height}.mp4" : Path.ChangeExtension(scriptPath, ".mp4"));
                     VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
                     if (Encoders.H264.Count == 0)
@@ -286,7 +291,7 @@ public static class Cli
                     var baseName = Option(args, "--base") ?? "HEAD";
                     var folder = Path.GetDirectoryName(Path.GetFullPath(scriptPath))!;
                     var old = ScriptHost.Record(File.Exists(baseName) ? File.ReadAllText(baseName) : GitVersion(scriptPath, baseName), folder,
-                        typeScript: TypeScript.IsTypeScript(File.Exists(baseName) ? baseName : scriptPath));
+                        typeScript: TypeScript.IsTypeScript(File.Exists(baseName) ? baseName : scriptPath), size: size);
                     var changes = ScriptDiff.Compare(old, timeline);
                     output.WriteLine($"Compared {scriptPath} with {baseName}.");
                     output.WriteLine(ScriptDiff.Format(changes, old, timeline));
@@ -345,6 +350,21 @@ public static class Cli
         }
         output.WriteLine($"To see it: limelight preview {script}");
         return 0;
+    }
+
+    /// <summary>The frame size of the size option: a width and a height such as 1080x1920, or the name of a shape.</summary>
+    private static (int Width, int Height)? FrameSize(string? text)
+    {
+        if (text is null) return null;
+        var parts = text.Split('x', 'X');
+        return text.ToLowerInvariant() switch
+        {
+            "wide" => (1920, 1080),
+            "tall" => (1080, 1920),
+            "square" => (1080, 1080),
+            _ when parts.Length == 2 && int.TryParse(parts[0], out var width) && int.TryParse(parts[1], out var height) => (width, height),
+            _ => throw new ScriptException($"\"{text}\" is not a frame size. Use a width and a height such as 1080x1920, or wide, tall or square."),
+        };
     }
 
     /// <summary>The text of a script file at a git commit.</summary>

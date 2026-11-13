@@ -38,10 +38,16 @@ public static partial class ScriptHost
     /// <param name="baseDirectory">The directory that the asset paths and the import paths in the script are relative to.</param>
     /// <param name="imports">If not null, it gets the full path of each file that the script imports, also if the script fails.</param>
     /// <param name="typeScript">True if the script is TypeScript. Limelight then removes its types before it runs.</param>
-    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false)
+    /// <param name="size">
+    /// A width and a height of the frame that replace those of the script, or null. One script thus gives a wide
+    /// video and a tall video, if it finds its positions from the size of the frame.
+    /// </param>
+    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false, (int Width, int Height)? size = null)
     {
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
-        var recorder = new Recorder(baseDirectory);
+        if (size is { } wanted && (wanted.Width <= 0 || wanted.Height <= 0 || wanted.Width % 2 != 0 || wanted.Height % 2 != 0))
+            throw new ScriptException("The width and the height of the frame must be even numbers of more than zero.");
+        var recorder = new Recorder(baseDirectory, size);
         var loader = new ImportLoader(baseDirectory, imports, recorder.Lines);
         if (typeScript)
         {
@@ -225,7 +231,7 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
     }
 }
 
-internal sealed class Recorder(string baseDirectory)
+internal sealed class Recorder(string baseDirectory, (int Width, int Height)? size = null)
 {
     private readonly List<Scene> _scenes = [];
     /// <summary>The script engine, which makes the objects that a function of the script API returns.</summary>
@@ -241,7 +247,7 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<AudioClip> _audio = [];
     private readonly List<Caption> _captions = [];
     private readonly List<Note> _notes = [];
-    private int _width = 1920, _height = 1080, _fps = 30;
+    private int _width = size?.Width ?? 1920, _height = size?.Height ?? 1080, _fps = 30;
     private double _perspective, _fadeIn, _fadeOut;
     /// <summary>The volume of an audio clip while a sentence of a say call sounds, as a part of its volume.</summary>
     public double Duck { get; private set; } = 0.35;
@@ -287,6 +293,8 @@ internal sealed class Recorder(string baseDirectory)
         _transitionTime = ScriptHost.Number(options, "transitionTime", _transitionTime);
         _moveTime = ScriptHost.Number(options, "moveTime", _moveTime);
         if (_transitionTime <= 0 || _moveTime <= 0) throw new ScriptException("The transitionTime and the moveTime must be more than zero.");
+        // A size from the command line replaces the size of the script.
+        if (size is { } wanted) (_width, _height) = wanted;
         if (_perspective < 0) throw new ScriptException("The perspective must be zero or more.");
         if (_width <= 0 || _height <= 0 || _fps <= 0)
             throw new ScriptException("The width, the height, and the fps must be more than zero.");

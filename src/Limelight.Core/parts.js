@@ -30,6 +30,14 @@ export function start(options = {}) {
 }
 
 const show = (node, seconds = 0.4) => node.to({ opacity: 1 }, seconds);
+// A frame that is wider than it is high has its content side by side. A tall frame has it one below the other.
+const wide = s => s.width >= s.height;
+// A frame has the space for a note beside a block of code or an image only if it is wide enough.
+const sideBySide = s => s.width >= 1600;
+// The width of the frame that content can use, with a margin on the two sides.
+const room = s => s.width - 240;
+// The length of the longest of some texts, in characters.
+const longest = texts => Math.max(1, ...texts.map(text => String(text).length));
 // The time that an audience needs to read texts: one second for each three words, and two seconds or more.
 const reading = (...texts) => Math.max(2, texts.join(" ").split(/\s+/).filter(Boolean).length / 3);
 const colorOf = i => (i % 2 === 0 ? theme.accent : theme.second);
@@ -38,7 +46,7 @@ const panelLook = (color, more = {}) => ({ gradient: theme.panel, radius: 24, sh
 /** Adds a heading at the top left of a scene, with a bar in the accent color. It does not follow the camera. */
 export function heading(s, text) {
   s.rect({ x: 104, y: 120, width: 10, height: 76, radius: 5, fill: theme.accent, fixed: true });
-  return s.text(text, { x: 136, y: 120, size: theme.heading, bold: true, align: "left", fill: theme.text, fixed: true });
+  return s.text(text, { x: 136, y: 120, size: theme.heading, bold: true, align: "left", fill: theme.text, fixed: true, width: s.width - 240 });
 }
 
 /** Adds a list of points to a scene or a container. Returns the container and one animation for each point. */
@@ -49,7 +57,7 @@ export function list(parent, items, options = {}) {
       column.row({ gap: 26, align: "start" }, row => {
         // A column around the dot puts the dot at the height of the first line of the text.
         const dot = row.column({ padding: 0, height: theme.body * 1.25, justify: "center", opacity: 0 }, c => c.ellipse({ width: 20, height: 20, fill: colorOf(i) }));
-        const text = row.text(item, { size: theme.body, fill: theme.text, align: "left", width: options.textWidth ?? 1400, opacity: 0 });
+        const text = row.text(item, { size: theme.body, fill: theme.text, align: "left", width: options.textWidth ?? Math.min(1400, (parent.width ?? 1920) - 420), opacity: 0 });
         animations.push([show(dot, 0.3), show(text, 0.4)]);
       });
     });
@@ -60,9 +68,11 @@ export function list(parent, items, options = {}) {
 /** Adds a block of code with syntax colors on a panel. Returns the container and the code node. */
 export function codeBlock(parent, code, options = {}) {
   let node;
-  const group = parent.column({ padding: 40, gap: 22, align: "start", background: panelLook(null), ...options }, column => {
+  // The width is the width where a line of code goes on to a new line. The panel is as wide as its code.
+  const { width, ...look } = options;
+  const group = parent.column({ padding: 40, gap: 22, align: "start", background: panelLook(null), ...look }, column => {
     if (options.title) column.text(options.title, { size: theme.small, bold: true, fill: theme.dim });
-    node = column.code(code, { size: options.size ?? theme.codeSize, language: options.language ?? "js", fill: theme.code });
+    node = column.code(code, { size: options.size ?? theme.codeSize, language: options.language ?? "js", fill: theme.code, ...(width ? { width } : {}) });
   });
   return { group, code: node };
 }
@@ -75,7 +85,7 @@ export function table(parent, rows, options = {}) {
   const columns = Math.max(...rows.map(row => row.length));
   const gap = options.gap ?? 70;
   const size = theme.small + 6;
-  const widest = options.cellWidth ?? Math.min(520, Math.floor((1560 - (columns - 1) * gap) / columns));
+  const widest = options.cellWidth ?? Math.min(520, Math.floor((Math.min(1560, (parent.width ?? 1920) - 300) - (columns - 1) * gap) / columns));
   // A column is as wide as its longest text, up to the widest cell. A letter is about 0.56 of the text size wide.
   const widths = Array.from({ length: columns }, (_, column) =>
     Math.min(widest, Math.max(120, Math.ceil(Math.max(...rows.map(row => String(row[column] ?? "").length)) * size * 0.56))));
@@ -114,9 +124,13 @@ export function card(parent, title, text, options = {}) {
  */
 export function diagram(s, options) {
   const boxes = {};
-  s.grid({ x: options.x ?? s.width / 2, y: options.y ?? s.height / 2 + 40, columns: options.columns ?? options.boxes.length, gap: options.gap ?? 150 }, grid => {
+  // A tall frame has two columns of boxes, with less space between them.
+  const columns = options.columns ?? (wide(s) ? options.boxes.length : Math.min(2, options.boxes.length));
+  const gap = options.gap ?? (wide(s) ? 150 : 90);
+  const textWidth = options.textWidth ?? Math.min(320, Math.floor((room(s) - (columns - 1) * gap) / columns) - 86);
+  s.grid({ x: options.x ?? s.width / 2, y: options.y ?? s.height / 2 + 40, columns, gap }, grid => {
     options.boxes.forEach((box, i) => {
-      boxes[box.id] = card(grid, box.title, box.text, { color: colorOf(i), opacity: 0, textWidth: options.textWidth ?? 320 });
+      boxes[box.id] = card(grid, box.title, box.text, { color: colorOf(i), opacity: 0, textWidth });
     });
   });
   const space = 12;
@@ -169,7 +183,7 @@ export function barChart(parent, data, options = {}) {
  * center, the width and the height. Returns the animations: the line grows, then the dots and the labels show.
  */
 export function lineChart(s, data, options = {}) {
-  const width = options.width ?? 1200, height = options.height ?? 460;
+  const width = options.width ?? Math.min(1200, room(s) - 60), height = options.height ?? 460;
   const x0 = (options.x ?? s.width / 2) - width / 2, y0 = (options.y ?? s.height / 2 + 60) + height / 2;
   const most = Math.max(...data.map(d => d.value)), least = Math.min(0, ...data.map(d => d.value));
   const points = data.map((d, i) => [x0 + width * i / Math.max(1, data.length - 1), y0 - height * (d.value - least) / (most - least || 1)]);
@@ -184,6 +198,12 @@ export function lineChart(s, data, options = {}) {
   return { line, animations: [line.to({ progress: 1 }, 1.2), ...marks] };
 }
 
+// The width of each bar and the space between two bars, thus all the bars of a chart go into the frame.
+const bars = (s, count) => {
+  const gap = Math.min(90, Math.floor(room(s) / count * 0.3));
+  return { gap, barWidth: Math.min(170, Math.floor((room(s) - (count - 1) * gap) / count)) };
+};
+
 // Each scene function accepts the option presenterNote: a note that only the presenter view shows.
 const presenterNote = (s, options) => {
   if (options.presenterNote) s.note(options.presenterNote);
@@ -195,12 +215,14 @@ export function titleScene(name, title, subtitle, options = {}) {
     presenterNote(s, options);
     let titleNode, rule, subtitleNode;
     s.column({ x: s.width / 2, y: s.height / 2, gap: 36 }, column => {
-      titleNode = column.text(title, { size: theme.title, bold: true, gradient: [theme.accent, theme.second], gradientAngle: 0, opacity: 0, blur: 24 });
+      // The title becomes smaller if its longest word does not go into the frame. A bold letter is about 0.62 of the text size wide.
+      const size = Math.min(theme.title, Math.floor(room(s) / (longest(title.split(/\s+/)) * 0.62)));
+      titleNode = column.text(title, { size, bold: true, gradient: [theme.accent, theme.second], gradientAngle: 0, opacity: 0, blur: 24, width: room(s) });
       rule = column.rect({ width: 0, height: 6, radius: 3, fill: theme.second });
-      if (subtitle) subtitleNode = column.text(subtitle, { size: theme.body, fill: theme.dim, opacity: 0 });
+      if (subtitle) subtitleNode = column.text(subtitle, { size: theme.body, fill: theme.dim, opacity: 0, width: room(s) });
     });
     s.play(titleNode.to({ opacity: 1, blur: 0 }, 0.8, "easeOutCubic"));
-    s.play(rule.to({ width: 520 }, 0.5), ...(subtitleNode ? [show(subtitleNode, 0.5).delay(0.2)] : []));
+    s.play(rule.to({ width: Math.min(520, room(s) / 2) }, 0.5), ...(subtitleNode ? [show(subtitleNode, 0.5).delay(0.2)] : []));
     s.wait(1.5);
     s.waitForInput();
   });
@@ -225,9 +247,16 @@ export function codeScene(name, title, code, options = {}) {
     presenterNote(s, options);
     heading(s, title);
     let block, note;
-    s.row({ x: s.width / 2, y: s.height / 2 + 60, gap: 70 }, row => {
-      block = codeBlock(row, code, { language: options.language, opacity: 0 });
-      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: 520, opacity: 0 });
+    // In a wide frame the note is beside the code. In a tall frame it is below the code.
+    const beside = sideBySide(s) && options.note;
+    const noteWidth = beside ? 520 : room(s);
+    // The code becomes smaller if its longest line does not go into the frame, down to the smallest size that an
+    // audience can read. A line that is still too long goes on to a new line. A letter of code is 0.6 of the text size wide.
+    const space = (beside ? room(s) - noteWidth - 70 : room(s)) - 80;
+    const size = Math.max(26, Math.min(theme.codeSize, Math.floor(space / (longest(code.split("\n")) * 0.6))));
+    s[beside ? "row" : "column"]({ x: s.width / 2, y: s.height / 2 + 60, gap: 70 }, row => {
+      block = codeBlock(row, code, { language: options.language, opacity: 0, size, width: space });
+      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: noteWidth, opacity: 0 });
     });
     s.play(show(block.group, 0.5));
     if (note) s.play(show(note, 0.5));
@@ -242,13 +271,15 @@ export function imageScene(name, title, path, options = {}) {
     presenterNote(s, options);
     heading(s, title);
     let image, note;
-    const width = options.note ? 1100 : 1680, height = 760;
-    s.row({ x: s.width / 2, y: s.height / 2 + 70, gap: 70 }, row => {
+    // In a wide frame the note is beside the image. In a tall frame it is below the image.
+    const beside = sideBySide(s) && options.note;
+    const width = beside ? room(s) - 590 : room(s), height = s.height - 320 - (options.note && !beside ? 320 : 0);
+    s[beside ? "row" : "column"]({ x: s.width / 2, y: s.height / 2 + 70, gap: 70 }, row => {
       // The first image gives the size of the file. The row then gets the image at the size that goes into the area.
       const size = s.image(path, { x: -10000, y: -10000, opacity: 0 }).box();
       const scale = Math.min(1, width / size.width, height / size.height);
       image = row.image(path, { width: size.width * scale, height: size.height * scale, radius: 16, opacity: 0 });
-      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: 520, opacity: 0 });
+      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: beside ? 520 : room(s), opacity: 0 });
     });
     s.play(show(image, 0.5));
     if (note) s.play(show(note, 0.5));
@@ -290,7 +321,7 @@ export function chartScene(name, title, data, options = {}) {
     heading(s, title);
     const { animations } = options.kind === "line"
       ? lineChart(s, data, options)
-      : barChart(s, data, { x: s.width / 2, y: s.height / 2 + 60, ...options });
+      : barChart(s, data, { x: s.width / 2, y: s.height / 2 + 60, ...bars(s, data.length), ...options });
     s.wait(0.4);
     s.stagger(0.25, ...animations);
     s.wait(2);
