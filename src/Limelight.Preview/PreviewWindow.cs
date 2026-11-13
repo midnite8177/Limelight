@@ -40,6 +40,9 @@ public static unsafe class PreviewWindow
 
     private static readonly TimeSpan WatchInterval = TimeSpan.FromMilliseconds(200);
 
+    /// <summary>The shortest time between two uses of the P key.</summary>
+    private static readonly TimeSpan PresenterKeyPause = TimeSpan.FromMilliseconds(700);
+
     /// <param name="session">The session that holds the timeline.</param>
     /// <param name="sourcePath">The script file or the bundle folder that the session came from.</param>
     /// <param name="log">The place for messages about each load of the source.</param>
@@ -81,6 +84,7 @@ public static unsafe class PreviewWindow
         var lastWatch = clock.Elapsed;
         var title = "";
         var loaded = false;
+        var lastPresenterKey = TimeSpan.FromSeconds(-10);
 
         SceneOverview? overview = null;
         var selected = 0;
@@ -132,11 +136,15 @@ public static unsafe class PreviewWindow
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     {
                         if (notes is not null && e.window.windowID == notes.Id) ClosePresenter();
-                        else open = false;
+                        else if (e.window.windowID == SDL_GetWindowID(window)) open = false;
                         continue;
                     }
                     if (e.type == (uint)SDL_EventType.SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_Scancode.SDL_SCANCODE_P)
                     {
+                        // The P key closes the window that has the keyboard. The operating system then gives the
+                        // keyboard to the other window, and a key that is still down can come again as a new key.
+                        if (clock.Elapsed - lastPresenterKey < PresenterKeyPause) continue;
+                        lastPresenterKey = clock.Elapsed;
                         if (notes is not null)
                         {
                             ClosePresenter();
@@ -190,7 +198,8 @@ public static unsafe class PreviewWindow
                     }
                     if (present)
                     {
-                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN) session.Continue();
+                        // A click in the presenter view only gives the keyboard to that window.
+                        if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window)) session.Continue();
                         if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN || e.key.repeat) continue;
                         switch (e.key.scancode)
                         {
@@ -292,7 +301,8 @@ public static unsafe class PreviewWindow
                     drawError = error.Message;
                 }
 
-                audio.Update();
+                if (overview is null) audio.Update();
+                else audio.Pause();
 
                 // The first frame after a load is slow, because it opens the fonts and the assets. The playback clock
                 // starts after that frame, thus the playback does not jump over the start.
@@ -360,6 +370,9 @@ public static unsafe class PreviewWindow
         if (second is not { } audience)
         {
             SDL_SetWindowFullscreen(window, false);
+            // The window of the presentation gets the keyboard, thus the keys work with no click.
+            SDL_RaiseWindow(notes.Window);
+            SDL_RaiseWindow(window);
             return;
         }
         Fill(window, audience);

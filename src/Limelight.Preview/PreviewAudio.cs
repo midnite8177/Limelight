@@ -90,6 +90,12 @@ internal sealed unsafe class PreviewAudio : IDisposable
         _sent += frames;
     }
 
+    /// <summary>
+    /// Makes the audio device silent until the next update. The window calls this in place of an update while the
+    /// clocks of the session do not move. An update with clocks that do not move sends the same short sound again and again.
+    /// </summary>
+    public void Pause() => Silence();
+
     private void Silence()
     {
         if (!_active) return;
