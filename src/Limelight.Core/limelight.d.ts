@@ -289,6 +289,31 @@ interface ContainerOptions extends NodeOptions {
   anchor?: Anchor;
 }
 
+/** One step of a terminal session. A text that starts with "$ " is a command that the terminal types. Each other text is output. */
+type TerminalStep = string | { type: string; prompt?: string } | { print: string; color?: string } | { wait: number } | { clear: true };
+
+interface TerminalOptions extends NodeOptions {
+  /** The number of characters in one line. The default is 80. A longer line continues on the next line. */
+  columns?: number;
+  /** The number of lines. The default is 14. A full terminal moves its lines up. */
+  rows?: number;
+  /** The size of the text in pixels. The default is 28. The size of the terminal comes from the columns, the rows and this size. */
+  size?: number;
+  /** A title in the top bar of the terminal. */
+  title?: string;
+  /** The text before a command that a step types. The default is "$ ". */
+  prompt?: string;
+  /** The number of characters that a step types in one second. The default is 18. */
+  typeSpeed?: number;
+  /** For a file from asciinema: how many times faster than the record the session plays. */
+  speed?: number;
+  /** For a file from asciinema: the longest time with no output in seconds. A longer time becomes this time. The default is 2. */
+  maxIdle?: number;
+  /** The color of the panel, and the color of the text. */
+  fill?: string;
+  color?: string;
+}
+
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
   text(text: string, options?: TextOptions): TextNode;
@@ -329,6 +354,8 @@ interface Scene {
   codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a terminal that plays a session, and moves the cursor to the end of the session. The session is a list of steps: "$ ls" or { type: "ls" } types a command, a text or { print: "done", color: "#3fb950" } prints lines, { wait: 1 } waits, and { clear: true } makes the terminal empty. The session can also be the path of a file that the asciinema program recorded. The terminal is text, thus it is sharp at each size. */
+  terminal(session: TerminalStep[] | string, options?: TerminalOptions): Group;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */

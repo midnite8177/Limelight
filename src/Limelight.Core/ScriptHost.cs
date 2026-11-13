@@ -629,6 +629,89 @@ public sealed class SceneRecorder
     internal NodeHandle Rect(Node? parent, JsValue? options) => Add(NodeKind.Rect, "", options, parent: parent);
 
     /// <summary>
+    /// Adds a terminal that plays a session: a list of steps, or a file that the asciinema program recorded. The
+    /// terminal is a group with a panel and one text node for each line, thus the text is sharp at each size. The
+    /// call moves the cursor to the end of the session.
+    /// </summary>
+    public GroupHandle Terminal(JsValue session, JsValue? options = null)
+    {
+        int columns = (int)ScriptHost.Number(options, "columns", 80), rows = (int)ScriptHost.Number(options, "rows", 14);
+        double size = ScriptHost.Number(options, "size", 28), speed = ScriptHost.Number(options, "speed", 1), typeSpeed = ScriptHost.Number(options, "typeSpeed", 18);
+        if (columns < 10 || rows < 1 || size <= 0 || speed <= 0 || typeSpeed <= 0)
+            throw new ScriptException("terminal() needs 10 columns or more, 1 row or more, and a size, a speed and a typeSpeed of more than zero.");
+        var lines = session.IsString()
+            ? TerminalSession.FromCast(_recorder.AssetPath(session.AsString()), columns, speed, ScriptHost.Number(options, "maxIdle", 2))
+            : TerminalSession.FromSteps(session, columns, ScriptHost.Text(options, "prompt", "$ "), typeSpeed);
+
+        // A letter of the code typeface is 0.6 of the text size wide.
+        double letter = size * 0.6, lineHeight = size * 1.45, padding = size * 0.9, bar = size * 1.7;
+        double width = columns * letter + padding * 2, height = bar + rows * lineHeight + padding * 1.4;
+        double left = -width / 2 + padding, top = -height / 2 + bar + padding * 0.5;
+
+        JsObject Options(params (string Name, JsValue Value)[] values)
+        {
+            var result = new JsObject(_recorder.Engine);
+            foreach (var (name, value) in values) result.Set(name, value);
+            return result;
+        }
+
+        var place = Options(("x", Width / 2.0), ("y", Height / 2.0));
+        if (options is not null && options.IsObject())
+            foreach (var (key, value) in options.AsObject().GetOwnProperties()) place.Set(key, value.Value);
+        var group = Group(null, place);
+        var shadow = Options(("y", 18), ("blur", 50));
+        Add(NodeKind.Rect, "", Options(("width", width), ("height", height), ("radius", 18), ("fill", ScriptHost.Text(options, "fill", "#0d1117")), ("stroke", "#30363d"), ("strokeWidth", 2), ("shadow", shadow)), parent: group.Node);
+        // The three dots and the title are the top bar of a terminal window.
+        string[] dots = ["#ff5f57", "#febc2e", "#28c840"];
+        for (var i = 0; i < dots.Length; i++)
+            Add(NodeKind.Ellipse, "", Options(("x", -width / 2 + padding + size * 0.3 + i * size * 0.85), ("y", -height / 2 + bar / 2), ("width", size * 0.5), ("height", size * 0.5), ("fill", dots[i])), parent: group.Node);
+        if (ScriptHost.Text(options, "title", "") is { Length: > 0 } title)
+            Add(NodeKind.Text, title, Options(("x", 0), ("y", -height / 2 + bar / 2), ("size", size * 0.8), ("fill", "#8b949e")), parent: group.Node);
+
+        // The lines that the terminal shows now, from its top. An empty line has no node.
+        var shown = new List<Node?>();
+        var start = Cursor;
+        void Set(Node node, string track, double time, double value)
+        {
+            node.Tracks[track].Add(new Segment(time, time, node.Latest[track], value, "linear"));
+            node.Latest[track] = value;
+        }
+
+        foreach (var line in lines.Lines)
+        {
+            var at = start + line.At;
+            if (line.ClearBefore)
+            {
+                foreach (var node in shown.OfType<Node>()) Set(node, Node.Opacity, at, 0);
+                shown.Clear();
+            }
+            // A full terminal moves its lines up by one line, and its first line goes out.
+            if (shown.Count == rows)
+            {
+                if (shown[0] is { } first) Set(first, Node.Opacity, at, 0);
+                shown.RemoveAt(0);
+                foreach (var node in shown.OfType<Node>()) Set(node, Node.Y, at, node.Latest[Node.Y] - lineHeight);
+            }
+            if (line.Text.Length == 0)
+            {
+                shown.Add(null);
+                continue;
+            }
+
+            var text = Add(NodeKind.Text, line.Text, Options(("x", left), ("y", top + (shown.Count + 0.5) * lineHeight), ("size", size), ("mono", true), ("align", "left"),
+                ("fill", ScriptHost.Text(options, "color", "#e6edf3")), ("opacity", 0), ("reveal", 0)), parent: group.Node, spans: line.Spans).Node;
+            Set(text, Node.Opacity, at, 1);
+            // The characters with the same time show together.
+            for (var i = 0; i < line.Times.Count; i++)
+                if (i + 1 == line.Times.Count || line.Times[i + 1] > line.Times[i])
+                    Set(text, Node.Reveal, start + line.Times[i], (i + 1.0) / line.Times.Count);
+            shown.Add(text);
+        }
+        Advance(lines.Duration);
+        return group;
+    }
+
+    /// <summary>
     /// Adds a rectangle that a shader draws. With no size, the rectangle is the full frame. With no position and no
     /// parent, it is at the center of the frame.
     /// </summary>

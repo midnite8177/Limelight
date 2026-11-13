@@ -53,6 +53,7 @@ limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight preview examples/shader.js           # a background that a shader draws
+limelight preview examples/terminal.js         # a terminal that types commands
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -197,6 +198,26 @@ To make a voice from your own speech:
 5. Put the model, `tokens.txt` and a copy of `espeak-ng-data` into one folder. A voice that Limelight downloaded has that data: look in the `voices` folder of the Limelight cache.
 
 No person tested steps 1 to 4 with Limelight. Limelight only needs the folder of step 5.
+
+## A terminal
+
+```js
+s.terminal([
+  "$ limelight render talk.js",                       // a command that the terminal types
+  "Wrote talk.mp4: 1275 frames, 42.5 seconds.",       // lines that a program prints
+  { print: "Done.", color: "#3fb950" },
+  { wait: 1 },
+  { clear: true },
+], { title: "talk", columns: 70, rows: 10, size: 32 });
+```
+
+- `s.terminal(session, options)` adds a terminal that plays a session, and moves the cursor to the end of the session. The terminal is a panel with one text node for each line, thus the text is sharp at each size, and a bundle needs no new data.
+- A step is a text or an object. A text that starts with `$ ` is a command that the terminal types, one character after the other. Each other text is output. `{ type }`, `{ print, color }`, `{ wait }` and `{ clear }` are the same steps with options.
+- A full terminal moves its lines up. A line that is longer than the terminal is wide continues on the next line.
+- The session can also be a file from the asciinema program: `s.terminal("demo.cast", { speed: 2 })`. It plays with the times of the record and the colors of the output. `maxIdle` is the longest wait in seconds, with a default of 2.
+- A recorded session must be a sequence of lines. A program that draws on the full screen, such as an editor, does not show correctly.
+- The terminal is a group: `const t = s.terminal(steps, { opacity: 0 })`, then `t.to({ opacity: 1 }, 0.5)`.
+- `examples/terminal.js` has a session of three commands.
 
 ## Shaders
 
