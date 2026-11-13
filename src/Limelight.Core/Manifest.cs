@@ -42,6 +42,9 @@ public static class Manifest
         {
             time,
             scene = scene?.Name,
+            camera = scene?.Camera is { } camera && !Geometry.IsAtRest(camera, time)
+                ? new { x = camera.Value(Node.X, time), y = camera.Value(Node.Y, time), zoom = camera.Value(Node.Scale, time), rotation = camera.Value(Node.Rotation, time) }
+                : null,
             caption = timeline.CaptionAt(time)?.Text,
             mark = timeline.Marks.Where(m => m.Time == time).Select(m => (MarkKind?)m.Kind).FirstOrDefault(),
             loop = timeline.Marks.Where(m => m.LoopStart <= time && time < m.Time).Select(m => new { start = m.LoopStart, end = m.Time }).FirstOrDefault(),
@@ -51,6 +54,7 @@ public static class Manifest
                 node.Kind,
                 ambient = node.Ambient ? true : (bool?)null,
                 only = node.Only == NodeOnly.Both ? (NodeOnly?)null : node.Only,
+                @fixed = node.Parent is null && node.Camera is null ? true : (bool?)null,
                 text = node.Kind == NodeKind.Text ? node.Text : null,
                 font = node.Font.Length > 0 ? Path.GetFileName(node.Font) : null,
                 bold = node.Bold ? true : (bool?)null,

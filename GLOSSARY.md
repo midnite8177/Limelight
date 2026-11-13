@@ -5,6 +5,7 @@
 - **Timeline.** The record of a presentation: its scenes, nodes, animations and marks. A frame is a function of the timeline and a time.
 - **Scene.** A named part of the timeline with a start time and an end time. Scenes follow each other. Avoid: slide.
 - **Node.** One thing that a scene draws: text, a rectangle, an ellipse, a line, an image or a video. A group is also a node. Avoid: element, layer, sprite.
+- **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container, layer.
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.
 - **Template.** A JavaScript function that adds nodes or a scene. A script imports it from a shared file. Avoid: theme, layout, master.

@@ -159,7 +159,10 @@ internal sealed class Recorder(string baseDirectory)
     {
         double fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn), fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (fadeIn < 0 || fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut of a scene must be zero or more.");
-        return new SceneRecorder(this, name, _cursor) { FadeIn = fadeIn, FadeOut = fadeOut };
+        var camera = new Node { Kind = NodeKind.Group, Width = _width, Height = _height };
+        camera.Tracks[Node.X] = new Track(_width / 2.0);
+        camera.Tracks[Node.Y] = new Track(_height / 2.0);
+        return new SceneRecorder(this, name, _cursor, camera) { FadeIn = fadeIn, FadeOut = fadeOut };
     }
 
     public void EndScene(SceneRecorder scene)
@@ -170,7 +173,7 @@ internal sealed class Recorder(string baseDirectory)
         for (var i = 0; i < _marks.Count; i++)
             if (_marks[i] is { Kind: MarkKind.Jump } jump && jump.Time == scene.Cursor && jump.Time > scene.Start)
                 _marks[i] = jump with { Time = end };
-        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut });
+        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode });
         _cursor = end;
         // A caption with no duration stops at the end of its scene.
         _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = end } : c));
@@ -219,13 +222,23 @@ public sealed class SceneRecorder
 {
     private readonly Recorder _recorder;
 
-    internal SceneRecorder(Recorder recorder, string name, double start)
+    internal SceneRecorder(Recorder recorder, string name, double start, Node camera)
     {
         _recorder = recorder;
         Name = name;
         Start = start;
         Cursor = start;
+        CameraNode = camera;
+        Camera = new CameraHandle(camera, recorder.Engine);
     }
+
+    internal Node CameraNode { get; }
+
+    /// <summary>
+    /// The camera of the scene. An animation of its x and y moves the view across the scene, and an animation of
+    /// its zoom makes the scene larger around the point that the camera looks at.
+    /// </summary>
+    public CameraHandle Camera { get; }
 
     internal string Name { get; }
     internal double Start { get; }
@@ -486,6 +499,7 @@ public sealed class SceneRecorder
         {
             Kind = kind,
             Parent = parent,
+            Camera = parent is null && !ScriptHost.Flag(options, "fixed", false) ? CameraNode : null,
             Text = text,
             Width = double.IsNaN(width) ? (kind == NodeKind.Text ? 0 : 100) : width,
             Height = double.IsNaN(height) ? 100 : height,
@@ -615,6 +629,9 @@ public class NodeHandle
         return box;
     }
 
+    /// <summary>The name of the track for a property name of the script.</summary>
+    private protected virtual string Property(string name) => name;
+
     /// <summary>Makes an animation that changes the given properties to new values during the duration.</summary>
     public Animation To(JsValue properties, double duration = 0, string easing = "easeInOutCubic")
     {
@@ -624,7 +641,7 @@ public class NodeHandle
         var targets = new Dictionary<string, double>();
         foreach (var (key, value) in properties.AsObject().GetOwnProperties())
         {
-            var name = key.ToString();
+            var name = Property(key.ToString());
             if (name is "fill" or "stroke")
             {
                 // A color changes as three numbers: its red, green and blue parts.
@@ -647,6 +664,23 @@ public class NodeHandle
             }
         });
     }
+}
+
+/// <summary>The object that a script gets for the camera of a scene. The zoom of the camera is its scale.</summary>
+public sealed class CameraHandle : NodeHandle
+{
+    private static readonly string[] Names = ["x", "y", "zoom", "rotation"];
+
+    internal CameraHandle(Node node, Engine engine) : base(node, engine)
+    {
+    }
+
+    private protected override string Property(string name) => name switch
+    {
+        "zoom" => Node.Scale,
+        _ when Names.Contains(name) => name,
+        _ => throw new ScriptException($"The property \"{name}\" is not a property of the camera. Use {string.Join(", ", Names)}."),
+    };
 }
 
 /// <summary>The object that a script gets for one group. It makes nodes that belong to the group.</summary>

@@ -30,8 +30,8 @@ public static class Bundle
     private sealed record NodeData(
         NodeKind Kind, int? Parent, string? Text, double Width, double Height, double Size, string? Fill, double Start,
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
-        NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, Dictionary<string, TrackData> Tracks);
-    private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, List<NodeData> Nodes);
+        NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed, Dictionary<string, TrackData> Tracks);
+    private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, double Perspective,
@@ -159,9 +159,11 @@ public static class Bundle
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold, node.Mono, node.Align, node.LineHeight,
                 node.Only, node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth,
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,
-                node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
-                    p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))])));
+                node.Parent is null && node.Camera is null, Tracks(node));
         }
+
+        static Dictionary<string, TrackData> Tracks(Node node) => node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
+            p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))]));
 
         ClipData Clip(AudioClip clip)
         {
@@ -174,7 +176,7 @@ public static class Bundle
         }
 
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background, timeline.Perspective,
-            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
+            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))]))],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions]);
@@ -204,11 +206,30 @@ public static class Bundle
 
         string Source(string? name) => name is null ? "" : Path.GetFullPath(name, Path.GetFullPath(folder));
 
-        Node Node(NodeData node, List<Node> earlier)
+        static void Restore(Node node, Dictionary<string, TrackData> tracks)
+        {
+            foreach (var (name, track) in tracks)
+            {
+                var target = node.Tracks[name] = new Track(track.Initial);
+                foreach (var s in track.Segments ?? []) target.Add(new Segment(s.Start, s.End, s.From, s.To, s.Easing));
+            }
+        }
+
+        Node Camera(SceneData scene)
+        {
+            var camera = new Node { Kind = NodeKind.Group, Width = data.Width, Height = data.Height };
+            camera.Tracks[Limelight.Core.Node.X] = new Track(data.Width / 2.0);
+            camera.Tracks[Limelight.Core.Node.Y] = new Track(data.Height / 2.0);
+            if (scene.Camera is not null) Restore(camera, scene.Camera);
+            return camera;
+        }
+
+        Node Node(NodeData node, List<Node> earlier, Node camera)
         {
             var result = new Node
             {
                 Kind = node.Kind,
+                Camera = node.Parent is null && !node.Fixed ? camera : null,
                 Parent = node.Parent is { } parent ? earlier[parent] : null,
                 Text = node.Text ?? "",
                 Width = node.Width,
@@ -234,17 +255,18 @@ public static class Bundle
                 AnchorY = node.AnchorY,
                 Arrow = node.Arrow,
             };
-            foreach (var (name, track) in node.Tracks)
-            {
-                var target = result.Tracks[name] = new Track(track.Initial);
-                foreach (var s in track.Segments ?? []) target.Add(new Segment(s.Start, s.End, s.From, s.To, s.Easing));
-            }
+            Restore(result, node.Tracks);
             earlier.Add(result);
             return result;
         }
 
         return new Timeline(data.Width, data.Height, data.Fps, data.Background,
-            [.. data.Scenes.Select(s => { var nodes = new List<Node>(); return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut }; })],
+            [.. data.Scenes.Select(s =>
+            {
+                var nodes = new List<Node>();
+                var camera = Camera(s);
+                return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes, camera))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut, Camera = camera };
+            })],
             data.Marks ?? [])
         {
             Captions = data.Captions ?? [],

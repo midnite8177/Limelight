@@ -72,6 +72,8 @@ interface AnimationTarget extends Animated {
 interface NodeOptions extends Animated {
   /** "live" shows the node only in the live presentation, for example the text that names the key of a choice. "video" shows it only in the linear MP4. With no value, the node shows in the two. */
   only?: "live" | "video";
+  /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
+  fixed?: boolean;
 }
 
 /** The point of a node that is at its x and y. */
@@ -203,8 +205,16 @@ interface Group extends SceneNode {
   group(options?: NodeOptions): Group;
 }
 
+/** The camera of a scene. With no animation, it looks at the center of the frame with a zoom of 1. */
+interface Camera {
+  /** Makes an animation of the camera. The x and the y are the point of the scene that goes to the center of the frame. A zoom of 2 shows the scene at two times its size around that point. The rotation is in degrees, clockwise. */
+  to(properties: { x?: number; y?: number; zoom?: number; rotation?: number }, seconds?: number, easing?: Easing): Animation;
+}
+
 /** The object that the body of a scene gets. Each call adds to the timeline at the cursor. */
 interface Scene {
+  /** The camera of the scene: s.play(s.camera.to({ x: 400, y: 300, zoom: 2 }, 1)). A node with fixed: true does not follow it. */
+  camera: Camera;
   text(text: string, options?: TextOptions): TextNode;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;

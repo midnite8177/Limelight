@@ -27,7 +27,25 @@ public static class Geometry
 
     /// <summary>The transform of a node relative to the frame, through all its groups.</summary>
     public static Matrix4x4 World(Node node, double time) =>
-        node.Parent is null ? Local(node, time) : Local(node, time) * World(node.Parent, time);
+        node.Parent is null ? Local(node, time) * Camera(node.Camera, time) : Local(node, time) * World(node.Parent, time);
+
+    /// <summary>
+    /// The transform of a camera: the point of the scene that the camera looks at goes to the center of the frame,
+    /// and the scene gets the zoom and the opposite of the rotation of the camera around that point.
+    /// </summary>
+    public static Matrix4x4 Camera(Node? camera, double time)
+    {
+        if (camera is null || IsAtRest(camera, time)) return Matrix4x4.Identity;
+        return Matrix4x4.CreateTranslation(-(float)camera.Value(Node.X, time), -(float)camera.Value(Node.Y, time), 0)
+            * Matrix4x4.CreateRotationZ(-(float)(camera.Value(Node.Rotation, time) * Math.PI / 180))
+            * Matrix4x4.CreateScale((float)camera.Value(Node.Scale, time))
+            * Matrix4x4.CreateTranslation((float)camera.Width / 2, (float)camera.Height / 2, 0);
+    }
+
+    /// <summary>True if a camera looks at the center of the frame with no zoom and no rotation.</summary>
+    public static bool IsAtRest(Node camera, double time) =>
+        camera.Value(Node.X, time) == camera.Width / 2 && camera.Value(Node.Y, time) == camera.Height / 2
+        && camera.Value(Node.Scale, time) == 1 && camera.Value(Node.Rotation, time) == 0;
 
     /// <summary>
     /// Makes the matrix that draws the flat picture of a node at its place in space. The viewer is in front of the

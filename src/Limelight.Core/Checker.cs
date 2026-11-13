@@ -93,7 +93,10 @@ public static class Checker
 
             // The frame.
             var outside = Math.Max(Math.Max(-text.Bounds.Left, text.Bounds.Right - frame.Right), Math.Max(-text.Bounds.Top, text.Bounds.Bottom - frame.Bottom));
-            if (outside > 2)
+            // A camera that is not at rest shows a part of the scene on purpose, thus the frame cuts the nodes around
+            // that part. Only a node that does not follow the camera must then stay in the frame.
+            var cut = Root(text.Node).Camera is { } camera && !Geometry.IsAtRest(camera, time);
+            if (outside > 2 && !cut)
                 report("outside", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} is outside the frame by {outside:0} pixels."), -1);
 
             // The size.
@@ -145,6 +148,12 @@ public static class Checker
                 if (both.Width * both.Height > smaller * 0.1 && both.Height > texts[a].Node.Size * 0.3)
                     report("overlap", scene, time, texts[a].Index, $"The text \"{Short(texts[a].Node.Text)}\" and the text \"{Short(texts[b].Node.Text)}\" cover each other.", texts[b].Index);
             }
+    }
+
+    private static Node Root(Node node)
+    {
+        while (node.Parent is not null) node = node.Parent;
+        return node;
     }
 
     private static SKColor Color(Node node, double time, string red, string green, string blue)

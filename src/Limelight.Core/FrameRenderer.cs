@@ -116,7 +116,8 @@ public sealed class FrameRenderer : IDisposable
     /// </summary>
     private void DrawNodes(IEnumerable<Node> nodes, double time, double drift, Matrix4x4 parent, double parentOpacity, bool sort)
     {
-        var placed = nodes.Select(node => (Node: node, World: Geometry.Local(node, time) * parent));
+        // A node of the scene that follows the camera gets the transform of the camera as its parent.
+        var placed = nodes.Select(node => (Node: node, World: Geometry.Local(node, time) * (node.Parent is null ? Geometry.Camera(node.Camera, time) : parent)));
         if (sort)
         {
             // The sequence is by the distance from the viewer to the center of each node. For the faces of a box, this
@@ -182,7 +183,7 @@ public sealed class FrameRenderer : IDisposable
         var filled = node.Fill != Node.NoFill;
 
         _canvas.Save();
-        var flat = node.Parent is null && node.Value(Node.Z, time) == 0 && node.Value(Node.RotationX, time) == 0 && node.Value(Node.RotationY, time) == 0;
+        var flat = node.Parent is null && (node.Camera is null || Geometry.IsAtRest(node.Camera, time)) && node.Value(Node.Z, time) == 0 && node.Value(Node.RotationX, time) == 0 && node.Value(Node.RotationY, time) == 0;
         if (flat)
         {
             var scale = (float)node.Value(Node.Scale, time);

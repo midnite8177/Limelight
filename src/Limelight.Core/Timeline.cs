@@ -75,6 +75,12 @@ public sealed class Node
     /// </summary>
     public Node? Parent { get; init; }
 
+    /// <summary>
+    /// The camera of the scene, for a node that is not in a group and that follows the camera. A node with no camera
+    /// keeps its place in the frame while the camera moves.
+    /// </summary>
+    public Node? Camera { get; init; }
+
     public string Text { get; init; } = "";
     /// <summary>The width of the node. For a text node, it is the width where the text goes on to a new line, or zero.</summary>
     public double Width { get; init; }
@@ -192,6 +198,12 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
 
     /// <summary>The time at the end of the scene in which the scene fades out to the background color.</summary>
     public double FadeOut { get; init; }
+
+    /// <summary>
+    /// The camera of the scene: a node that draws nothing. Its x and y are the point of the scene at the center of
+    /// the frame, its scale is the zoom, and its width and height are the size of the frame.
+    /// </summary>
+    public Node? Camera { get; init; }
 
     /// <summary>The opacity of the full scene at a time, from its fade in and its fade out.</summary>
     public double Opacity(double time)

@@ -41,6 +41,7 @@ limelight preview examples/space.js            # a scene that stays alive while 
 limelight preview examples/menu.js             # a menu with a choice: press 1, 2 or Q
 limelight preview examples/cube.js             # a cube that turns, with a video on each face
 limelight preview examples/templated.js        # scenes from templates in a shared file
+limelight preview examples/camera.js           # a camera that goes across a large diagram
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
@@ -91,6 +92,7 @@ scene("intro", s => {
 - `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
 - A node can also change `z`, `rotationX` and `rotationY`. A positive `z` is nearer to the viewer, thus the node is larger. `rotationX` turns the node around its horizontal axis, and `rotationY` around its vertical axis. `presentation({ perspective: 1400 })` sets the distance from the viewer to the frame. A small distance gives a strong perspective.
+- `s.camera` is the camera of the scene. `s.play(s.camera.to({ x: 400, y: 300, zoom: 2 }, 1))` puts that point of the scene at the center of the frame, at two times its size. The camera also has a `rotation`. A node with `fixed: true`, such as a heading, keeps its place while the camera moves.
 - `s.group(options)` adds a group. The position and the rotation of its nodes are relative to the group, thus the nodes move and turn as one. If one of its nodes has a `z`, a `rotationX` or a `rotationY`, a group draws its nodes from the farthest to the nearest. If not, the nodes keep the sequence of the script. Six nodes in a group make a cube, and each face can be a video. A group has the same functions as a scene to add nodes: `g.rect()`, `g.video()`, `g.group()`.
 - Each node accepts `only: "live"`, which shows the node only in the live presentation, and `only: "video"`, which shows it only in the MP4. Use `only: "live"` for text that names a key.
 - `s.caption(text, seconds)` starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. `s.caption("")` stops the current caption.
