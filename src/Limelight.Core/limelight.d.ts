@@ -360,6 +360,8 @@ declare module "limelight/parts" {
   function listScene(name: string, title: string, items: string[]): void;
   /** Adds a scene with a heading and a block of code with syntax colors. The note is a text beside the code. */
   function codeScene(name: string, title: string, code: string, options?: { language?: string; note?: string }): void;
+  /** Adds a scene with a heading and an image. The image becomes smaller if it does not go into the area below the heading. The note is a text beside the image. */
+  function imageScene(name: string, title: string, path: string, options?: { note?: string }): void;
   /** Adds a scene with a heading and a diagram of boxes with arrows. A link is a list of two box ids. */
   function diagramScene(name: string, title: string, boxes: { id: string; title: string; text?: string }[], links?: [string, string][], options?: { columns?: number; gap?: number; textWidth?: number }): void;
   /** Adds a scene with a heading and a chart. The kind is "bar" (the default) or "line". */

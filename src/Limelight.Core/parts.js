@@ -1,5 +1,5 @@
 // The library of parts of Limelight. A script imports it:
-//   import { start, titleScene, listScene, codeScene, diagramScene, chartScene } from "limelight/parts";
+//   import { start, titleScene, listScene, codeScene, imageScene, diagramScene, chartScene } from "limelight/parts";
 // A scene function adds one full scene. A part function adds nodes to a scene or to a container.
 
 /** The colors and the sizes of all parts. Change it with useTheme(). */
@@ -189,6 +189,26 @@ export function codeScene(name, title, code, options = {}) {
       if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: 520, opacity: 0 });
     });
     s.play(show(block.group, 0.5));
+    if (note) s.play(show(note, 0.5));
+    s.wait(2.5);
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and an image. The image becomes smaller if it does not go into the area below the heading. The options have a note beside the image. */
+export function imageScene(name, title, path, options = {}) {
+  scene(name, s => {
+    heading(s, title);
+    let image, note;
+    const width = options.note ? 1100 : 1680, height = 760;
+    s.row({ x: s.width / 2, y: s.height / 2 + 70, gap: 70 }, row => {
+      // The first image gives the size of the file. The row then gets the image at the size that goes into the area.
+      const size = s.image(path, { x: -10000, y: -10000, opacity: 0 }).box();
+      const scale = Math.min(1, width / size.width, height / size.height);
+      image = row.image(path, { width: size.width * scale, height: size.height * scale, radius: 16, opacity: 0 });
+      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: 520, opacity: 0 });
+    });
+    s.play(show(image, 0.5));
     if (note) s.play(show(note, 0.5));
     s.wait(2.5);
     s.waitForInput();

@@ -33,6 +33,10 @@ public static class Cli
               Print the captions in the SRT format, or write them to an SRT file or a WebVTT file.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
+          limelight outline <outline.md> [-o <script.js>] [--force]
+              Write a first script from a Markdown outline. A heading of the first level becomes a title scene.
+              Below each other heading, a list becomes a list scene, a code block becomes a code scene, and an
+              image becomes an image scene. With --force, the command replaces a script that exists.
           limelight voices [<text>]
               Print the Piper voices that say() can use, or only the voices that have the text in their names.
               presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
@@ -55,6 +59,8 @@ public static class Cli
                 output.WriteLine(Piper.Format(Piper.Voices(args.Length > 1 ? args[1] : "")));
                 return 0;
             }
+            if (args is ["outline", _, ..])
+                return WriteOutline(args, output, error);
             if (args is ["types", ..])
             {
                 if (Option(args, "-o") is { } file)
@@ -194,6 +200,39 @@ public static class Cli
             error.WriteLine(e.Message);
             return 1;
         }
+    }
+
+    private static int WriteOutline(string[] args, TextWriter output, TextWriter error)
+    {
+        var outline = args[1];
+        if (!File.Exists(outline)) throw new ScriptException($"The outline file \"{outline}\" does not exist.");
+        var script = Option(args, "-o") ?? Path.ChangeExtension(outline, ".js");
+        if (File.Exists(script) && !args.Contains("--force"))
+            throw new ScriptException($"The script \"{script}\" exists. Use --force to replace it, or -o to give a different name.");
+
+        // An image path in the outline is relative to the outline. In the script, it is relative to the script.
+        var outlineFolder = Path.GetDirectoryName(Path.GetFullPath(outline))!;
+        var scriptFolder = Path.GetDirectoryName(Path.GetFullPath(script))!;
+        var result = Outline.ToScript(File.ReadAllText(outline), Path.GetFileName(outline),
+            path => Path.GetRelativePath(scriptFolder, Path.GetFullPath(path, outlineFolder)).Replace('\\', '/'));
+        File.WriteAllText(script, result.Text);
+        output.WriteLine($"Wrote {script}: {result.Scenes} {(result.Scenes == 1 ? "scene" : "scenes")}.");
+        if (result.Left.Count > 0)
+            output.WriteLine($"{result.Left.Count} {(result.Left.Count == 1 ? "text of the outline is" : "texts of the outline are")} in no scene. The script has each of them as a comment.");
+
+        try
+        {
+            var findings = Checker.Check(ScriptHost.Record(result.Text, scriptFolder));
+            output.WriteLine(Checker.Format(findings));
+            if (findings.Count > 0) output.WriteLine("Change the script, for example make a text shorter or divide a code block into two scenes.");
+        }
+        catch (ScriptException e)
+        {
+            error.WriteLine($"The script does not run: {e.Message}");
+            return 1;
+        }
+        output.WriteLine($"To see it: limelight preview {script}");
+        return 0;
     }
 
     private static double[] Times(string text) => text.Split(',').Select(part =>

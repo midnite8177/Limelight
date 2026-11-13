@@ -56,6 +56,7 @@ limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight bench out/space.limelight             # the draw time of each frame
 limelight voices en_US                          # the Piper voices for say()
+limelight outline examples/outline.md           # a first script from a Markdown outline
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
 limelight check examples/explainer.js           # find layout faults with no picture
@@ -166,11 +167,24 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 ```
 
 - The library is inside Limelight. A script imports it by the name `limelight/parts`, from each folder.
-- The scene functions are `titleScene`, `listScene`, `codeScene`, `diagramScene` and `chartScene`. Each one adds a full scene with a hold mark at its end.
+- The scene functions are `titleScene`, `listScene`, `codeScene`, `imageScene`, `diagramScene` and `chartScene`. Each one adds a full scene with a hold mark at its end.
 - The parts are `heading`, `list`, `card`, `codeBlock`, `diagram`, `barChart` and `lineChart`. A part goes into a scene or into a container of the script, and it returns its animations.
 - The arrows of a diagram find their own path: a straight line between two boxes in one row or one column, and a line with corners between other boxes.
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
+
+## A first script from an outline
+
+`limelight outline talk.md` reads a Markdown outline and writes `talk.js`, a script that uses the library of parts. The author or an LLM then changes the script.
+
+- A heading of the first level becomes a title scene. The paragraph below it is the line below the title.
+- Each other heading starts a section. In a section, a list becomes a list scene, a code block becomes a code scene, and an image becomes an image scene.
+- A paragraph beside a code block or an image becomes its note. A section with only paragraphs becomes a list scene, and a heading with no content becomes a title scene.
+- A list with more than six points continues in a second scene.
+- A text that has no place in a scene stays in the script as a comment, and the command prints the number of those texts.
+- The command runs the check on the script that it wrote and prints the result.
+- The command does not replace a script that exists. `--force` permits that, and `-o` gives a different name.
+- `examples/outline.md` is an outline, and `examples/outline.js` is the script from it.
 
 ## Captions
 

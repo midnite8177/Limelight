@@ -11,6 +11,7 @@
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.
 - **Part.** A template from the library inside Limelight, such as a list, a card, a diagram or a chart. A script imports the library by the name limelight/parts. Avoid: component, widget.
 - **Template.** A JavaScript function that adds nodes or a scene. A script imports it from a shared file. Avoid: theme, layout, master.
+- **Outline.** A Markdown file with the headings and the points of a presentation. The outline command writes a first script from it.
 - **Asset.** A media file that a script names with a path relative to the script. Avoid: resource.
 - **Source part.** The part of an asset, between a start and an end, that a video node or an audio clip plays.
 - **Audio clip.** One sound on the timeline, from an audio file or from the audio of a video file. Avoid: sound, track.

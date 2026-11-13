@@ -47,6 +47,8 @@ public static class Syntax
         Languages["typescript"] = Languages["js"];
         Languages["cs"] = Languages["csharp"];
         Languages["py"] = Languages["python"];
+        // Text with no syntax colors, for a language that Limelight does not know.
+        Languages["text"] = new(new Regex("(?!)", RegexOptions.Compiled), []);
     }
 
     public static IEnumerable<string> Names => Languages.Keys;
