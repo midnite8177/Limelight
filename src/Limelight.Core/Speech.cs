@@ -42,17 +42,20 @@ public static class Speech
 
         Directory.CreateDirectory(folder);
         var partial = Path.Combine(folder, $"{key}.{Guid.NewGuid():N}.wav");
+        // The speech programs read the sentence from their standard input. A sentence that is an argument and
+        // that starts with a hyphen is an option to them.
         var start = engine switch
         {
             "say" => Program("say", ["--file-format=WAVE", "--data-format=LEI16@48000", "-o", partial,
                 .. settings.Voice.Length > 0 ? (string[])["-v", settings.Voice] : [],
-                .. settings.Rate > 0 ? (string[])["-r", Number(settings.Rate)] : [], text]),
-            "espeak-ng" or "espeak" => Program(engine, ["-w", partial,
+                .. settings.Rate > 0 ? (string[])["-r", Number(settings.Rate)] : []]),
+            "espeak-ng" or "espeak" => Program(engine, ["-w", partial, "--stdin",
                 .. settings.Voice.Length > 0 ? (string[])["-v", settings.Voice] : [],
-                .. settings.Rate > 0 ? (string[])["-s", Number(settings.Rate)] : [], text]),
+                .. settings.Rate > 0 ? (string[])["-s", Number(settings.Rate)] : []]),
             "powershell" => Program("powershell", ["-NoProfile", "-Command",
                 "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
                 + "if ($env:LIMELIGHT_VOICE) { $s.SelectVoice($env:LIMELIGHT_VOICE) }; "
+                + "if ($env:LIMELIGHT_RATE) { $s.Rate = [int]$env:LIMELIGHT_RATE }; "
                 + $"$s.SetOutputToWaveFile('{partial}'); $s.Speak($env:LIMELIGHT_TEXT); $s.Dispose()"]),
             _ when engine.Contains(OutputPlace) => OperatingSystem.IsWindows()
                 ? Program("cmd", ["/c", engine.Replace(OutputPlace, partial)])
@@ -61,6 +64,9 @@ public static class Speech
         };
         start.Environment[TextVariable] = text;
         start.Environment[VoiceVariable] = settings.Voice;
+        // The speech of Windows has a rate from -10 to 10, where 0 is about 180 words for each minute.
+        if (settings.Rate > 0)
+            start.Environment["LIMELIGHT_RATE"] = ((int)Math.Clamp(Math.Round((settings.Rate - 180) / 15), -10, 10)).ToString(CultureInfo.InvariantCulture);
 
         try
         {

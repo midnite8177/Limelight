@@ -133,6 +133,28 @@ public class SpeechTests : IDisposable
     }
 
     [Fact]
+    public void The_speech_program_of_this_computer_says_a_sentence_that_starts_with_a_hyphen()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+
+        var timeline = Record("s.say('-r is the first word of this sentence.');", "'auto'");
+
+        Assert.InRange(Assert.Single(timeline.Audio).Duration, 1, 5);
+    }
+
+    [Fact]
+    public void The_speech_rate_changes_the_duration_of_the_speech_of_this_computer()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        const string script = "presentation({ speechRate: RATE }); scene('one', s => { s.say('Limelight makes a presentation from a script.'); });";
+
+        var slow = ScriptHost.Record(script.Replace("RATE", "120")).Audio[0].Duration;
+        var fast = ScriptHost.Record(script.Replace("RATE", "300")).Audio[0].Duration;
+
+        Assert.True(slow > fast * 1.5, $"The slow speech is {slow} seconds and the fast speech is {fast} seconds.");
+    }
+
+    [Fact]
     public void A_bundle_holds_the_speech()
     {
         var script = Record("s.say('The script runs one time.');");
