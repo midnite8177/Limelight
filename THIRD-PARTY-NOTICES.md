@@ -25,6 +25,7 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | OpenH264 | BSD 2-Clause | Limelight downloads the library from Cisco and loads it to decode video. Cisco gives the binary with its own conditions: https://www.openh264.org/BINARY_LICENSE.txt |
 | ffmpeg and ffprobe | LGPL or GPL, as the user built them | The user installs them. Limelight runs them as separate processes. |
 | The sherpa-onnx speech program, which holds espeak-ng | Apache 2.0, and GPL version 3 for espeak-ng | For the speech engine "piper", Limelight downloads the program from the sherpa-onnx project and runs it as a separate process. |
+| The TypeScript compiler | Apache 2.0 | For a script in TypeScript, Limelight downloads the compiler from the npm registry and runs it inside its script engine. |
 | Piper voices | Each voice has its own license | Limelight downloads a voice when a script names it. Read the license of a voice before you publish its speech. |
 | The speech programs of the computer | The license of the operating system | Limelight runs `say`, `espeak-ng` or the speech of Windows as a separate process. |
 

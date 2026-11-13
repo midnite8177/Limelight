@@ -31,11 +31,17 @@ public static partial class ScriptHost
     /// <param name="script">The text of the script.</param>
     /// <param name="baseDirectory">The directory that the asset paths and the import paths in the script are relative to.</param>
     /// <param name="imports">If not null, it gets the full path of each file that the script imports, also if the script fails.</param>
-    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null)
+    /// <param name="typeScript">True if the script is TypeScript. Limelight then removes its types before it runs.</param>
+    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false)
     {
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
         var recorder = new Recorder(baseDirectory);
-        var loader = new ImportLoader(baseDirectory, imports);
+        var loader = new ImportLoader(baseDirectory, imports, recorder.Lines);
+        if (typeScript)
+        {
+            (script, var lines) = TypeScript.ToJavaScript(script);
+            recorder.Lines[ImportLoader.MainName] = lines;
+        }
         // An error from a function of the script API becomes an error of the script engine, which has the call stack.
         ScriptException? hostError = null;
         var engine = new Engine(options => options.Constraint(recorder.TimeLimit).EnableModules(loader).CatchClrExceptions(e =>
@@ -55,7 +61,7 @@ public static partial class ScriptHost
             // on the line of the call, thus its first line is the line of the scene.
             var line = arguments[^1] is Jint.Native.Function.ScriptFunction body && body.FunctionDeclaration?.Location is { } place
                 && place.SourceFile is { } file && file.EndsWith(ImportLoader.MainName, StringComparison.Ordinal)
-                    ? place.Start.Line
+                    ? MapLine(recorder.Lines, ImportLoader.MainName, place.Start.Line)
                     : recorder.Location().Line;
             var scene = recorder.StartScene(arguments[0].AsString(), options, line);
             engine.Invoke(arguments[^1], scene);
@@ -73,7 +79,7 @@ public static partial class ScriptHost
         }
         catch (JavaScriptException e) when (hostError is not null && e.Message == hostError.Message)
         {
-            var (line, origin) = Locate(e.JavaScriptStackTrace ?? "");
+            var (line, origin) = Locate(e.JavaScriptStackTrace ?? "", recorder.Lines);
             var place = line > 0 ? $" The call is at line {line} of the script{(origin.Length > 0 ? $", in {origin}" : "")}." : "";
             throw new ScriptException(hostError.Message + place, hostError);
         }
@@ -82,7 +88,7 @@ public static partial class ScriptHost
             var file = e.Location.SourceFile is { Length: > 0 } source && !source.EndsWith(ImportLoader.MainName, StringComparison.Ordinal)
                 ? $" of {Path.GetFileName(source)}"
                 : "";
-            throw new ScriptException($"The script failed at line {e.Location.Start.Line}{file}: {e.Message}", e);
+            throw new ScriptException($"The script failed at line {MapLine(recorder.Lines, e.Location.SourceFile ?? ImportLoader.MainName, e.Location.Start.Line)}{file}: {e.Message}", e);
         }
         catch (Exception e) when (e is not ScriptException)
         {
@@ -96,7 +102,18 @@ public static partial class ScriptHost
     /// Finds the place of the current code in a call stack of the script engine: the line of the script, and the
     /// file and the line of the code if that code is in a file that the script imports.
     /// </summary>
-    internal static (int Line, string Origin) Locate(string stack)
+    /// <summary>
+    /// The line of a TypeScript file for a line of the JavaScript that Limelight made from it. A file that is
+    /// JavaScript keeps its line.
+    /// </summary>
+    internal static int MapLine(IReadOnlyDictionary<string, int[]> lines, string file, int line)
+    {
+        var map = lines.FirstOrDefault(entry => file.EndsWith(entry.Key, StringComparison.Ordinal) || entry.Key.EndsWith(file, StringComparison.Ordinal)).Value;
+        return map is not null && line >= 1 && line <= map.Length ? map[line - 1] : line;
+    }
+
+    /// <param name="lines">For each TypeScript file of the script, the lines of the file for the lines of its JavaScript.</param>
+    internal static (int Line, string Origin) Locate(string stack, IReadOnlyDictionary<string, int[]>? lines = null)
     {
         var line = 0;
         var origin = "";
@@ -105,6 +122,7 @@ public static partial class ScriptHost
         {
             var file = frame.Groups[1].Value;
             var number = int.Parse(frame.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (lines is not null) number = MapLine(lines, file, number);
             if (file.EndsWith(ImportLoader.MainName, StringComparison.Ordinal))
             {
                 line = number;
@@ -160,7 +178,7 @@ public static partial class ScriptHost
 /// Loads the files that a script imports, with paths relative to the file that has the import. It records each file,
 /// thus the preview can run the script again when one of them changes.
 /// </summary>
-internal sealed class ImportLoader(string baseDirectory, ICollection<string>? imports) : IModuleLoader
+internal sealed class ImportLoader(string baseDirectory, ICollection<string>? imports, Dictionary<string, int[]>? lines = null) : IModuleLoader
 {
     /// <summary>The module name of the script itself.</summary>
     public const string MainName = "limelight-script";
@@ -170,8 +188,18 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
 
     private readonly DefaultModuleLoader _files = new(baseDirectory, restrictToBasePath: false);
 
-    public ResolvedSpecifier Resolve(string? referencingModuleLocation, ModuleRequest moduleRequest) =>
-        _files.Resolve(referencingModuleLocation, moduleRequest);
+    public ResolvedSpecifier Resolve(string? referencingModuleLocation, ModuleRequest moduleRequest)
+    {
+        // An import in TypeScript frequently has no extension. The file with the extension .ts or .js is then the file.
+        var specifier = moduleRequest.Specifier;
+        if ((specifier.StartsWith("./", StringComparison.Ordinal) || specifier.StartsWith("../", StringComparison.Ordinal)) && Path.GetExtension(specifier).Length == 0)
+            foreach (var extension in (string[])[".ts", ".js"])
+            {
+                var resolved = _files.Resolve(referencingModuleLocation, new ModuleRequest(specifier + extension, moduleRequest.Attributes));
+                if (resolved.Uri is { IsFile: true } uri && File.Exists(uri.LocalPath)) return resolved;
+            }
+        return _files.Resolve(referencingModuleLocation, moduleRequest);
+    }
 
     public Module LoadModule(Engine engine, ResolvedSpecifier resolved)
     {
@@ -180,6 +208,12 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
             if (!File.Exists(uri.LocalPath))
                 throw new ScriptException($"The script imports \"{resolved.ModuleRequest.Specifier}\", but the file {uri.LocalPath} does not exist.");
             imports?.Add(uri.LocalPath);
+            if (TypeScript.IsTypeScript(uri.LocalPath))
+            {
+                var (code, map) = TypeScript.ToJavaScript(File.ReadAllText(uri.LocalPath));
+                if (lines is not null) lines[uri.LocalPath] = map;
+                return ModuleFactory.BuildSourceTextModule(engine, resolved, code);
+            }
         }
         return _files.LoadModule(engine, resolved);
     }
@@ -190,6 +224,9 @@ internal sealed class Recorder(string baseDirectory)
     private readonly List<Scene> _scenes = [];
     /// <summary>The script engine, which makes the objects that a function of the script API returns.</summary>
     public Engine Engine { get; set; } = null!;
+
+    /// <summary>For each TypeScript file of the script, the lines of the file for the lines of its JavaScript.</summary>
+    public Dictionary<string, int[]> Lines { get; } = [];
 
     /// <summary>The limit of the time that the script runs.</summary>
     public ScriptTimeLimit TimeLimit { get; } = new(TimeSpan.FromSeconds(10));
@@ -333,7 +370,7 @@ internal sealed class Recorder(string baseDirectory)
     }
 
     /// <summary>The place in the script of the code that runs now.</summary>
-    public (int Line, string Origin) Location() => ScriptHost.Locate(Engine.Advanced.StackTrace);
+    public (int Line, string Origin) Location() => ScriptHost.Locate(Engine.Advanced.StackTrace, Lines);
 
     /// <summary>
     /// Makes each node that shares its name with a node of the scene before it move from the place of that node.

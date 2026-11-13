@@ -327,6 +327,16 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 `limelight types -o limelight.d.ts` writes the TypeScript declarations of the script API. An editor uses the file for completion, and an LLM reads it to learn each function and each option.
 
+## A script in TypeScript
+
+A script can be a `.ts` file. Each command accepts it in place of a `.js` file, and a script can import a `.ts` file, with or with no extension in the import.
+
+- Limelight removes the types before it runs the script. It does not check the types. An editor does that check: write `limelight types -o limelight.d.ts` into the folder of the script.
+- A fault gives the line of the TypeScript file.
+- The TypeScript compiler does the work. It is a JavaScript program, and Limelight runs it inside a script engine of its own. On the first `.ts` script, Limelight downloads the compiler from the npm registry, about 4 MB, makes sure that its hash is correct, and keeps it in a cache. A script in JavaScript needs no download.
+- The first run of a changed script needs about one second more. The result goes into a cache.
+- `examples/typed.ts` is a scene in TypeScript.
+
 ## A guide and tools for an LLM
 
 - `limelight guide` prints how to write a script: the procedure, the rules for a good result, what each finding of the review means, and the usual faults. Give it to an LLM before it writes a script.

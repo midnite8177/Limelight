@@ -234,10 +234,13 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("code.js")]
     [InlineData("change.js")]
     [InlineData("parts.js")]
+    [InlineData("outline.js")]
+    [InlineData("moves.js")]
+    [InlineData("typed.ts")]
     public void Each_example_has_no_fault(string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");
-        var timeline = ScriptHost.Record(File.ReadAllText(Path.Combine(folder, name)), folder);
+        var timeline = ScriptHost.Record(File.ReadAllText(Path.Combine(folder, name)), folder, typeScript: TypeScript.IsTypeScript(name));
 
         Assert.Empty(Checker.Check(timeline));
     }

@@ -12,8 +12,9 @@ public sealed class PreviewSession
     private Mark? _released;
 
     /// <summary>Makes a session for a script. Each reload runs the script again.</summary>
-    public PreviewSession(Func<string> readScript, string? baseDirectory = null)
-        : this(imports => ScriptHost.Record(readScript(), baseDirectory, imports))
+    /// <param name="typeScript">True if the script is TypeScript.</param>
+    public PreviewSession(Func<string> readScript, string? baseDirectory = null, bool typeScript = false)
+        : this(imports => ScriptHost.Record(readScript(), baseDirectory, imports, typeScript))
     {
     }
 

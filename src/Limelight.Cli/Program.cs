@@ -8,7 +8,7 @@ public static class Cli
 {
     private const string Usage = """
         Usage:
-          A <source> is a script file or a bundle file.
+          A <source> is a script file or a bundle file. A script file is JavaScript (.js) or TypeScript (.ts).
 
           limelight render <source> [-o <output.mp4>] [--captions] [--talk <file.talk.json>]
               Render the presentation to an MP4 file. The MP4 holds the captions as a subtitle stream.
@@ -119,7 +119,7 @@ public static class Cli
                 throw new ScriptException($"\"{scriptPath}\" is not a script file and not a bundle.");
             Timeline Load() => isBundle
                 ? Bundle.Read(scriptPath)
-                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)));
+                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath));
 
             var showCaptions = args.Contains("--captions");
             if (args[0] == "preview")
@@ -284,7 +284,8 @@ public static class Cli
                 case "diff":
                     var baseName = Option(args, "--base") ?? "HEAD";
                     var folder = Path.GetDirectoryName(Path.GetFullPath(scriptPath))!;
-                    var old = ScriptHost.Record(File.Exists(baseName) ? File.ReadAllText(baseName) : GitVersion(scriptPath, baseName), folder);
+                    var old = ScriptHost.Record(File.Exists(baseName) ? File.ReadAllText(baseName) : GitVersion(scriptPath, baseName), folder,
+                        typeScript: TypeScript.IsTypeScript(File.Exists(baseName) ? baseName : scriptPath));
                     var changes = ScriptDiff.Compare(old, timeline);
                     output.WriteLine($"Compared {scriptPath} with {baseName}.");
                     output.WriteLine(ScriptDiff.Format(changes, old, timeline));
