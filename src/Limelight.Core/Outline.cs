@@ -11,7 +11,8 @@ public sealed record OutlineScript(string Text, int Scenes, IReadOnlyList<string
 /// <summary>
 /// Writes a first script from a Markdown outline. The script uses the library of parts. A heading of the first level
 /// becomes a title scene. Each other heading starts a section: a list becomes a list scene, a code block becomes a
-/// code scene, and an image becomes an image scene. A paragraph beside a code block or an image becomes its note.
+/// code scene, and an image becomes an image scene. A paragraph beside a code block or an image becomes the text
+/// beside it. A comment becomes a note for the presenter in the scene of its section.
 /// </summary>
 public static partial class Outline
 {
@@ -27,6 +28,15 @@ public static partial class Outline
     private sealed record Items(List<string> Texts) : Block;
     private sealed record Code(string Language, string Text) : Block;
     private sealed record Image(string Title, string Path) : Block;
+    private sealed record Comment(string Text) : Block;
+
+    /// <summary>One call of a scene function in the script. A text of the outline that is in no scene has no function, and it is a comment in the script.</summary>
+    private sealed class Call
+    {
+        public string Function = "", Name = "", Heading = "", Arguments = "", Text = "";
+        public List<string> Options = [];
+        public string Note = "";
+    }
 
     /// <param name="markdown">The text of the outline.</param>
     /// <param name="source">The name of the outline file, for the first comment of the script.</param>
@@ -34,7 +44,12 @@ public static partial class Outline
     public static OutlineScript ToScript(string markdown, string source = "", Func<string, string>? imagePath = null)
     {
         var blocks = Parse(markdown);
-        var calls = new StringBuilder();
+        var calls = new List<Call>();
+        // The comments of the outline that wait for a scene. A comment is a note for the presenter.
+        var notes = new List<string>();
+        Call? last = null;
+        // The last scene of the current section, or null if the section has no scene yet.
+        Call? sectionLast = null;
         var used = new SortedSet<string>(StringComparer.Ordinal);
         var names = new HashSet<string>();
         var left = new List<string>();
@@ -54,12 +69,15 @@ public static partial class Outline
             return name;
         }
 
-        void Call(string function, string heading, string arguments)
+        void Call(string function, string heading, string arguments, params string[] options)
         {
             used.Add(function);
             // A section with more than one scene gives a number to each scene after the first.
             var shown = sectionScenes == 0 ? heading : $"{heading} ({sectionScenes + 1})";
-            calls.Append($"{function}({Quote(Name(shown))}, {Quote(shown)}{arguments});\n");
+            last = new Call { Function = function, Name = Name(shown), Heading = shown, Arguments = arguments, Options = [.. options], Note = string.Join(" ", notes) };
+            calls.Add(last);
+            sectionLast = last;
+            notes.Clear();
             scenes++;
             sectionScenes++;
         }
@@ -69,7 +87,7 @@ public static partial class Outline
             foreach (var text in texts)
             {
                 left.Add(text);
-                calls.Append($"// The outline has this text, which is in no scene: {text.ReplaceLineEndings(" ")}\n");
+                calls.Add(new Call { Text = text.ReplaceLineEndings(" ") });
             }
         }
 
@@ -82,6 +100,13 @@ public static partial class Outline
             // A heading with no content is a scene that starts a part of the presentation.
             if (sectionOpen && sectionScenes == 0 && title is not null) Call("titleScene", title, "");
             sectionOpen = false;
+            // A comment after the last scene of a section is a note of that scene.
+            if (notes.Count > 0 && sectionLast is not null)
+            {
+                sectionLast.Note = string.Join(" ", notes.Prepend(sectionLast.Note).Where(n => n.Length > 0));
+                notes.Clear();
+            }
+            sectionLast = null;
         }
 
         void List(IReadOnlyList<string> items)
@@ -128,6 +153,9 @@ public static partial class Outline
                 case Paragraph paragraph:
                     pending.Add(paragraph.Text);
                     break;
+                case Comment comment:
+                    notes.Add(comment.Text);
+                    break;
                 case Items items:
                     Leave(pending);
                     pending.Clear();
@@ -136,18 +164,20 @@ public static partial class Outline
                 case Code code:
                     var codeNote = Note(ref i);
                     var language = Syntax.Names.Contains(code.Language) ? code.Language : "text";
-                    Call("codeScene", title ?? "", $", {QuoteLines(code.Text)}, {{ language: {Quote(language)}{(codeNote.Length > 0 ? $", note: {Quote(codeNote)}" : "")} }}");
+                    Call("codeScene", title ?? "", $", {QuoteLines(code.Text)}", [$"language: {Quote(language)}", .. codeNote.Length > 0 ? (string[])[$"note: {Quote(codeNote)}"] : []]);
                     break;
                 case Image image when image.Path.Contains("://"):
                     Leave([$"the image {image.Path}. Limelight does not download an image. Put the file beside the script."]);
                     break;
                 case Image image:
                     var imageNote = Note(ref i);
-                    Call("imageScene", title ?? image.Title, $", {Quote(imagePath?.Invoke(image.Path) ?? image.Path)}{(imageNote.Length > 0 ? $", {{ note: {Quote(imageNote)} }}" : "")}");
+                    Call("imageScene", title ?? image.Title, $", {Quote(imagePath?.Invoke(image.Path) ?? image.Path)}", imageNote.Length > 0 ? [$"note: {Quote(imageNote)}"] : []);
                     break;
             }
         }
         Flush();
+        // A comment with no scene after it and no scene in its section is a note of the last scene.
+        if (notes.Count > 0 && last is not null) last.Note = string.Join(" ", notes.Prepend(last.Note).Where(n => n.Length > 0));
 
         if (scenes == 0)
             throw new ScriptException("The outline has no content for a scene. Write a heading, a list, a code block or an image.");
@@ -159,9 +189,19 @@ public static partial class Outline
 
             start();
 
-            {calls}
+            {string.Concat(calls.Select(Line))}
             """;
         return new OutlineScript(script, scenes, left);
+    }
+
+    /// <summary>The line of the script for one call.</summary>
+    private static string Line(Call call)
+    {
+        if (call.Function.Length == 0) return $"// The outline has this text, which is in no scene: {call.Text}\n";
+        var options = call.Note.Length > 0 ? [.. call.Options, $"presenterNote: {Quote(call.Note)}"] : call.Options;
+        // The options of a title scene come after its line of text, thus a title scene with options has that argument.
+        var arguments = call.Function == "titleScene" && call.Arguments.Length == 0 && options.Count > 0 ? ", \"\"" : call.Arguments;
+        return $"{call.Function}({Quote(call.Name)}, {Quote(call.Heading)}{arguments}{(options.Count > 0 ? $", {{ {string.Join(", ", options)} }}" : "")});\n";
     }
 
     private static List<Block> Parse(string markdown)
@@ -200,7 +240,14 @@ public static partial class Outline
             else if (text.StartsWith("<!--", StringComparison.Ordinal))
             {
                 EndParagraph();
-                while (i < lines.Length && !lines[i].Contains("-->")) i++;
+                var comment = new List<string>();
+                for (; i < lines.Length; i++)
+                {
+                    comment.Add(lines[i]);
+                    if (lines[i].Contains("-->")) break;
+                }
+                var note = Spaces().Replace(string.Join(" ", comment).Replace("<!--", "").Split("-->")[0], " ").Trim();
+                if (note.Length > 0) blocks.Add(new Comment(note));
             }
             else if (text.Length == 0 || Rule().IsMatch(text))
             {
@@ -254,6 +301,9 @@ public static partial class Outline
     private static string QuoteLines(string text) => text.Contains('\n')
         ? "[\n" + string.Concat(text.Split('\n').Select(line => $"  {Quote(line)},\n")) + "].join(\"\\n\")"
         : Quote(text);
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex NotWord();

@@ -29,6 +29,22 @@ public class PartsTests
     }
 
     [Fact]
+    public void Each_scene_function_accepts_a_note_for_the_presenter()
+    {
+        var timeline = Record("""
+            start();
+            titleScene("title", "Parts", "A line.", { presenterNote: "Note 1." });
+            listScene("list", "A list", ["A point."], { presenterNote: "Note 2." });
+            codeScene("code", "Code", "return 1;", { presenterNote: "Note 3." });
+            diagramScene("flow", "A diagram", [{ id: "a", title: "First" }], [], { presenterNote: "Note 4." });
+            chartScene("bars", "Bars", [{ label: "One", value: 1 }], { presenterNote: "Note 5." });
+            """);
+
+        Assert.Equal(["Note 1.", "Note 2.", "Note 3.", "Note 4.", "Note 5."], timeline.Notes.Select(n => n.Text));
+        Assert.Equal(timeline.Scenes.Select(s => (s.Start, s.End)), timeline.Notes.Select(n => (n.Start, n.End)));
+    }
+
+    [Fact]
     public void Each_scene_function_makes_a_scene_with_no_layout_fault_and_a_hold_mark()
     {
         var timeline = Record("""

@@ -356,18 +356,21 @@ declare module "limelight/parts" {
   /** Starts a presentation of 1920 by 1080 with the background and the scene fades of the theme. The options go to presentation(). */
   function start(options?: object): void;
 
+  /** An option of each scene function: a note that only the presenter view shows. */
+  interface SceneNote { presenterNote?: string }
+
   /** Adds a scene with a large title and a line of text. */
-  function titleScene(name: string, title: string, subtitle?: string): void;
+  function titleScene(name: string, title: string, subtitle?: string, options?: SceneNote): void;
   /** Adds a scene with a heading and a list of points that come in one after the other. */
-  function listScene(name: string, title: string, items: string[]): void;
+  function listScene(name: string, title: string, items: string[], options?: SceneNote): void;
   /** Adds a scene with a heading and a block of code with syntax colors. The note is a text beside the code. */
-  function codeScene(name: string, title: string, code: string, options?: { language?: string; note?: string }): void;
+  function codeScene(name: string, title: string, code: string, options?: SceneNote & { language?: string; note?: string }): void;
   /** Adds a scene with a heading and an image. The image becomes smaller if it does not go into the area below the heading. The note is a text beside the image. */
-  function imageScene(name: string, title: string, path: string, options?: { note?: string }): void;
+  function imageScene(name: string, title: string, path: string, options?: SceneNote & { note?: string }): void;
   /** Adds a scene with a heading and a diagram of boxes with arrows. A link is a list of two box ids. */
-  function diagramScene(name: string, title: string, boxes: { id: string; title: string; text?: string }[], links?: [string, string][], options?: { columns?: number; gap?: number; textWidth?: number }): void;
+  function diagramScene(name: string, title: string, boxes: { id: string; title: string; text?: string }[], links?: [string, string][], options?: SceneNote & { columns?: number; gap?: number; textWidth?: number }): void;
   /** Adds a scene with a heading and a chart. The kind is "bar" (the default) or "line". */
-  function chartScene(name: string, title: string, data: { label: string; value: number }[], options?: { kind?: "bar" | "line"; width?: number; height?: number }): void;
+  function chartScene(name: string, title: string, data: { label: string; value: number }[], options?: SceneNote & { kind?: "bar" | "line"; width?: number; height?: number }): void;
 
   /** Adds a heading at the top left of a scene. It does not follow the camera. */
   function heading(s: Scene, text: string): TextNode;

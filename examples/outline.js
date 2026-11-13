@@ -9,7 +9,7 @@ listScene("why-a-script", "Why a script", [
   "A script is text, thus an LLM can write it.",
   "One file gives a video and a live presentation.",
   "A change to the script shows in the preview immediately.",
-]);
+], { presenterNote: "Say that a comment in the outline is a note for the presenter." });
 codeScene("a-scene-is-one-call", "A scene is one call", [
   "import { start, listScene } from \"limelight/parts\";",
   "",
@@ -21,5 +21,5 @@ listScene("how-to-continue", "How to continue", [
   "Run limelight preview on the script.",
   "Change a scene, and look at the window.",
   "Run limelight render to make the MP4.",
-]);
+], { presenterNote: "Run the three commands in a terminal, if the audience has time." });
 titleScene("thank-you", "Thank you");

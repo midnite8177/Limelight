@@ -191,6 +191,7 @@ scene("intro", s => {
 - While the playback waits at a mark, the view shows the note from before the mark. A note that the script makes after `waitForInput()` shows after the presenter continues.
 - With two displays, the presentation fills the display that is not the primary display, and the presenter view fills the primary display. With one display, the two windows have their usual size.
 - `limelight frame talk.js --at 2 --presenter` writes the presenter view to a PNG. `limelight preview` also accepts `--presenter` and the `P` key.
+- Each scene function of the library of parts accepts the option `presenterNote`, for example `listScene("why", "Why", items, { presenterNote: "Give an example." })`.
 - `examples/hello.js` has three notes.
 
 ## The scene overview
@@ -209,6 +210,7 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 - A heading of the first level becomes a title scene. The paragraph below it is the line below the title.
 - Each other heading starts a section. In a section, a list becomes a list scene, a code block becomes a code scene, and an image becomes an image scene.
 - A paragraph beside a code block or an image becomes its note. A section with only paragraphs becomes a list scene, and a heading with no content becomes a title scene.
+- A comment, `<!-- text -->`, becomes a note for the presenter in the scene of its section.
 - A list with more than six points continues in a second scene.
 - A text that has no place in a scene stays in the script as a comment, and the command prints the number of those texts.
 - The command runs the check on the script that it wrote and prints the result.

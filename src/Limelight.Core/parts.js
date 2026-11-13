@@ -151,9 +151,15 @@ export function lineChart(s, data, options = {}) {
   return { line, animations: [line.to({ progress: 1 }, 1.2), ...marks] };
 }
 
+// Each scene function accepts the option presenterNote: a note that only the presenter view shows.
+const presenterNote = (s, options) => {
+  if (options.presenterNote) s.note(options.presenterNote);
+};
+
 /** Adds a scene with a large title and a line of text. */
-export function titleScene(name, title, subtitle) {
+export function titleScene(name, title, subtitle, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     let titleNode, rule, subtitleNode;
     s.column({ x: s.width / 2, y: s.height / 2, gap: 36 }, column => {
       titleNode = column.text(title, { size: theme.title, bold: true, gradient: [theme.accent, theme.second], gradientAngle: 0, opacity: 0, blur: 24 });
@@ -168,8 +174,9 @@ export function titleScene(name, title, subtitle) {
 }
 
 /** Adds a scene with a heading and a list of points that come in one after the other. */
-export function listScene(name, title, items) {
+export function listScene(name, title, items, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     heading(s, title);
     const { animations } = list(s, items, { x: 140, y: s.height / 2 + 60, anchor: "left" });
     s.wait(0.4);
@@ -182,6 +189,7 @@ export function listScene(name, title, items) {
 /** Adds a scene with a heading and a block of code. The options are the language and a note beside the code. */
 export function codeScene(name, title, code, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     heading(s, title);
     let block, note;
     s.row({ x: s.width / 2, y: s.height / 2 + 60, gap: 70 }, row => {
@@ -198,6 +206,7 @@ export function codeScene(name, title, code, options = {}) {
 /** Adds a scene with a heading and an image. The image becomes smaller if it does not go into the area below the heading. The options have a note beside the image. */
 export function imageScene(name, title, path, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     heading(s, title);
     let image, note;
     const width = options.note ? 1100 : 1680, height = 760;
@@ -218,6 +227,7 @@ export function imageScene(name, title, path, options = {}) {
 /** Adds a scene with a heading and a diagram. See diagram() for the boxes and the links. */
 export function diagramScene(name, title, boxes, links, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     heading(s, title);
     const { animations } = diagram(s, { boxes, links, ...options });
     s.wait(0.4);
@@ -230,6 +240,7 @@ export function diagramScene(name, title, boxes, links, options = {}) {
 /** Adds a scene with a heading and a chart. The options have kind: "bar" (the default) or "line". */
 export function chartScene(name, title, data, options = {}) {
   scene(name, s => {
+    presenterNote(s, options);
     heading(s, title);
     const { animations } = options.kind === "line"
       ? lineChart(s, data, options)

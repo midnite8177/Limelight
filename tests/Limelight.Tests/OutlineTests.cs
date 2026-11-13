@@ -128,6 +128,43 @@ public class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void A_comment_becomes_a_note_for_the_presenter_in_the_scene_of_its_section()
+    {
+        var timeline = Record("""
+            <!-- Welcome the audience. -->
+            # A talk
+
+            <!-- This comment is below the title. -->
+
+            ## Points
+
+            <!-- The comment before the list. -->
+
+            - The one point.
+
+            <!-- The comment
+                 after the list. -->
+
+            ## Code
+
+            ```js
+            const a = 1;
+            ```
+
+            ## The end
+
+            <!-- The last note. -->
+            """);
+
+        Assert.Equal(["a-talk", "points", "code", "the-end"], timeline.Scenes.Select(s => s.Name));
+        Assert.Equal(
+            ["Welcome the audience. This comment is below the title.", "The comment before the list. The comment after the list.", "The last note."],
+            timeline.Notes.Select(n => n.Text));
+        Assert.Equal([0, 1, 3], timeline.Notes.Select(n => timeline.Scenes.Index().First(s => s.Item.Start <= n.Start && n.Start < s.Item.End).Index));
+        Assert.Equal(["A talk"], Texts(timeline.Scenes[0]));
+    }
+
+    [Fact]
     public void An_outline_with_no_content_is_an_error()
     {
         var error = Assert.Throws<ScriptException>(() => Outline.ToScript("<!-- Only a comment. -->\n"));

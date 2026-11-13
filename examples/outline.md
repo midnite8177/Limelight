@@ -12,6 +12,8 @@ Presentations from a script.
 - One file gives a video and a live presentation.
 - A change to the script shows in the [preview](https://example.com) immediately.
 
+<!-- Say that a comment in the outline is a note for the presenter. -->
+
 ## A scene is one call
 
 The library of parts adds a full scene with one call.
@@ -35,6 +37,6 @@ Each frame comes from the script.
 2. Change a scene, and look at the window.
 3. Run `limelight render` to make the MP4.
 
-<!-- A comment for the author. -->
+<!-- Run the three commands in a terminal, if the audience has time. -->
 
 ## Thank you
