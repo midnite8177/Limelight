@@ -30,6 +30,7 @@ public static class H264Library
         ["linux-x64"] = new($"libopenh264-{Version}-linux64.8.so", "1522f873a482923c5ec018a4415e1866898197528828c50f90fd300c94620df3"),
         ["linux-arm64"] = new($"libopenh264-{Version}-linux-arm64.8.so", "9ac664b0154fd0868491c2a904397b8a05779874c0603b8b1f16ad15de1ffd82"),
         ["win-x64"] = new($"openh264-{Version}-win64.dll", "0ef5e7f3b38753b15c13afa0418d4d7805fa228e6adfd3e425bbf758cff1c288"),
+        ["win-arm64"] = new($"openh264-{Version}-win-arm64.dll", "2f8f11a40d1450fd5c7afc1c5e38b9f6ba6c95c47582845b16c0bfe154ed75a4"),
     };
 
     private static readonly Lock Gate = new();

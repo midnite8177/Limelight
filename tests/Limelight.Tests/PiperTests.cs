@@ -35,7 +35,7 @@ public class PiperTests
     public void The_platform_name_has_the_operating_system_and_the_processor()
     {
         Assert.Matches("^(win|osx|linux)-(x64|arm64)$", Platform.Current);
-        Assert.Contains(Platform.Current, H264Library.Platforms.Append("win-arm64"));
+        Assert.Contains(Platform.Current, H264Library.Platforms);
     }
 
     [Fact]
