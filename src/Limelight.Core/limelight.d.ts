@@ -341,3 +341,42 @@ interface Scene {
   /** Records the body as a loop that the playback does again until the presenter gives an input. Make the end of the body equal to its start. */
   loopUntilInput(body: () => void): void;
 }
+
+/** The library of parts of Limelight: scene functions and parts that use the layout containers and one theme. */
+declare module "limelight/parts" {
+  /** The colors and the sizes of all parts. */
+  const theme: {
+    background: string[]; panel: string[]; text: string; dim: string; accent: string; second: string; code: string;
+    title: number; heading: number; body: number; small: number; codeSize: number; fade: number;
+  };
+  /** Changes values of the theme. Call it before start(). */
+  function useTheme(changes: Partial<typeof theme>): void;
+  /** Starts a presentation of 1920 by 1080 with the background and the scene fades of the theme. The options go to presentation(). */
+  function start(options?: object): void;
+
+  /** Adds a scene with a large title and a line of text. */
+  function titleScene(name: string, title: string, subtitle?: string): void;
+  /** Adds a scene with a heading and a list of points that come in one after the other. */
+  function listScene(name: string, title: string, items: string[]): void;
+  /** Adds a scene with a heading and a block of code with syntax colors. The note is a text beside the code. */
+  function codeScene(name: string, title: string, code: string, options?: { language?: string; note?: string }): void;
+  /** Adds a scene with a heading and a diagram of boxes with arrows. A link is a list of two box ids. */
+  function diagramScene(name: string, title: string, boxes: { id: string; title: string; text?: string }[], links?: [string, string][], options?: { columns?: number; gap?: number; textWidth?: number }): void;
+  /** Adds a scene with a heading and a chart. The kind is "bar" (the default) or "line". */
+  function chartScene(name: string, title: string, data: { label: string; value: number }[], options?: { kind?: "bar" | "line"; width?: number; height?: number }): void;
+
+  /** Adds a heading at the top left of a scene. It does not follow the camera. */
+  function heading(s: Scene, text: string): TextNode;
+  /** Adds a list of points to a scene or a container. Each animation is one step for stagger(): s.stagger(0.5, ...animations). */
+  function list(parent: Scene | Group, items: string[], options?: ContainerOptions & { textWidth?: number }): { group: Group; animations: Animation[][] };
+  /** Adds a block of code with syntax colors on a panel. */
+  function codeBlock(parent: Scene | Group, code: string, options?: ContainerOptions & { language?: string; title?: string; size?: number }): { group: Group; code: TextNode };
+  /** Adds a card: a panel with a title and a text. */
+  function card(parent: Scene | Group, title: string, text?: string, options?: ContainerOptions & { color?: string; textWidth?: number }): Group;
+  /** Adds a diagram to a scene: boxes in a grid, and arrows between them that find their own path. The animations show each box, then each arrow. */
+  function diagram(s: Scene, options: { boxes: { id: string; title: string; text?: string }[]; links?: [string, string][]; columns?: number; gap?: number; x?: number; y?: number; textWidth?: number }): { boxes: Record<string, Group>; lines: SceneNode[]; animations: Animation[] };
+  /** Adds a bar chart to a scene or a container. Each animation makes one bar grow. */
+  function barChart(parent: Scene | Group, data: { label: string; value: number }[], options?: ContainerOptions & { barWidth?: number }): { group: Group; animations: Animation[][] };
+  /** Adds a line chart to a scene. The first animation makes the line grow, and the others show the points. */
+  function lineChart(s: Scene, data: { label: string; value: number }[], options?: { x?: number; y?: number; width?: number; height?: number }): { line: SceneNode; animations: (Animation | Animation[])[] };
+}

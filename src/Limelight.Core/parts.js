@@ -1,0 +1,222 @@
+// The library of parts of Limelight. A script imports it:
+//   import { start, titleScene, listScene, codeScene, diagramScene, chartScene } from "limelight/parts";
+// A scene function adds one full scene. A part function adds nodes to a scene or to a container.
+
+/** The colors and the sizes of all parts. Change it with useTheme(). */
+export const theme = {
+  background: ["#0b1020", "#1b2a4a"],
+  panel: ["#24365a", "#141d33"],
+  text: "#ffffff",
+  dim: "#9fb3c8",
+  accent: "#b7f04a",
+  second: "#3fa7d6",
+  code: "#d6deeb",
+  title: 150,
+  heading: 68,
+  body: 46,
+  small: 34,
+  codeSize: 34,
+  fade: 0.4,
+};
+
+/** Changes values of the theme. Call it before start(). */
+export function useTheme(changes) {
+  Object.assign(theme, changes);
+}
+
+/** Starts a presentation of 1920 by 1080 with the background and the scene fades of the theme. */
+export function start(options = {}) {
+  presentation({ width: 1920, height: 1080, fps: 30, background: theme.background, fadeIn: theme.fade, fadeOut: theme.fade, ...options });
+}
+
+const show = (node, seconds = 0.4) => node.to({ opacity: 1 }, seconds);
+const colorOf = i => (i % 2 === 0 ? theme.accent : theme.second);
+const panelLook = (color, more = {}) => ({ gradient: theme.panel, radius: 24, shadow: { y: 16, blur: 40 }, ...(color ? { stroke: color, strokeWidth: 3 } : {}), ...more });
+
+/** Adds a heading at the top left of a scene, with a bar in the accent color. It does not follow the camera. */
+export function heading(s, text) {
+  s.rect({ x: 104, y: 120, width: 10, height: 76, radius: 5, fill: theme.accent, fixed: true });
+  return s.text(text, { x: 136, y: 120, size: theme.heading, bold: true, align: "left", fill: theme.text, fixed: true });
+}
+
+/** Adds a list of points to a scene or a container. Returns the container and one animation for each point. */
+export function list(parent, items, options = {}) {
+  const animations = [];
+  const group = parent.column({ gap: options.gap ?? 34, align: "start", ...options }, column => {
+    items.forEach((item, i) => {
+      column.row({ gap: 26, align: "start" }, row => {
+        // A column around the dot puts the dot at the height of the first line of the text.
+        const dot = row.column({ padding: 0, height: theme.body * 1.25, justify: "center", opacity: 0 }, c => c.ellipse({ width: 20, height: 20, fill: colorOf(i) }));
+        const text = row.text(item, { size: theme.body, fill: theme.text, align: "left", width: options.textWidth ?? 1400, opacity: 0 });
+        animations.push([show(dot, 0.3), show(text, 0.4)]);
+      });
+    });
+  });
+  return { group, animations };
+}
+
+/** Adds a block of code with syntax colors on a panel. Returns the container and the code node. */
+export function codeBlock(parent, code, options = {}) {
+  let node;
+  const group = parent.column({ padding: 40, gap: 22, align: "start", background: panelLook(null), ...options }, column => {
+    if (options.title) column.text(options.title, { size: theme.small, bold: true, fill: theme.dim });
+    node = column.code(code, { size: options.size ?? theme.codeSize, language: options.language ?? "js", fill: theme.code });
+  });
+  return { group, code: node };
+}
+
+/** Adds a card: a panel with a title and a text. Returns the container. */
+export function card(parent, title, text, options = {}) {
+  const color = options.color ?? theme.accent;
+  return parent.column({ padding: 40, gap: 18, align: "start", background: panelLook(color), ...options }, column => {
+    column.text(title, { size: theme.body + 10, bold: true, fill: color });
+    if (text) column.text(text, { size: theme.small, fill: theme.text, align: "left", width: options.textWidth ?? 380 });
+  });
+}
+
+/**
+ * Adds a diagram: boxes in a grid, and arrows between them. A box is { id, title, text }, and a link is a list of two ids.
+ * An arrow goes from the edge of a box to the nearest edge of the other box, with a corner if the boxes are in different rows and columns.
+ * Returns the boxes by id, and the animations: one for each box, then one for each arrow.
+ */
+export function diagram(s, options) {
+  const boxes = {};
+  s.grid({ x: options.x ?? s.width / 2, y: options.y ?? s.height / 2 + 40, columns: options.columns ?? options.boxes.length, gap: options.gap ?? 150 }, grid => {
+    options.boxes.forEach((box, i) => {
+      boxes[box.id] = card(grid, box.title, box.text, { color: colorOf(i), opacity: 0, textWidth: options.textWidth ?? 320 });
+    });
+  });
+  const space = 12;
+  const lines = (options.links ?? []).map(([from, to]) => {
+    const a = boxes[from].sceneBox(), b = boxes[to].sceneBox();
+    const sameRow = Math.abs(a.y - b.y) < 1, sameColumn = Math.abs(a.x - b.x) < 1;
+    const side = b.x > a.x ? 1 : -1, down = b.y > a.y ? 1 : -1;
+    let points;
+    if (sameRow) points = [[a.x + side * a.width / 2, a.y], [b.x - side * (b.width / 2 + space), b.y]];
+    else if (sameColumn) points = [[a.x, a.y + down * a.height / 2], [b.x, b.y - down * (b.height / 2 + space)]];
+    else {
+      // The arrow leaves the first box at its bottom or its top, goes to the level between the rows, then to the other box.
+      const level = (a.y + down * a.height / 2 + b.y - down * b.height / 2) / 2;
+      points = [[a.x, a.y + down * a.height / 2], [a.x, level], [b.x, level], [b.x, b.y - down * (b.height / 2 + space)]];
+    }
+    return s.line({ points, thickness: 6, arrow: true, fill: theme.dim, progress: 0 });
+  });
+  const animations = [...options.boxes.map(box => show(boxes[box.id], 0.4)), ...lines.map(line => line.to({ progress: 1 }, 0.5))];
+  return { boxes, lines, animations };
+}
+
+/**
+ * Adds a bar chart to a scene or a container. The data is a list of { label, value }.
+ * Returns the container and one animation for each bar: the bar grows from the bottom and its value shows.
+ */
+export function barChart(parent, data, options = {}) {
+  const height = options.height ?? 520, barWidth = options.barWidth ?? 170;
+  const most = Math.max(...data.map(d => d.value));
+  const animations = [];
+  const group = parent.row({ gap: options.gap ?? 90, align: "end", ...options }, row => {
+    data.forEach((d, i) => {
+      row.column({ gap: 16 }, column => {
+        const full = Math.max(8, height * d.value / most);
+        const value = column.text(String(d.value), { size: theme.small, bold: true, fill: theme.text, opacity: 0 });
+        // A box of the full height holds the bar, thus the layout does not change while the bar grows.
+        let bar;
+        column.column({ width: barWidth, height: full, justify: "end" }, box => {
+          bar = box.rect({ width: barWidth, height: 0, radius: 10, anchor: "bottom", gradient: [colorOf(i), theme.panel[0]] });
+        });
+        column.text(d.label, { size: theme.small, fill: theme.dim });
+        animations.push([bar.to({ height: full }, 0.7, "easeOutCubic"), show(value, 0.4).delay(0.4)]);
+      });
+    });
+  });
+  return { group, animations };
+}
+
+/**
+ * Adds a line chart to a scene. The data is a list of { label, value }, and the options give the x and the y of the
+ * center, the width and the height. Returns the animations: the line grows, then the dots and the labels show.
+ */
+export function lineChart(s, data, options = {}) {
+  const width = options.width ?? 1200, height = options.height ?? 460;
+  const x0 = (options.x ?? s.width / 2) - width / 2, y0 = (options.y ?? s.height / 2 + 60) + height / 2;
+  const most = Math.max(...data.map(d => d.value)), least = Math.min(0, ...data.map(d => d.value));
+  const points = data.map((d, i) => [x0 + width * i / Math.max(1, data.length - 1), y0 - height * (d.value - least) / (most - least || 1)]);
+  s.line({ x1: x0, y1: y0, x2: x0 + width, y2: y0, thickness: 3, fill: theme.dim });
+  const line = s.line({ points, thickness: 8, fill: theme.accent, progress: 0 });
+  const marks = data.map((d, i) => {
+    const dot = s.ellipse({ x: points[i][0], y: points[i][1], width: 26, height: 26, fill: theme.second, stroke: theme.text, strokeWidth: 4, scale: 0 });
+    const value = s.text(String(d.value), { x: points[i][0], y: points[i][1] - 48, size: theme.small, bold: true, fill: theme.text, opacity: 0 });
+    s.text(d.label, { x: points[i][0], y: y0 + 46, size: theme.small, fill: theme.dim });
+    return [dot.to({ scale: 1 }, 0.3, "easeOutCubic"), show(value, 0.3)];
+  });
+  return { line, animations: [line.to({ progress: 1 }, 1.2), ...marks] };
+}
+
+/** Adds a scene with a large title and a line of text. */
+export function titleScene(name, title, subtitle) {
+  scene(name, s => {
+    let titleNode, rule, subtitleNode;
+    s.column({ x: s.width / 2, y: s.height / 2, gap: 36 }, column => {
+      titleNode = column.text(title, { size: theme.title, bold: true, gradient: [theme.accent, theme.second], gradientAngle: 0, opacity: 0, blur: 24 });
+      rule = column.rect({ width: 0, height: 6, radius: 3, fill: theme.second });
+      if (subtitle) subtitleNode = column.text(subtitle, { size: theme.body, fill: theme.dim, opacity: 0 });
+    });
+    s.play(titleNode.to({ opacity: 1, blur: 0 }, 0.8, "easeOutCubic"));
+    s.play(rule.to({ width: 520 }, 0.5), ...(subtitleNode ? [show(subtitleNode, 0.5).delay(0.2)] : []));
+    s.wait(1.5);
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and a list of points that come in one after the other. */
+export function listScene(name, title, items) {
+  scene(name, s => {
+    heading(s, title);
+    const { animations } = list(s, items, { x: 140, y: s.height / 2 + 60, anchor: "left" });
+    s.wait(0.4);
+    s.stagger(0.5, ...animations);
+    s.wait(2);
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and a block of code. The options are the language and a note beside the code. */
+export function codeScene(name, title, code, options = {}) {
+  scene(name, s => {
+    heading(s, title);
+    let block, note;
+    s.row({ x: s.width / 2, y: s.height / 2 + 60, gap: 70 }, row => {
+      block = codeBlock(row, code, { language: options.language, opacity: 0 });
+      if (options.note) note = row.text(options.note, { size: theme.body, fill: theme.text, align: "left", width: 520, opacity: 0 });
+    });
+    s.play(show(block.group, 0.5));
+    if (note) s.play(show(note, 0.5));
+    s.wait(2.5);
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and a diagram. See diagram() for the boxes and the links. */
+export function diagramScene(name, title, boxes, links, options = {}) {
+  scene(name, s => {
+    heading(s, title);
+    const { animations } = diagram(s, { boxes, links, ...options });
+    s.wait(0.4);
+    s.stagger(0.35, ...animations);
+    s.wait(2);
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and a chart. The options have kind: "bar" (the default) or "line". */
+export function chartScene(name, title, data, options = {}) {
+  scene(name, s => {
+    heading(s, title);
+    const { animations } = options.kind === "line"
+      ? lineChart(s, data, options)
+      : barChart(s, data, { x: s.width / 2, y: s.height / 2 + 60, ...options });
+    s.wait(0.4);
+    s.stagger(0.25, ...animations);
+    s.wait(2);
+    s.waitForInput();
+  });
+}

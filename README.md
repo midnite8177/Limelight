@@ -46,6 +46,7 @@ limelight preview examples/look.js             # gradients, shadows and blur
 limelight preview examples/layout.js           # rows, columns and a card with no pixel positions
 limelight preview examples/code.js             # code with syntax colors in three languages
 limelight preview examples/change.js           # a narrated change to a function
+limelight preview examples/parts.js            # six scenes from the library of parts
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -146,6 +147,25 @@ s.say("This presentation has a voice.", () => {
 - `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
 - The audio of each sentence goes into a cache, thus a sentence that did not change makes no speech again.
 - `examples/narrated.js` is a presentation of 15 seconds with four sentences.
+
+## The library of parts
+
+```js
+import { start, titleScene, listScene, codeScene, diagramScene, chartScene } from "limelight/parts";
+
+start();
+titleScene("title", "Parts", "A presentation in thirty lines.");
+listScene("why", "Why parts", ["Each scene is one call.", "The layout needs no pixel positions."]);
+diagramScene("flow", "A diagram", [{ id: "a", title: "Script" }, { id: "b", title: "Timeline" }], [["a", "b"]]);
+chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080p", value: 4.2 }]);
+```
+
+- The library is inside Limelight. A script imports it by the name `limelight/parts`, from each folder.
+- The scene functions are `titleScene`, `listScene`, `codeScene`, `diagramScene` and `chartScene`. Each one adds a full scene with a hold mark at its end.
+- The parts are `heading`, `list`, `card`, `codeBlock`, `diagram`, `barChart` and `lineChart`. A part goes into a scene or into a container of the script, and it returns its animations.
+- The arrows of a diagram find their own path: a straight line between two boxes in one row or one column, and a line with corners between other boxes.
+- `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
+- `examples/parts.js` has six scenes in 18 lines.
 
 ## Captions
 

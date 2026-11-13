@@ -19,6 +19,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="limelight.d.ts" LogicalName="limelight.d.ts" />
+    <EmbeddedResource Include="parts.js" LogicalName="parts.js" />
   </ItemGroup>
 
 </Project>

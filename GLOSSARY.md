@@ -9,6 +9,7 @@
 - **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container, layer.
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.
+- **Part.** A template from the library inside Limelight, such as a list, a card, a diagram or a chart. A script imports the library by the name limelight/parts. Avoid: component, widget.
 - **Template.** A JavaScript function that adds nodes or a scene. A script imports it from a shared file. Avoid: theme, layout, master.
 - **Asset.** A media file that a script names with a path relative to the script. Avoid: resource.
 - **Source part.** The part of an asset, between a start and an end, that a video node or an audio clip plays.

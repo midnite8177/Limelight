@@ -12,9 +12,14 @@ namespace Limelight.Core;
 public static class ScriptHost
 {
     /// <summary>The TypeScript declarations of the script API, for editors and for an LLM that writes a script.</summary>
-    public static string Declarations()
+    public static string Declarations() => Resource("limelight.d.ts");
+
+    /// <summary>The source of the library of parts, which a script imports as "limelight/parts".</summary>
+    public static string Parts() => Resource("parts.js");
+
+    private static string Resource(string name)
     {
-        using var stream = typeof(ScriptHost).Assembly.GetManifestResourceStream("limelight.d.ts")!;
+        using var stream = typeof(ScriptHost).Assembly.GetManifestResourceStream(name)!;
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
@@ -46,6 +51,8 @@ public static class ScriptHost
         try
         {
             // The script runs as a module, thus it can import functions from other files.
+            // The library of parts is inside Limelight, thus a script imports it with a name and not with a path.
+            engine.Modules.Add(ImportLoader.PartsName, Resource("parts.js"));
             engine.Modules.Add(ImportLoader.MainName, script);
             engine.Modules.Import(ImportLoader.MainName);
         }
@@ -109,6 +116,9 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
 {
     /// <summary>The module name of the script itself.</summary>
     public const string MainName = "limelight-script";
+
+    /// <summary>The module name of the library of parts.</summary>
+    public const string PartsName = "limelight/parts";
 
     private readonly DefaultModuleLoader _files = new(baseDirectory, restrictToBasePath: false);
 
