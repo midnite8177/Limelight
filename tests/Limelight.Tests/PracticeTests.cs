@@ -81,7 +81,7 @@ public class PracticeTests
     }
 
     [Fact]
-    public void A_bundle_and_the_remote_keep_the_target()
+    public async Task A_bundle_and_the_remote_keep_the_target()
     {
         var folder = Directory.CreateTempSubdirectory("limelight-practice").FullName;
         try
@@ -94,7 +94,7 @@ public class PracticeTests
 
             server.Publish(RemoteState.From(session, TimeSpan.FromSeconds(75), DateTime.Now, TimeSpan.FromSeconds(75)));
             using var client = new HttpClient();
-            var state = System.Text.Json.JsonDocument.Parse(client.GetStringAsync(server.LocalUrl + "state").GetAwaiter().GetResult()).RootElement;
+            var state = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync(server.LocalUrl + "state")).RootElement;
 
             Assert.Equal([60, 120, 120], read.Scenes.Select(s => s.Target));
             Assert.Equal((75, 60, 15), (state.GetProperty("sceneSeconds").GetInt32(), state.GetProperty("target").GetInt32(), state.GetProperty("late").GetInt32()));

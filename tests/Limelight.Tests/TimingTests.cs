@@ -103,6 +103,25 @@ public class TimingTests : IDisposable
         Assert.InRange(Red(timeline, (timeline.FrameCount - 2.0) / timeline.Fps), 10, 40);
     }
 
+    [Theory]
+    [InlineData("fadeOut: 0.4", 42 + 8)]
+    [InlineData("fadeOut: 0", 30)]
+    public void An_mp4_ends_with_a_short_time_of_background_only_after_a_scene_that_fades_out(string fade, int frames)
+    {
+        var timeline = ScriptHost.Record($"presentation({{ width: 200, height: 100, fps: 30, {fade} }});\nscene('one', s => {{ s.rect({{ x: 100, y: 50 }}); s.wait(1); }});");
+        var video = Path.Combine(_folder, "tail.mp4");
+
+        VideoEncoder.Encode(timeline, video);
+
+        var start = new System.Diagnostics.ProcessStartInfo("ffprobe") { RedirectStandardOutput = true, UseShellExecute = false };
+        foreach (var argument in (string[])["-v", "error", "-select_streams", "v", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", video]) start.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var count = int.Parse(process.StandardOutput.ReadToEnd().Trim());
+        process.WaitForExit();
+        Assert.Equal(frames, count);
+        Assert.Equal(frames - timeline.FrameCount, VideoEncoder.TailFrames(timeline));
+    }
+
     [Fact]
     public void The_presentation_sets_the_fades_of_each_scene_that_does_not_set_its_own()
     {

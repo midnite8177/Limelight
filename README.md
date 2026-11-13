@@ -6,6 +6,8 @@ A script can also set hold marks, where a player stops until the presenter gives
 
 Limelight needs the .NET 10 SDK, and `ffmpeg` on PATH. A package needs neither.
 
+After a last scene that fades out, the MP4 ends with 0.25 seconds of only the background. A video player can stop on a frame before the last frame of a file, and that frame must not show the content of the scene.
+
 The render draws the frames on up to eight processor cores, each with its own renderer. A presentation with a video node uses one core for the frames, because a video decodes its frames in sequence.
 
 Limelight uses the libx264 encoder of ffmpeg if the ffmpeg has it. If not, it uses libopenh264, the VideoToolbox encoder of macOS, or the Media Foundation encoder of Windows.

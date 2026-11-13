@@ -91,7 +91,7 @@ public static class VideoEncoder
             {
                 // The record of a talk shows what the audience of the live presentation saw.
                 var live = frames is not null;
-                frames ??= [.. Enumerable.Range(0, timeline.FrameCount).Select(frame => ((double)frame / timeline.Fps, 0.0))];
+                frames ??= [.. Enumerable.Range(0, timeline.FrameCount + TailFrames(timeline)).Select(frame => ((double)Math.Min(frame, timeline.FrameCount - 1) / timeline.Fps, 0.0))];
                 using var input = process.StandardInput.BaseStream;
                 ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states);
             }
@@ -104,6 +104,17 @@ public static class VideoEncoder
                 throw new ScriptException($"ffmpeg failed with exit code {process.ExitCode}:\n{errors.Result.Trim()}");
         }
     }
+
+    /// <summary>The time at the end of an MP4 that shows only the background, after a last scene that fades out, in seconds.</summary>
+    public const double Tail = 0.25;
+
+    /// <summary>
+    /// The number of frames after the last frame of a timeline whose last scene fades out. They are copies of the
+    /// last frame, which shows only the background. A video player can stop on a frame before the last frame of a
+    /// file, and that frame must not show the content of the scene.
+    /// </summary>
+    public static int TailFrames(Timeline timeline) =>
+        timeline.Scenes.Count > 0 && timeline.Scenes[^1].FadeOut > 0 ? (int)Math.Ceiling(Tail * timeline.Fps) : 0;
 
     /// <summary>The code of three letters that an MP4 needs for the language of its subtitle stream.</summary>
     private static string SubtitleLanguage(string language) => language.Split('-', '_')[0].ToLowerInvariant() switch

@@ -190,7 +190,7 @@ public static class Cli
                     }
                     var video = Option(args, "-o") ?? Video(language);
                     VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
-                    output.WriteLine($"Wrote {video}: {timeline.FrameCount} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
+                    output.WriteLine($"Wrote {video}: {timeline.FrameCount + VideoEncoder.TailFrames(timeline)} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
                     if (Encoders.H264.Count == 0)
                         output.WriteLine("The ffmpeg on this computer has no H.264 encoder, thus the MP4 has MPEG-4 video. Some video services do not accept that.");
                     return 0;

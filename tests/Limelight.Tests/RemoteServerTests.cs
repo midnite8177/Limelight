@@ -29,13 +29,13 @@ public class RemoteServerTests : IDisposable
     private static string Text(HttpResponseMessage response) => response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
     [Fact]
-    public void The_address_has_a_code_and_a_request_with_a_different_code_gets_no_content()
+    public async Task The_address_has_a_code_and_a_request_with_a_different_code_gets_no_content()
     {
         Assert.Matches(@"^http://[\d.]+:\d+/[0-9a-f]{12}/$", _server.Url);
         Assert.False(_server.Used);
 
-        var wrong = _client.GetAsync(_server.LocalUrl.Replace(_server.LocalUrl.Split('/')[3], "000000000000")).GetAwaiter().GetResult();
-        var none = _client.GetAsync($"http://127.0.0.1:{_server.Port}/").GetAwaiter().GetResult();
+        var wrong = await _client.GetAsync(_server.LocalUrl.Replace(_server.LocalUrl.Split('/')[3], "000000000000"));
+        var none = await _client.GetAsync($"http://127.0.0.1:{_server.Port}/");
 
         Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (wrong.StatusCode, none.StatusCode));
         Assert.False(_server.Used);
@@ -70,7 +70,7 @@ public class RemoteServerTests : IDisposable
     }
 
     [Fact]
-    public void The_frame_is_a_small_jpeg_and_a_new_frame_has_a_new_number()
+    public async Task The_frame_is_a_small_jpeg_and_a_new_frame_has_a_new_number()
     {
         Assert.Equal(HttpStatusCode.NotFound, Get("frame").StatusCode);
         var session = Session();
@@ -80,7 +80,7 @@ public class RemoteServerTests : IDisposable
         _server.Publish(RemoteState.From(session, TimeSpan.Zero, DateTime.Now));
 
         var response = Get("frame");
-        var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+        var bytes = await response.Content.ReadAsByteArrayAsync();
         Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
         using var picture = SkiaSharp.SKBitmap.Decode(bytes);
         Assert.Equal((640, 320), (picture.Width, picture.Height));
