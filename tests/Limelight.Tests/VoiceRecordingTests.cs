@@ -34,6 +34,28 @@ public class VoiceRecordingTests : IDisposable
     }
 
     [Fact]
+    public void A_quiet_voice_becomes_loud_and_the_gain_has_a_limit()
+    {
+        VoiceRecordings.Save(Voice, "A quiet sentence.", Recording(0.3, 1, 0.3, loud: 4000));
+        VoiceRecordings.Save(Voice, "A very quiet sentence.", Recording(0.3, 1, 0.3, loud: 1000));
+
+        int Peak(string sentence) => Wav.Read(VoiceRecordings.File(Voice, sentence)).Max(sample => Math.Abs((int)sample));
+        Assert.InRange(Peak("A quiet sentence."), 22000, 23000);
+        // The gain is not more than eight times, because a larger gain makes the noise of the room loud.
+        Assert.InRange(Peak("A very quiet sentence."), 7900, 8100);
+    }
+
+    [Fact]
+    public void A_speech_engine_from_the_command_replaces_the_speech_engine_of_the_script()
+    {
+        VoiceRecordings.Save(Voice, "One sentence.", Recording(0.2, 1, 0.2));
+        var script = "presentation({ width: 400, height: 200, fps: 10, speech: 'none' });\nscene('one', s => { s.say('One sentence.'); });";
+
+        Assert.Empty(ScriptHost.Record(script, _folder).Audio);
+        Assert.Single(ScriptHost.Record(script, _folder, speech: "recorded").Audio);
+    }
+
+    [Fact]
     public void A_recording_with_no_voice_writes_no_file()
     {
         Assert.Equal(0, VoiceRecordings.Save(Voice, "One sentence.", Recording(1, 1, 1, loud: 40)));

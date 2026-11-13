@@ -230,11 +230,29 @@ public sealed class PreviewSession
     /// </summary>
     public bool Choose(string key)
     {
+        // A presenter who knows the answer presses the key before the playback is at the choice mark. If that mark
+        // is the next mark of the scene and has the key, the playback goes to the mark immediately.
+        if (Playing && Choice is null && NextChoice() is { } ahead && ahead.Choices!.ContainsKey(key.ToLowerInvariant()))
+        {
+            ApplyStates(ahead.Time, ahead);
+            // The elapsed clock does not jump, thus the audio and the ambient nodes continue with no break.
+            Drift -= ahead.Time - Time;
+            Time = ahead.Time;
+            Playing = false;
+        }
         if (Choice is not { Choices: { } choices } choice || !choices.TryGetValue(key.ToLowerInvariant(), out var scene)) return false;
         if (choice.ChoiceChanges is { } all && all.TryGetValue(key.ToLowerInvariant(), out var changes)) Change(changes);
         MoveTo(Time, Start(scene), Time);
         Playing = true;
         return true;
+    }
+
+    /// <summary>The choice mark that the playback comes to next in the current scene, if no other mark is before it.</summary>
+    private Mark? NextChoice()
+    {
+        var end = Timeline.SceneAt(Time)?.End ?? Timeline.Duration;
+        var next = Timeline.Marks.Where(m => m.Kind != MarkKind.State && m.Time > Time && m.Time <= end).MinBy(m => m.Time);
+        return next is { Kind: MarkKind.Choice } && Loop is null ? next : null;
     }
 
     private double Start(string scene) => Timeline.Scenes.First(s => s.Name == scene).Start;

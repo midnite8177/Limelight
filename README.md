@@ -198,7 +198,8 @@ presentation({ speech: "recorded" });
 ```
 
 - `limelight record` shows each sentence of the `say` calls that has no recording. Press `Space`, say the sentence, and press `Space` again. `P` plays the recording, `Enter` goes to the next sentence, and `Space` records the sentence again.
-- Limelight removes the silence before and after your voice, and writes one WAV file for each sentence into the folder `voice` beside the script. `recordings: "takes"` in the presentation selects a different folder.
+- Limelight removes the silence before and after your voice, makes a quiet voice louder, and writes one WAV file for each sentence into the folder `voice` beside the script. `recordings: "takes"` in the presentation selects a different folder.
+- To hear the recordings with no change of the script, give the engine to a command: `limelight preview talk.js --speech recorded`. `--speech` replaces the speech engine of the script for each command.
 - `presentation({ speech: "recorded" })` uses the recordings in place of a speech program. The timing of each sentence then comes from your voice, and a cue in a sentence finds its word in your recording.
 - The name of a file comes from its sentence. A sentence that did not change keeps its recording, and after a change of the script, `limelight record` asks only for the new sentences. `--all` records each sentence again.
 - A sentence with no recording has no speech: it keeps its caption and a duration from the number of its words. Thus you hear which sentences are not recorded.
@@ -239,6 +240,7 @@ scene("result", s => {
 ```
 
 - The state of a live presentation is a set of variables with numbers. `presentation({ state: { score: 0 } })` gives each variable its start value.
+- A key of a choice works before the playback is at the choice mark: if that mark is the next mark of the scene, the playback goes to it immediately.
 - A key of a choice changes variables: `{ scene, set, add }` in place of a scene name. `s.setState({ score: 0 })` and `s.addState({ score: 1 })` change variables when the playback passes that place.
 - A text shows the value of a variable at the place of its name in braces: `"Score: {score}"`.
 - `s.goTo(scene, { if: { score: { atLeast: 3 } } })` goes to the scene only if each test passes. The tests are `is`, `not`, `atLeast`, `atMost`, `moreThan` and `lessThan`, and a number alone is a test for that value. If a test does not pass, the playback continues after the mark.

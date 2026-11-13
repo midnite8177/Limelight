@@ -43,7 +43,7 @@ public static class VoiceRecordings
     /// </summary>
     public static double Save(string folder, string sentence, ReadOnlySpan<short> samples)
     {
-        var voice = Trim(samples);
+        var voice = Loud(Trim(samples));
         if (voice.Length == 0) return 0;
         Directory.CreateDirectory(folder);
         var path = File(folder, sentence);
@@ -80,6 +80,20 @@ public static class VoiceRecordings
         var margin = (int)(Margin * SampleRate);
         int start = Math.Max(0, first * size - margin), end = Math.Min(samples.Length, (last + 1) * size + margin);
         return samples[start..end];
+    }
+
+    /// <summary>
+    /// Makes a recording as loud as a recording that uses most of the range of its samples. A voice far from the
+    /// microphone is thus not quiet in the mix. The gain has a limit, because a large gain makes the noise loud.
+    /// </summary>
+    public static short[] Loud(ReadOnlySpan<short> samples)
+    {
+        var peak = 1;
+        foreach (var sample in samples) peak = Math.Max(peak, Math.Abs((int)sample));
+        var gain = Math.Min(8, 0.7 * short.MaxValue / peak);
+        var result = new short[samples.Length];
+        for (var i = 0; i < samples.Length; i++) result[i] = (short)Math.Clamp(samples[i] * gain, short.MinValue, short.MaxValue);
+        return result;
     }
 
     /// <summary>The loudness of samples from 0 to 1, for a level meter.</summary>

@@ -63,6 +63,37 @@ public class StateTests : IDisposable
     }
 
     [Fact]
+    public void A_key_of_a_choice_works_before_the_playback_is_at_the_choice_mark()
+    {
+        var session = Session();
+        Play(session, 0.4);
+        var elapsed = session.Time + session.Drift;
+
+        Assert.False(session.Choose("x"));
+        Assert.True(session.Playing);
+        Assert.True(session.Choose("a"));
+
+        Assert.Equal(("end", 1.0, true), (session.Scene?.Name, session.State["score"], session.Playing));
+        // The elapsed clock did not jump, thus the audio continues with no break.
+        Assert.Equal(elapsed, session.Time + session.Drift, 6);
+    }
+
+    [Fact]
+    public void A_key_of_a_choice_does_not_go_past_a_wait_that_is_before_the_choice_mark()
+    {
+        var session = Session("""
+            presentation({ width: 400, height: 200, fps: 10 });
+            scene("ask", s => { s.wait(1); s.waitForInput(); s.wait(1); s.choice({ a: "end" }); });
+            scene("end", s => { s.wait(1); });
+            """);
+        Play(session, 0.4);
+
+        Assert.False(session.Choose("a"));
+
+        Assert.Equal("ask", session.Scene?.Name);
+    }
+
+    [Fact]
     public void A_state_mark_changes_the_state_when_the_playback_passes_it()
     {
         var session = Session();

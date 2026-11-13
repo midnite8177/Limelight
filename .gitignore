@@ -484,5 +484,13 @@ $RECYCLE.BIN/
 # Limelight render output
 out/
 
+# The files that a command writes beside an example: a render, a handout, the record of a talk, and the voice of the author
+examples/*.mp4
+examples/*.pdf
+examples/*.png
+examples/*.talk.json
+examples/*.talk.wav
+examples/voice/
+
 # Player programs that the package command builds
 artifacts/

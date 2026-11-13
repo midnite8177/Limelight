@@ -46,12 +46,13 @@ public static partial class ScriptHost
     /// The language of this run, such as "de", or null for the first language of the presentation. The tr function
     /// of the script gives the text of that language.
     /// </param>
-    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false, (int Width, int Height)? size = null, string? language = null)
+    /// <param name="speech">A speech engine that replaces the speech engine of the script, or null.</param>
+    public static Timeline Record(string script, string? baseDirectory = null, ICollection<string>? imports = null, bool typeScript = false, (int Width, int Height)? size = null, string? language = null, string? speech = null)
     {
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
         if (size is { } wanted && (wanted.Width <= 0 || wanted.Height <= 0 || wanted.Width % 2 != 0 || wanted.Height % 2 != 0))
             throw new ScriptException("The width and the height of the frame must be even numbers of more than zero.");
-        var recorder = new Recorder(baseDirectory, size, language);
+        var recorder = new Recorder(baseDirectory, size, language, speech);
         var loader = new ImportLoader(baseDirectory, imports, recorder.Lines);
         if (typeScript)
         {
@@ -242,7 +243,7 @@ internal sealed class ImportLoader(string baseDirectory, ICollection<string>? im
     }
 }
 
-internal sealed class Recorder(string baseDirectory, (int Width, int Height)? size = null, string? language = null)
+internal sealed class Recorder(string baseDirectory, (int Width, int Height)? size = null, string? language = null, string? speech = null)
 {
     /// <summary>The languages of the presentation. The first one is the language of a run with no language.</summary>
     public List<string> Languages { get; } = [];
@@ -335,8 +336,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         ScriptHost.Color(_background);
         _backgroundAngle = ScriptHost.Number(options, "backgroundAngle", 90);
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
+        // A speech engine from the command line replaces the speech engine of the script.
         Speech = new SpeechSettings(
-            ScriptHost.Text(options, "speech", Speech.Engine),
+            speech ?? ScriptHost.Text(options, "speech", Speech.Engine),
             VoicePath(ScriptHost.Text(options, "voice", Speech.Voice)),
             ScriptHost.Number(options, "speechRate", Speech.Rate),
             Path.GetFullPath(ScriptHost.Text(options, "recordings", Speech.Folder.Length > 0 ? Speech.Folder : "voice"), baseDirectory));
@@ -382,7 +384,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     public int Height => _height;
 
     /// <summary>The speech settings from the presentation call.</summary>
-    public SpeechSettings Speech { get; private set; } = new(Folder: Path.Combine(baseDirectory, "voice"));
+    public SpeechSettings Speech { get; private set; } = new(speech ?? "auto", Folder: Path.Combine(baseDirectory, "voice"));
 
     /// <summary>The sentences of the say calls, in the sequence of the script.</summary>
     public List<string> Sentences { get; } = [];

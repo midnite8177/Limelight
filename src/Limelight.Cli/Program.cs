@@ -11,6 +11,8 @@ public static class Cli
           A <source> is a script file or a bundle file. A script file is JavaScript (.js) or TypeScript (.ts).
           Each command with a script accepts --size <width>x<height>, or --size wide, tall or square. That frame
           size replaces the size of the script, thus one script gives a wide video and a tall video.
+          Each command with a script accepts --speech <engine>, which replaces the speech engine of the script:
+          for example --speech recorded for the voice of the author, or --speech none for no speech.
           Each command with a script accepts --language <code> for a presentation with languages. The render
           command also accepts --language all, which makes one MP4 for each language.
 
@@ -134,7 +136,7 @@ public static class Cli
             if (size is not null && isBundle) throw new ScriptException("A bundle has a fixed frame size. Use --size with a script.");
             Timeline Load() => isBundle
                 ? Bundle.Read(scriptPath)
-                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath), size: size, language: language);
+                : ScriptHost.Record(File.ReadAllText(scriptPath), Path.GetDirectoryName(Path.GetFullPath(scriptPath)), typeScript: TypeScript.IsTypeScript(scriptPath), size: size, language: language, speech: Option(args, "--speech"));
 
             var showCaptions = args.Contains("--captions");
             if (args[0] == "preview")

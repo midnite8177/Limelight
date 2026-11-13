@@ -18,6 +18,7 @@ function question(name, title, answers, correct, next) {
     });
     s.wait(0.4);
     s.stagger(0.4, ...lines.map(line => line.to({ opacity: 1 }, 0.4)));
+    // The MP4 shows the answers for this time. In the live presentation, a key works before the time ends.
     s.wait(4);
     s.choice(Object.fromEntries(Object.keys(answers).map(key => [key, key === correct ? { scene: next, add: { score: 1 } } : next])));
   });

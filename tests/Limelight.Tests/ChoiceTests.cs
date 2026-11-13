@@ -91,14 +91,22 @@ public class ChoiceTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispo
     }
 
     [Fact]
-    public void A_key_does_nothing_when_the_playback_is_not_at_a_choice_mark()
+    public void A_key_does_nothing_when_the_scene_has_no_choice_mark_with_that_key_ahead()
     {
         var session = new PreviewSession(() => Deck);
         session.Continue();
         session.Advance(0.5);
 
-        Assert.False(session.Choose("1"));
+        // The choice mark ahead does not have this key.
+        Assert.False(session.Choose("9"));
         Assert.Equal(0.5, session.Time, 6);
+
+        // The scene of the details has no choice mark.
+        session.Advance(1);
+        Assert.True(session.Choose("1"));
+        session.Advance(0.5);
+        Assert.False(session.Choose("1"));
+        Assert.Equal("details", session.Scene!.Name);
     }
 
     [Fact]
