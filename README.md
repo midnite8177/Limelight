@@ -235,13 +235,15 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 
 These commands need no window, and each one runs the script again.
 
-1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, a caption that shows for too short a time, and a caption that covers a text. Each finding has the scene, the time span and the node. The exit code is 1 if there is a finding.
+1. Run `check` first. It finds layout faults with no picture: text outside the frame, text that covers other text, text that is wider than the box below it, small text, low contrast, a caption that shows for too short a time, and a caption that covers a text. Each finding has the scene, the time span, the node and the line of the script that made the node. The exit code is 1 if there is a finding.
 2. Run `inspect` to read the scenes, the marks and the duration.
 3. Run `sheet` and look at the PNG. `--columns` and `--cell` set the layout of the sheet. `--live` shows the frames as the live player shows them. It shows frames from the full timeline and the frame at each mark, with the time and the scene below each frame.
 4. Run `frame --at` to look at one time at full size.
-5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
+5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time, with the line of the script that made the node.
 
-A script error goes to the error output with exit code 1. The message gives the line number or the name of the incorrect call.
+A script error goes to the error output with exit code 1. The message gives the line of the script.
+
+The line of a node is the line of the script whose code made it. For a node from the library of parts, that is the line of the call of the scene function. For a node from a file that the script imports, the result also gives the file and the line there. In the preview, a click on a node prints its line.
 
 ## License
 

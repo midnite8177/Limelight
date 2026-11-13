@@ -18,6 +18,7 @@ public static unsafe class PreviewWindow
         Home         Move to the start.
         R            Run the script again.
         C            Show or hide the captions.
+        Click        Print the node at that place and the line of the script that made it.
         P            Open or close the presenter view, which shows the notes.
         Tab          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
         Shift+Tab    Show all scenes only in the presenter view.
@@ -235,6 +236,12 @@ public static unsafe class PreviewWindow
                                 break;
                         }
                         continue;
+                    }
+                    // A click on a node prints the line of the script that made the node.
+                    if (e.type == (uint)SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.windowID == SDL_GetWindowID(window))
+                    {
+                        SDL_ConvertEventToRenderCoordinates(renderer, &e);
+                        log.WriteLine(NodePicker.Describe(session.Timeline, session.FrameTime, e.button.x, e.button.y));
                     }
                     if (e.type != (uint)SDL_EventType.SDL_EVENT_KEY_DOWN) continue;
                     var shift = (e.key.mod & SDL_Keymod.SDL_KMOD_SHIFT) != 0;

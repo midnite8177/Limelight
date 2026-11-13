@@ -9,7 +9,7 @@ using SkiaSharp;
 namespace Limelight.Core;
 
 /// <summary>Runs a presentation script one time and records the timeline that the script describes.</summary>
-public static class ScriptHost
+public static partial class ScriptHost
 {
     /// <summary>The TypeScript declarations of the script API, for editors and for an LLM that writes a script.</summary>
     public static string Declarations() => Resource("limelight.d.ts");
@@ -33,7 +33,13 @@ public static class ScriptHost
         baseDirectory = Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory());
         var recorder = new Recorder(baseDirectory);
         var loader = new ImportLoader(baseDirectory, imports);
-        var engine = new Engine(options => options.Constraint(recorder.TimeLimit).EnableModules(loader));
+        // An error from a function of the script API becomes an error of the script engine, which has the call stack.
+        ScriptException? hostError = null;
+        var engine = new Engine(options => options.Constraint(recorder.TimeLimit).EnableModules(loader).CatchClrExceptions(e =>
+        {
+            hostError = e as ScriptException;
+            return hostError is not null;
+        }));
         recorder.Engine = engine;
         engine.SetValue("presentation", new Action<JsValue>(recorder.Configure));
         // The scene function accepts (name, body) and (name, options, body).
@@ -42,7 +48,13 @@ public static class ScriptHost
             if (arguments.Length < 2 || !arguments[0].IsString())
                 throw new ScriptException("scene() needs a name and a body, for example scene(\"intro\", s => { ... }).");
             var options = arguments.Length > 2 ? arguments[1] : null;
-            var scene = recorder.StartScene(arguments[0].AsString(), options);
+            // The call stack gives the last line of a call that has more than one line. The body of the scene starts
+            // on the line of the call, thus its first line is the line of the scene.
+            var line = arguments[^1] is Jint.Native.Function.ScriptFunction body && body.FunctionDeclaration?.Location is { } place
+                && place.SourceFile is { } file && file.EndsWith(ImportLoader.MainName, StringComparison.Ordinal)
+                    ? place.Start.Line
+                    : recorder.Location().Line;
+            var scene = recorder.StartScene(arguments[0].AsString(), options, line);
             engine.Invoke(arguments[^1], scene);
             recorder.EndScene(scene);
             return JsValue.Undefined;
@@ -55,6 +67,12 @@ public static class ScriptHost
             engine.Modules.Add(ImportLoader.PartsName, Resource("parts.js"));
             engine.Modules.Add(ImportLoader.MainName, script);
             engine.Modules.Import(ImportLoader.MainName);
+        }
+        catch (JavaScriptException e) when (hostError is not null && e.Message == hostError.Message)
+        {
+            var (line, origin) = Locate(e.JavaScriptStackTrace ?? "");
+            var place = line > 0 ? $" The call is at line {line} of the script{(origin.Length > 0 ? $", in {origin}" : "")}." : "";
+            throw new ScriptException(hostError.Message + place, hostError);
         }
         catch (JavaScriptException e)
         {
@@ -70,6 +88,33 @@ public static class ScriptHost
 
         return recorder.Build();
     }
+
+    /// <summary>
+    /// Finds the place of the current code in a call stack of the script engine: the line of the script, and the
+    /// file and the line of the code if that code is in a file that the script imports.
+    /// </summary>
+    internal static (int Line, string Origin) Locate(string stack)
+    {
+        var line = 0;
+        var origin = "";
+        var first = true;
+        foreach (System.Text.RegularExpressions.Match frame in StackFrame().Matches(stack))
+        {
+            var file = frame.Groups[1].Value;
+            var number = int.Parse(frame.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            if (file.EndsWith(ImportLoader.MainName, StringComparison.Ordinal))
+            {
+                line = number;
+                break;
+            }
+            if (first && file != ImportLoader.PartsName) origin = $"{Path.GetFileName(file)}:{number}";
+            first = false;
+        }
+        return (line, origin);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*at (?:.*\()?(.+?):(\d+):\d+\)?\s*$", System.Text.RegularExpressions.RegexOptions.Multiline)]
+    private static partial System.Text.RegularExpressions.Regex StackFrame();
 
     /// <summary>Reads a hex color. A text that is not a color is an error.</summary>
     public static SKColor Color(string text) => SKColor.TryParse(text, out var color)
@@ -196,14 +241,14 @@ internal sealed class Recorder(string baseDirectory)
         return File.Exists(full) ? full : throw new ScriptException($"The asset \"{path}\" does not exist. Limelight looked for {full}.");
     }
 
-    public SceneRecorder StartScene(string name, JsValue? options)
+    public SceneRecorder StartScene(string name, JsValue? options, int line)
     {
         double fadeIn = ScriptHost.Number(options, "fadeIn", _fadeIn), fadeOut = ScriptHost.Number(options, "fadeOut", _fadeOut);
         if (fadeIn < 0 || fadeOut < 0) throw new ScriptException("The fadeIn and the fadeOut of a scene must be zero or more.");
         var camera = new Node { Kind = NodeKind.Group, Width = _width, Height = _height };
         camera.Tracks[Node.X] = new Track(_width / 2.0);
         camera.Tracks[Node.Y] = new Track(_height / 2.0);
-        return new SceneRecorder(this, name, _cursor, camera) { FadeIn = fadeIn, FadeOut = fadeOut };
+        return new SceneRecorder(this, name, _cursor, camera) { FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line };
     }
 
     public void EndScene(SceneRecorder scene)
@@ -214,7 +259,7 @@ internal sealed class Recorder(string baseDirectory)
         for (var i = 0; i < _marks.Count; i++)
             if (_marks[i] is { Kind: MarkKind.Jump } jump && jump.Time == scene.Cursor && jump.Time > scene.Start)
                 _marks[i] = jump with { Time = end };
-        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode });
+        _scenes.Add(new Scene(scene.Name, scene.Start, end, scene.Nodes) { FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine });
         _cursor = end;
         // A caption with no duration stops at the end of its scene.
         _captions.AddRange(scene.Captions.Select(c => double.IsPositiveInfinity(c.End) ? c with { End = end } : c));
@@ -225,6 +270,9 @@ internal sealed class Recorder(string baseDirectory)
         // A video node is on the screen only in its scene, thus its audio stops at the end of the scene.
         _audio.AddRange(scene.NodeAudio.Select(clip => Limit(clip, end)));
     }
+
+    /// <summary>The place in the script of the code that runs now.</summary>
+    public (int Line, string Origin) Location() => ScriptHost.Locate(Engine.Advanced.StackTrace);
 
     public void AddMark(Mark mark) => _marks.Add(mark);
 
@@ -296,6 +344,7 @@ public sealed class SceneRecorder
     internal double Cursor { get; private set; }
     internal double FadeIn { get; init; }
     internal double FadeOut { get; init; }
+    internal int ScriptLine { get; init; }
     internal List<Node> Nodes { get; } = [];
     internal List<AudioClip> NodeAudio { get; } = [];
     internal List<Caption> Captions { get; } = [];
@@ -713,8 +762,11 @@ public sealed class SceneRecorder
             _ => throw new ScriptException($"The anchor \"{anchor}\" is not valid. Use center, left, right, top, bottom, top-left, top-right, bottom-left or bottom-right."),
         };
 
+        var (line, origin) = _recorder.Location();
         var node = new Node
         {
+            Line = line,
+            Origin = origin,
             Kind = kind,
             Parent = parent,
             Camera = parent is null && !ScriptHost.Flag(options, "fixed", false) ? CameraNode : null,

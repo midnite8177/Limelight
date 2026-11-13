@@ -94,6 +94,12 @@ public sealed class Node
     /// </summary>
     public Node? Camera { get; init; }
 
+    /// <summary>The line of the script whose code made the node, or zero. A bundle does not hold it.</summary>
+    public int Line { get; init; }
+
+    /// <summary>The file and the line that made the node, if that code is in a file that the script imports. If not, an empty text.</summary>
+    public string Origin { get; init; } = "";
+
     public string Text { get; init; } = "";
     /// <summary>The width of the node. For a text node, it is the width where the text goes on to a new line, or zero.</summary>
     public double Width { get; init; }
@@ -216,6 +222,9 @@ public sealed class Node
 
 public sealed record Scene(string Name, double Start, double End, IReadOnlyList<Node> Nodes)
 {
+    /// <summary>The line of the script where the scene starts, or zero. A bundle does not hold it.</summary>
+    public int Line { get; init; }
+
     /// <summary>The time at the start of the scene in which the scene fades in from the background color.</summary>
     public double FadeIn { get; init; }
 

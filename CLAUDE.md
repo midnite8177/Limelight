@@ -95,6 +95,7 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 - `Outline` in Core writes a first script from a Markdown file. It only calls scene functions of `parts.js`, thus a new kind of scene is a function there first.
 - `Piper` in Core is the speech engine "piper". It downloads the sherpa-onnx speech program and a voice, and runs the program as a separate process. Do not link that program or its library into Limelight: it holds espeak-ng, which has the GPL license.
 - `PresenterView` in Core draws the presenter view with no window. `frame <source> --at <seconds> --presenter` writes it to a PNG, which is the way to look at it with no screen. `PresenterWindow` in Preview shows it. `SceneOverview` in Core draws the scene overview, and `frame <source> --overview` writes it to a PNG.
+- A node and a scene have the line of the script that made them (`Node.Line`, `Scene.Line`), from the call stack of the script engine. A new result for an author or an LLM must give that line.
 - `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
 - A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.
 

@@ -20,7 +20,9 @@ public sealed record CheckOptions
 }
 
 /// <summary>One layout fault, with the scene and the time span where it shows.</summary>
-public sealed record Finding(string Kind, string Scene, double Start, double End, string Message, int Node = -1);
+/// <param name="Line">The line of the script whose code made the node of the fault, or zero.</param>
+/// <param name="Origin">The file and the line that made the node, if that code is in a file that the script imports.</param>
+public sealed record Finding(string Kind, string Scene, double Start, double End, string Message, int Node = -1, int Line = 0, string Origin = "");
 
 /// <summary>
 /// Finds layout faults in a timeline with no picture: text that leaves the frame, text that covers other text, text
@@ -45,7 +47,10 @@ public static class Checker
             var (start, end, _, message) = spans[key];
             spans.Remove(key);
             if (end - start + Step >= options.MinSeconds)
-                findings.Add(new Finding(key.Kind, key.Scene.Name, Math.Round(start, 2), Math.Round(end + Step, 2), message, key.Node));
+            {
+                var node = key.Node >= 0 ? key.Scene.Nodes[key.Node] : null;
+                findings.Add(new Finding(key.Kind, key.Scene.Name, Math.Round(start, 2), Math.Round(end + Step, 2), message, key.Node, node?.Line ?? 0, node?.Origin ?? ""));
+            }
         }
 
         void Report(string kind, Scene scene, double time, int node, string message, int other = -1)
@@ -201,7 +206,7 @@ public static class Checker
     {
         if (findings.Count == 0) return "The check found no fault.";
         var lines = findings.Select(f => string.Create(CultureInfo.InvariantCulture,
-            $"[{f.Kind}] scene \"{f.Scene}\", {f.Start:0.00} to {f.End:0.00} s{(f.Node >= 0 ? $", node {f.Node}" : "")}: {f.Message}"));
+            $"[{f.Kind}] scene \"{f.Scene}\", {f.Start:0.00} to {f.End:0.00} s{(f.Node >= 0 ? $", node {f.Node}" : "")}{(f.Line > 0 ? $", line {f.Line}" : "")}{(f.Origin.Length > 0 ? $" (in {f.Origin})" : "")}: {f.Message}"));
         return string.Join("\n", lines) + $"\nThe check found {findings.Count} {(findings.Count == 1 ? "fault" : "faults")}.";
     }
 }

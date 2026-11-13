@@ -43,6 +43,7 @@ public static class Manifest
         {
             time,
             scene = scene?.Name,
+            sceneLine = scene?.Line > 0 ? scene.Line : (int?)null,
             camera = scene?.Camera is { } camera && !Geometry.IsAtRest(camera, time)
                 ? new { x = camera.Value(Node.X, time), y = camera.Value(Node.Y, time), zoom = camera.Value(Node.Scale, time), rotation = camera.Value(Node.Rotation, time) }
                 : null,
@@ -54,6 +55,8 @@ public static class Manifest
             {
                 index,
                 node.Kind,
+                line = node.Line > 0 ? node.Line : (int?)null,
+                origin = node.Origin.Length > 0 ? node.Origin : null,
                 ambient = node.Ambient ? true : (bool?)null,
                 only = node.Only == NodeOnly.Both ? (NodeOnly?)null : node.Only,
                 @fixed = node.Parent is null && node.Camera is null ? true : (bool?)null,
