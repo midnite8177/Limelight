@@ -92,7 +92,7 @@ The tests need `ffmpeg` and `ffprobe` on PATH.
 - `src/Limelight.Core` holds all the logic. `ScriptHost` runs a script one time and records a `Timeline`. `FrameRenderer` draws a frame from a timeline and a time. `AudioMixer` mixes the audio clips. `VideoEncoder` writes the MP4. `Bundle` writes and reads the data for the live player. `Checker` finds layout faults with no picture.
 - Each node kind is one class in `NodeTypes.cs`: its properties, the box of its content, and its draw code. A new node kind is a new class there, a call in `ScriptHost`, and its options in `limelight.d.ts`.
 - `src/Limelight.Preview` holds the SDL3 window for the preview and the live player. `PreviewSession` in Core holds its logic, with no window.
-- `src/Limelight.Piper` holds the speech engine "piper" and its native library. Only the command-line program refers to it, thus the player stays small.
+- `Piper` in Core is the speech engine "piper". It downloads the sherpa-onnx speech program and a voice, and runs the program as a separate process. Do not link that program or its library into Limelight: it holds espeak-ng, which has the GPL license.
 - `src/Limelight.Cli` holds the commands. `src/Limelight.Player` is the program in a package.
 - A change that must not change the picture must pass `scripts/compare-frames.sh`, which compares frames of each example with a commit.
 

@@ -2,7 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/Limelight.Cli/Limelight.Cli.csproj" />
     <Project Path="src/Limelight.Core/Limelight.Core.csproj" />
-    <Project Path="src/Limelight.Piper/Limelight.Piper.csproj" />
     <Project Path="src/Limelight.Player/Limelight.Player.csproj" />
     <Project Path="src/Limelight.Preview/Limelight.Preview.csproj" />
   </Folder>

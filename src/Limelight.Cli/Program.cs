@@ -1,6 +1,5 @@
 ﻿using System.Globalization;
 using Limelight.Core;
-using Limelight.Piper;
 using Limelight.Preview;
 
 return Cli.Run(args, Console.Out, Console.Error);
@@ -48,12 +47,11 @@ public static class Cli
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
-        PiperSpeech.Register();
         try
         {
             if (args is ["voices", ..])
             {
-                output.WriteLine(PiperSpeech.Format(PiperSpeech.Voices(args.Length > 1 ? args[1] : "")));
+                output.WriteLine(Piper.Format(Piper.Voices(args.Length > 1 ? args[1] : "")));
                 return 0;
             }
             if (args is ["types", ..])

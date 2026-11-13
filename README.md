@@ -144,7 +144,7 @@ s.say("This presentation has a voice.", () => {
 - `s.say(sentence)` makes the speech of the sentence, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The words thus set the timing of a scene.
 - The body of a `say` call runs at the start of the sentence, thus its animations run while the sentence sounds.
 - The speech comes from the speech program of the computer: `say` on macOS, `espeak-ng` on Linux, and the speech of Windows. `presentation({ voice: "Samantha", speechRate: 180 })` sets the voice and the rate.
-- `presentation({ speech: "piper" })` makes a natural voice on each platform with no setup. Piper is a neural network that runs on the processor of the computer. `voice: "en_GB-alan-medium"` selects a voice, and the default is `en_US-lessac-medium`. Limelight downloads a voice on its first use, about 64 MB, and keeps it in a cache.
+- `presentation({ speech: "piper" })` makes a natural voice on each platform with no setup. Piper is a neural network that runs on the processor of the computer. `voice: "en_GB-alan-medium"` selects a voice, and the default is `en_US-lessac-medium`. On the first use, Limelight downloads the speech program of sherpa-onnx, about 20 MB, and the voice, about 64 MB. It keeps them in a cache and runs the program as a separate process.
 - `limelight voices` prints the Piper voices, and `limelight voices en_US` prints only the voices with that text in their names.
 - `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.
 - `presentation({ speech: "my-engine --out {out}" })` uses a command as the engine. The command gets the sentence in the environment variable `LIMELIGHT_TEXT` and on its standard input, and it writes an audio file to the path at `{out}`.
@@ -193,3 +193,7 @@ These commands need no window, and each one runs the script again.
 5. Run `inspect --at` to read the position, the opacity, the scale and the rotation of each node at one time.
 
 A script error goes to the error output with exit code 1. The message gives the line number or the name of the incorrect call.
+
+## License
+
+Limelight has the MIT license. See `LICENSE`. `THIRD-PARTY-NOTICES.md` lists the licenses of the other parts that Limelight uses.

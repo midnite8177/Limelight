@@ -1,0 +1,30 @@
+# Third-party notices
+
+Limelight has the MIT license. See `LICENSE`. This file lists the other parts that Limelight uses, and the license of each part.
+
+## Parts that a Limelight program contains
+
+| Part | License | Source |
+| --- | --- | --- |
+| SkiaSharp, with the Skia library | MIT, and BSD 3-Clause for Skia | https://github.com/mono/SkiaSharp |
+| Jint | BSD 2-Clause | https://github.com/sebastienros/jint |
+| Acornima, which Jint uses | BSD 3-Clause | https://github.com/adams85/acornima |
+| Concentus | BSD 3-Clause, the license of Opus | https://github.com/lostromb/concentus |
+| Concentus.Oggfile | MIT | https://github.com/lostromb/concentus.oggfile |
+| SharpZipLib | MIT | https://github.com/icsharpcode/SharpZipLib |
+| ppy.SDL3-CS, with the SDL3 library | MIT, and zlib for SDL3 | https://github.com/ppy/SDL3-CS |
+| Inter, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/Inter-LICENSE.txt` |
+| JetBrains Mono, a typeface | SIL Open Font License 1.1 | `src/Limelight.Core/Fonts/JetBrainsMono-LICENSE.txt` |
+| The .NET runtime, in a published program | MIT | https://github.com/dotnet/runtime |
+
+## Parts that Limelight downloads or runs, and does not contain
+
+| Part | License | How Limelight uses it |
+| --- | --- | --- |
+| OpenH264 | BSD 2-Clause | Limelight downloads the library from Cisco and loads it to decode video. Cisco gives the binary with its own conditions: https://www.openh264.org/BINARY_LICENSE.txt |
+| ffmpeg and ffprobe | LGPL or GPL, as the user built them | The user installs them. Limelight runs them as separate processes. |
+| The sherpa-onnx speech program, which holds espeak-ng | Apache 2.0, and GPL version 3 for espeak-ng | For the speech engine "piper", Limelight downloads the program from the sherpa-onnx project and runs it as a separate process. |
+| Piper voices | Each voice has its own license | Limelight downloads a voice when a script names it. Read the license of a voice before you publish its speech. |
+| The speech programs of the computer | The license of the operating system | Limelight runs `say`, `espeak-ng` or the speech of Windows as a separate process. |
+
+A folder from the `package` command contains the OpenH264 library if the presentation has video. The conditions of Cisco for that binary apply to a person who gives that folder to other persons.

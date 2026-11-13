@@ -7,7 +7,7 @@ namespace Limelight.Core;
 
 /// <summary>
 /// The settings of the speech of a presentation. The engine is "auto" for the speech program of the computer,
-/// "none" for no speech, the name of an engine in the process such as "piper", or a command that makes an audio file.
+/// "none" for no speech, "piper" for a Piper voice, or a command that makes an audio file.
 /// </summary>
 public sealed record SpeechSettings(string Engine = "auto", string Voice = "", double Rate = 0);
 
@@ -27,12 +27,6 @@ public static class Speech
     public const string VoiceVariable = "LIMELIGHT_VOICE";
 
     /// <summary>
-    /// The engines that make the speech in the process, by their names. An engine gets the sentence, the settings
-    /// and the path of the audio file to write. A program adds the engines that it has.
-    /// </summary>
-    public static System.Collections.Concurrent.ConcurrentDictionary<string, Action<string, SpeechSettings, string>> Engines { get; } = new();
-
-    /// <summary>
     /// Returns the path of an audio file with the sentence, or null if the settings ask for no speech or the
     /// computer has no speech program.
     /// </summary>
@@ -48,9 +42,9 @@ public static class Speech
 
         Directory.CreateDirectory(folder);
         var partial = Path.Combine(folder, $"{key}.{Guid.NewGuid():N}.wav");
-        if (Engines.TryGetValue(engine, out var make))
+        if (engine == Piper.Engine)
         {
-            make(text, settings, partial);
+            Piper.Say(text, settings, partial);
             File.Move(partial, path, overwrite: true);
             return path;
         }

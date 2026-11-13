@@ -1,5 +1,4 @@
 using Limelight.Core;
-using Limelight.Piper;
 
 namespace Limelight.Tests;
 
@@ -7,8 +6,6 @@ public class PiperTests
 {
     /// <summary>A small voice, thus the first run of the tests downloads only 20 MB.</summary>
     private const string Voice = "en_US-amy-low-int8";
-
-    public PiperTests() => PiperSpeech.Register();
 
     private static Timeline Record(string settings, string sentence = "Limelight makes a presentation from a script.") => ScriptHost.Record(
         $"presentation({{ width: 400, height: 200, fps: 10, speech: 'piper', {settings} }});\nscene('one', s => {{ s.say('{sentence}'); }});");
@@ -45,7 +42,7 @@ public class PiperTests
     [Fact]
     public void The_list_of_voices_shows_the_size_and_the_voices_in_the_cache()
     {
-        var text = PiperSpeech.Format([new PiperVoice("en_GB-alan-medium", 64, false), new PiperVoice("en_US-amy-low", 63, true)]);
+        var text = Piper.Format([new PiperVoice("en_GB-alan-medium", 64, false), new PiperVoice("en_US-amy-low", 63, true)]);
 
         Assert.Contains("en_GB-alan-medium    64 MB\n", text);
         Assert.Contains("en_US-amy-low        63 MB  in the cache\n", text);

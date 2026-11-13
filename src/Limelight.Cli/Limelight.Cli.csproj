@@ -3,7 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Limelight.Core\Limelight.Core.csproj" />
     <ProjectReference Include="..\Limelight.Preview\Limelight.Preview.csproj" />
-    <ProjectReference Include="..\Limelight.Piper\Limelight.Piper.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
