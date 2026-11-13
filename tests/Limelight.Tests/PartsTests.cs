@@ -29,6 +29,43 @@ public class PartsTests
     }
 
     [Fact]
+    public void A_table_puts_each_text_at_the_left_of_its_column_and_gives_one_animation_for_each_row()
+    {
+        var timeline = Record("""
+            start();
+            scene("one", s => {
+              const { animations } = table(s, [["Output", "Command"], ["Linear MP4", "limelight render"], ["Live", "limelight present"]], { x: 960, y: 540 });
+              if (animations.length !== 3 || animations[0].length !== 2) throw new Error("The table has " + animations.length + " rows.");
+              s.stagger(0.2, ...animations);
+              s.wait(1);
+            });
+            """.Replace("start();", "import { table } from 'limelight/parts';\nstart();"));
+
+        var texts = Nodes(timeline, NodeKind.Text);
+        Assert.Equal(["Output", "Command", "Linear MP4", "limelight render", "Live", "limelight present"], texts.Select(n => n.Text));
+        Assert.All(texts, text => Assert.Equal(TextAlign.Left, text.Align));
+        // The texts of one column have the same left edge.
+        double Left(Node node) => Geometry.Bounds(timeline, node, 2)!.Value.Left;
+        Assert.Equal(Left(texts[0]), Left(texts[2]), 1);
+        Assert.Equal(Left(texts[1]), Left(texts[5]), 1);
+        Assert.True(Left(texts[1]) > Left(texts[0]) + 100);
+        Assert.Empty(Checker.Check(timeline));
+    }
+
+    [Fact]
+    public void A_scene_function_gives_the_audience_the_time_to_read_its_texts()
+    {
+        var timeline = Record("""
+            start();
+            listScene("short", "A list", ["One point."]);
+            listScene("long", "A list", ["This point has ten words, and each word needs time.", "This second point has the same number of words in it.", "The third point is not shorter than the two before it."]);
+            """);
+
+        Assert.True(timeline.Scenes[1].End - timeline.Scenes[1].Start > timeline.Scenes[0].End - timeline.Scenes[0].Start + 6);
+        Assert.DoesNotContain("shows", Review.Text(timeline, []).Split("Pace:")[1].Split("Check:")[0]);
+    }
+
+    [Fact]
     public void Each_scene_function_accepts_a_note_for_the_presenter()
     {
         var timeline = Record("""

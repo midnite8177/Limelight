@@ -39,7 +39,7 @@ scene("custom", s => {                    // a scene with your own nodes
 ## Rules for a good result
 
 - **One idea in one scene.** A scene with more than 40 words on the screen is too full. Divide it.
-- **Use the library of parts first.** `titleScene`, `listScene`, `codeScene`, `imageScene`, `diagramScene` and `chartScene` each make a full scene with a correct layout. Write your own nodes only when no part fits.
+- **Use the library of parts first.** `titleScene`, `listScene`, `codeScene`, `imageScene`, `tableScene`, `diagramScene` and `chartScene` each make a full scene with a correct layout. Write your own nodes only when no part fits.
 - **Use `row`, `column` and `grid` for positions.** Do not calculate pixel positions for nodes that are side by side. A container finds the positions from the sizes of its content.
 - **Give a text a `width`** if it can be long. The text then goes on to a new line, and it does not leave the frame.
 - **Keep text large.** At 1080 pixels of height, 46 is a good size for body text, and 24 is the smallest size that the check accepts.

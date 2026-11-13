@@ -165,6 +165,18 @@ public class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void A_table_becomes_a_table_scene_and_a_long_table_continues_with_its_header()
+    {
+        var rows = string.Concat(Enumerable.Range(1, 8).Select(i => $"| Row {i} | **Value** {i} |\n"));
+        var timeline = Record($"## Numbers\n\n| Name | Value |\n|------|:-----:|\n{rows}");
+
+        Assert.Equal(["numbers", "numbers-2"], timeline.Scenes.Select(s => s.Name));
+        Assert.Equal(["Numbers", "Name", "Value", "Row 1", "Value 1"], Texts(timeline.Scenes[0]).Take(5));
+        Assert.Equal(["Numbers (2)", "Name", "Value", "Row 7", "Value 7", "Row 8", "Value 8"], Texts(timeline.Scenes[1]));
+        Assert.Empty(Checker.Check(timeline));
+    }
+
+    [Fact]
     public void An_outline_with_no_content_is_an_error()
     {
         var error = Assert.Throws<ScriptException>(() => Outline.ToScript("<!-- Only a comment. -->\n"));

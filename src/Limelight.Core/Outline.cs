@@ -11,13 +11,16 @@ public sealed record OutlineScript(string Text, int Scenes, IReadOnlyList<string
 /// <summary>
 /// Writes a first script from a Markdown outline. The script uses the library of parts. A heading of the first level
 /// becomes a title scene. Each other heading starts a section: a list becomes a list scene, a code block becomes a
-/// code scene, and an image becomes an image scene. A paragraph beside a code block or an image becomes the text
+/// code scene, an image becomes an image scene, and a table becomes a table scene. A paragraph beside a code block or an image becomes the text
 /// beside it. A comment becomes a note for the presenter in the scene of its section.
 /// </summary>
 public static partial class Outline
 {
     /// <summary>The largest number of points in one list scene. A longer list continues in a subsequent scene.</summary>
     public const int MaxItems = 6;
+
+    /// <summary>The largest number of rows below the header in one table scene. A longer table continues in a subsequent scene.</summary>
+    public const int MaxRows = 6;
 
     /// <summary>The largest number of characters of a note beside a code block or an image.</summary>
     public const int MaxNote = 160;
@@ -29,6 +32,7 @@ public static partial class Outline
     private sealed record Code(string Language, string Text) : Block;
     private sealed record Image(string Title, string Path) : Block;
     private sealed record Comment(string Text) : Block;
+    private sealed record Table(List<string[]> Rows) : Block;
 
     /// <summary>One call of a scene function in the script. A text of the outline that is in no scene has no function, and it is a comment in the script.</summary>
     private sealed class Call
@@ -161,6 +165,13 @@ public static partial class Outline
                     pending.Clear();
                     List(items.Texts);
                     break;
+                case Table table:
+                    Leave(pending);
+                    pending.Clear();
+                    // Each part of a long table has the header of the table.
+                    foreach (var part in table.Rows.Skip(1).Chunk(MaxRows))
+                        Call("tableScene", title ?? "", ", [\n" + string.Concat(part.Prepend(table.Rows[0]).Select(row => $"  [{string.Join(", ", row.Select(Quote))}],\n")) + "]");
+                    break;
                 case Code code:
                     var codeNote = Note(ref i);
                     var language = Syntax.Names.Contains(code.Language) ? code.Language : "text";
@@ -249,6 +260,15 @@ public static partial class Outline
                 var note = Spaces().Replace(string.Join(" ", comment).Replace("<!--", "").Split("-->")[0], " ").Trim();
                 if (note.Length > 0) blocks.Add(new Comment(note));
             }
+            else if (text.StartsWith('|') && i + 1 < lines.Length && TableRule().IsMatch(lines[i + 1].Trim()))
+            {
+                // A table: a header row, a row of hyphens, and the rows of the table.
+                EndParagraph();
+                var rows = new List<string[]> { Cells(text) };
+                for (i += 2; i < lines.Length && lines[i].Trim().StartsWith('|'); i++) rows.Add(Cells(lines[i].Trim()));
+                i--;
+                if (rows.Count > 1) blocks.Add(new Table(rows));
+            }
             else if (text.Length == 0 || Rule().IsMatch(text))
             {
                 EndParagraph();
@@ -283,6 +303,9 @@ public static partial class Outline
         return blocks;
     }
 
+    /// <summary>The texts of the cells of one row of a table.</summary>
+    private static string[] Cells(string row) => [.. row.Trim('|').Split('|').Select(cell => Plain(cell.Trim()))];
+
     /// <summary>The text with no Markdown marks: no emphasis, no code marks, and a link as its text.</summary>
     private static string Plain(string text)
     {
@@ -304,6 +327,9 @@ public static partial class Outline
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
+
+    [GeneratedRegex(@"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")]
+    private static partial Regex TableRule();
 
     [GeneratedRegex(@"[^a-z0-9]+")]
     private static partial Regex NotWord();

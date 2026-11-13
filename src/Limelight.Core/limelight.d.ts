@@ -402,6 +402,8 @@ declare module "limelight/parts" {
   function codeScene(name: string, title: string, code: string, options?: SceneNote & { language?: string; note?: string }): void;
   /** Adds a scene with a heading and an image. The image becomes smaller if it does not go into the area below the heading. The note is a text beside the image. */
   function imageScene(name: string, title: string, path: string, options?: SceneNote & { note?: string }): void;
+  /** Adds a scene with a heading and a table. The rows are lists of texts, and the first row is the header. */
+  function tableScene(name: string, title: string, rows: (string | number)[][], options?: SceneNote & { header?: boolean; cellWidth?: number; gap?: number }): void;
   /** Adds a scene with a heading and a diagram of boxes with arrows. A link is a list of two box ids. */
   function diagramScene(name: string, title: string, boxes: { id: string; title: string; text?: string }[], links?: [string, string][], options?: SceneNote & { columns?: number; gap?: number; textWidth?: number }): void;
   /** Adds a scene with a heading and a chart. The kind is "bar" (the default) or "line". */
@@ -414,6 +416,8 @@ declare module "limelight/parts" {
   /** Adds a block of code with syntax colors on a panel. */
   function codeBlock(parent: Scene | Group, code: string, options?: ContainerOptions & { language?: string; title?: string; size?: number }): { group: Group; code: TextNode };
   /** Adds a card: a panel with a title and a text. */
+  /** Adds a table: rows of texts in columns. The first row is the header. Returns the container and one list of animations for each row. */
+  function table(parent: Scene | Group, rows: (string | number)[][], options?: ContainerOptions & { header?: boolean; cellWidth?: number }): { group: Group; animations: Animation[][] };
   function card(parent: Scene | Group, title: string, text?: string, options?: ContainerOptions & { color?: string; textWidth?: number }): Group;
   /** Adds a diagram to a scene: boxes in a grid, and arrows between them that find their own path. The animations show each box, then each arrow. */
   function diagram(s: Scene, options: { boxes: { id: string; title: string; text?: string }[]; links?: [string, string][]; columns?: number; gap?: number; x?: number; y?: number; textWidth?: number }): { boxes: Record<string, Group>; lines: SceneNode[]; animations: Animation[] };

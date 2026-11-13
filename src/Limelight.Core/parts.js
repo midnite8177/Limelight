@@ -1,5 +1,5 @@
 // The library of parts of Limelight. A script imports it:
-//   import { start, titleScene, listScene, codeScene, imageScene, diagramScene, chartScene } from "limelight/parts";
+//   import { start, titleScene, listScene, codeScene, imageScene, tableScene, diagramScene, chartScene } from "limelight/parts";
 // A scene function adds one full scene. A part function adds nodes to a scene or to a container.
 
 /** The colors and the sizes of all parts. Change it with useTheme(). */
@@ -30,6 +30,8 @@ export function start(options = {}) {
 }
 
 const show = (node, seconds = 0.4) => node.to({ opacity: 1 }, seconds);
+// The time that an audience needs to read texts: one second for each three words, and two seconds or more.
+const reading = (...texts) => Math.max(2, texts.join(" ").split(/\s+/).filter(Boolean).length / 3);
 const colorOf = i => (i % 2 === 0 ? theme.accent : theme.second);
 const panelLook = (color, more = {}) => ({ gradient: theme.panel, radius: 24, shadow: { y: 16, blur: 40 }, ...(color ? { stroke: color, strokeWidth: 3 } : {}), ...more });
 
@@ -63,6 +65,37 @@ export function codeBlock(parent, code, options = {}) {
     node = column.code(code, { size: options.size ?? theme.codeSize, language: options.language ?? "js", fill: theme.code });
   });
   return { group, code: node };
+}
+
+/**
+ * Adds a table. The rows are lists of texts, and the first row is the header. A cell that is too wide goes on to a new line.
+ * Returns the container and one animation for each row. The options have header: false for a table with no header, and cellWidth.
+ */
+export function table(parent, rows, options = {}) {
+  const columns = Math.max(...rows.map(row => row.length));
+  const gap = options.gap ?? 70;
+  const size = theme.small + 6;
+  const widest = options.cellWidth ?? Math.min(520, Math.floor((1560 - (columns - 1) * gap) / columns));
+  // A column is as wide as its longest text, up to the widest cell. A letter is about 0.56 of the text size wide.
+  const widths = Array.from({ length: columns }, (_, column) =>
+    Math.min(widest, Math.max(120, Math.ceil(Math.max(...rows.map(row => String(row[column] ?? "").length)) * size * 0.56))));
+  const animations = [];
+  const group = parent.grid({ columns, gap, align: "start", ...options }, grid => {
+    rows.forEach((row, index) => {
+      const header = index === 0 && options.header !== false;
+      const cells = [];
+      for (let column = 0; column < columns; column++) {
+        // A row with a fixed width puts the text at the left edge of its column.
+        grid.row({ width: widths[column], justify: "start", align: "start" }, cell => {
+          cells.push(cell.text(String(row[column] ?? ""), {
+            size: header ? size + 2 : size, bold: header, fill: header ? theme.accent : theme.text, align: "left", width: widths[column], opacity: 0,
+          }));
+        });
+      }
+      animations.push(cells.map(cell => show(cell, 0.4)));
+    });
+  });
+  return { group, animations };
 }
 
 /** Adds a card: a panel with a title and a text. Returns the container. */
@@ -181,7 +214,7 @@ export function listScene(name, title, items, options = {}) {
     const { animations } = list(s, items, { x: 140, y: s.height / 2 + 60, anchor: "left" });
     s.wait(0.4);
     s.stagger(0.5, ...animations);
-    s.wait(2);
+    s.wait(reading(title, ...items));
     s.waitForInput();
   });
 }
@@ -198,7 +231,7 @@ export function codeScene(name, title, code, options = {}) {
     });
     s.play(show(block.group, 0.5));
     if (note) s.play(show(note, 0.5));
-    s.wait(2.5);
+    s.wait(Math.max(2.5, reading(title, options.note ?? "", code)));
     s.waitForInput();
   });
 }
@@ -219,7 +252,20 @@ export function imageScene(name, title, path, options = {}) {
     });
     s.play(show(image, 0.5));
     if (note) s.play(show(note, 0.5));
-    s.wait(2.5);
+    s.wait(Math.max(2.5, reading(title, options.note ?? "")));
+    s.waitForInput();
+  });
+}
+
+/** Adds a scene with a heading and a table. The rows are lists of texts, and the first row is the header. */
+export function tableScene(name, title, rows, options = {}) {
+  scene(name, { title }, s => {
+    presenterNote(s, options);
+    heading(s, title);
+    const { animations } = table(s, rows, { x: s.width / 2, y: s.height / 2 + 60, ...options });
+    s.wait(0.4);
+    s.stagger(0.3, ...animations);
+    s.wait(reading(title, ...rows.flat().map(String)));
     s.waitForInput();
   });
 }
@@ -232,7 +278,7 @@ export function diagramScene(name, title, boxes, links, options = {}) {
     const { animations } = diagram(s, { boxes, links, ...options });
     s.wait(0.4);
     s.stagger(0.35, ...animations);
-    s.wait(2);
+    s.wait(reading(title, ...boxes.flatMap(box => [box.title, box.text ?? ""])));
     s.waitForInput();
   });
 }

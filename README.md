@@ -177,9 +177,10 @@ chartScene("bars", "A bar chart", [{ label: "720p", value: 1.2 }, { label: "1080
 ```
 
 - The library is inside Limelight. A script imports it by the name `limelight/parts`, from each folder.
-- The scene functions are `titleScene`, `listScene`, `codeScene`, `imageScene`, `diagramScene` and `chartScene`. Each one adds a full scene with a hold mark at its end.
-- The parts are `heading`, `list`, `card`, `codeBlock`, `diagram`, `barChart` and `lineChart`. A part goes into a scene or into a container of the script, and it returns its animations.
+- The scene functions are `titleScene`, `listScene`, `codeScene`, `imageScene`, `tableScene`, `diagramScene` and `chartScene`. Each one adds a full scene with a hold mark at its end.
+- The parts are `heading`, `list`, `table`, `card`, `codeBlock`, `diagram`, `barChart` and `lineChart`. A part goes into a scene or into a container of the script, and it returns its animations.
 - The arrows of a diagram find their own path: a straight line between two boxes in one row or one column, and a line with corners between other boxes.
+- A scene function gives the audience the time to read its texts: about one second for each three words, after the content is complete.
 - `useTheme({ accent: "#ff5a5f" })` changes the colors and the sizes of all parts.
 - `examples/parts.js` has six scenes in 18 lines.
 
@@ -331,6 +332,7 @@ The `Tab` key in the live player and in the preview shows all scenes as small pi
 - Each other heading starts a section. In a section, a list becomes a list scene, a code block becomes a code scene, and an image becomes an image scene.
 - A paragraph beside a code block or an image becomes its note. A section with only paragraphs becomes a list scene, and a heading with no content becomes a title scene.
 - A comment, `<!-- text -->`, becomes a note for the presenter in the scene of its section.
+- A table becomes a table scene. A table with more than six rows continues in a second scene with the same header.
 - A list with more than six points continues in a second scene.
 - A text that has no place in a scene stays in the script as a comment, and the command prints the number of those texts.
 - The command runs the check on the script that it wrote and prints the result.
