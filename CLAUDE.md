@@ -74,6 +74,7 @@ This section overrides the Beads block above and the `bd prime` output.
 - After a change to the player, to the package command or to a decoder, run `scripts/stress-player.sh <player program>`. A failure that occurs in 4 of 100 starts does not show in one manual run.
 - `bench <script>` and the window give the true draw time. To check the window code for a pause, run `present <source>` with the dummy SDL drivers and look for `Late frame` lines. A check of single frames does not show a pause.
 - After a change to an example script, run `limelight check` on it. A test runs the check on each example, and a finding fails that test.
+- Run `scripts/verify.sh` before each commit, and commit only if its exit code is zero. A pipe of `dotnet test` into `grep` hides a failed test. A new test that starts a process must pass in `scripts/verify.sh 10`, because a fault in the timing of a process shows only in some runs.
 - Do not capture the screen of the user. Use `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy` to run a window program with no window and no sound.
 
 ## Build & Test

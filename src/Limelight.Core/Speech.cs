@@ -65,8 +65,15 @@ public static class Speech
         try
         {
             using var process = Process.Start(start)!;
-            process.StandardInput.Write(text);
-            process.StandardInput.Close();
+            try
+            {
+                process.StandardInput.Write(text);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The engine does not read its standard input, or it stopped. Its exit code gives the result.
+            }
             var errors = process.StandardError.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0)
