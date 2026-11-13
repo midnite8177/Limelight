@@ -237,6 +237,7 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("outline.js")]
     [InlineData("moves.js")]
     [InlineData("typed.ts")]
+    [InlineData("shader.js")]
     public void Each_example_has_no_fault(string name)
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");

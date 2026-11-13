@@ -50,6 +50,7 @@ limelight preview examples/code.js             # code with syntax colors in thre
 limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
+limelight preview examples/shader.js           # a background that a shader draws
 limelight render examples/narrated.js -o out/narrated.mp4   # a presentation with a voice
 limelight render examples/explainer.js --captions -o out/limelight-explainer.mp4   # a video of 90 seconds that explains Limelight
 limelight compile examples/space.js -o out/space.limelight
@@ -193,6 +194,25 @@ To make a voice from your own speech:
 5. Put the model, `tokens.txt` and a copy of `espeak-ng-data` into one folder. A voice that Limelight downloaded has that data: look in the `voices` folder of the Limelight cache.
 
 No person tested steps 1 to 4 with Limelight. Limelight only needs the folder of step 5.
+
+## Shaders
+
+```js
+const back = s.shader(`
+  uniform float2 iResolution;
+  uniform float iTime;
+  half4 main(float2 position) {
+    float2 uv = position / iResolution;
+    return half4(uv.x, 0.5 + 0.5 * sin(iTime), uv.y, 1.0);
+  }`);
+```
+
+- `s.shader(code, options)` adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia that gives the color of each pixel. With no size, the rectangle is the full frame, thus a shader is a background. It has the options of a rectangle: a position, a size, a radius, an opacity and an outline.
+- A shader can read `iResolution` (the size of the rectangle), `iTime` (the seconds since the node started) and `iValue` (a number that the script changes: `back.to({ value: 1 }, 2)`).
+- The time of a shader continues while the playback waits at a mark, thus a scene is alive while the presenter talks.
+- A shader runs on the processor, thus Limelight draws it at half of its size and scales the result. A smooth shader does not show that. Run `limelight bench` on a script with a shader, to make sure that the live player has no late frame.
+- Shader code that is not correct is an error with the message of the shader compiler and the line of the script.
+- `examples/shader.js` has a background of waves.
 
 ## Springs and curves
 

@@ -54,6 +54,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **A node belongs to its scene.** A scene starts empty. To show the same thing in two scenes, make it in each scene, or write a function that makes it.
 - **Keep a thing on the screen between two scenes with an `id`.** Give the node the same `id` in the two scenes. The node of the new scene then moves from the old place to its own place. Use it when a title becomes a heading, or when a part of a diagram becomes the subject of the next scene.
 - **Use one transition for the full presentation**, such as `presentation({ transition: "dissolve" })`. Many different transitions take the attention away from the content.
+- **Use `s.shader(code)` only for a background or a decoration**, not for content. Write a smooth shader, and run `limelight bench` to make sure that it has no late frame.
 - **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
 - **A path of an asset is relative to the script.**
 

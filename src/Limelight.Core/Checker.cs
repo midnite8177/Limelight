@@ -132,7 +132,7 @@ public static class Checker
                 .Where(s => s.Index < text.Index && s.Node.Kind == NodeKind.Rect && s.Node.Fill != Node.NoFill && s.Opacity > 0.9 && s.Bounds.Contains(center))
                 .Select(s => ((int Index, Node Node)?)(s.Index, s.Node))
                 .LastOrDefault();
-            var picture = shown.Any(s => s.Index < text.Index && s.Node.Kind is NodeKind.Image or NodeKind.Video && s.Bounds.Contains(center)
+            var picture = shown.Any(s => s.Index < text.Index && s.Node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Shader && s.Bounds.Contains(center)
                 && (filled is null || s.Index > filled.Value.Index));
             // A gradient has no one color, thus the check has no contrast for it.
             var gradient = text.Node.Gradient.Count > 1 || (filled is null ? timeline.BackgroundGradient.Count > 1 : filled.Value.Node.Gradient.Count > 1);

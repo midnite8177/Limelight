@@ -1,6 +1,6 @@
 namespace Limelight.Core;
 
-public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader }
 
 /// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
 public enum NodeOnly { Both, Live, Video }
@@ -81,7 +81,7 @@ public sealed class Node
     public const string WidthTrack = "width", HeightTrack = "height", Progress = "progress";
     public const string FillRed = "fillRed", FillGreen = "fillGreen", FillBlue = "fillBlue";
     public const string StrokeRed = "strokeRed", StrokeGreen = "strokeGreen", StrokeBlue = "strokeBlue";
-    public const string Reveal = "reveal", Blur = "blur";
+    public const string Reveal = "reveal", Blur = "blur", ShaderValue = "value";
 
     /// <summary>The tracks that hold the parts of a color. A script changes them through the fill and the stroke.</summary>
     public static readonly IReadOnlySet<string> ColorTracks = new HashSet<string> { FillRed, FillGreen, FillBlue, StrokeRed, StrokeGreen, StrokeBlue };
@@ -115,6 +115,7 @@ public sealed class Node
     /// </summary>
     public string Id { get; init; } = "";
 
+    /// <summary>The text of a text node, or the shader code of a shader node.</summary>
     public string Text { get; init; } = "";
     /// <summary>The width of the node. For a text node, it is the width where the text goes on to a new line, or zero.</summary>
     public double Width { get; init; }

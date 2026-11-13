@@ -298,6 +298,8 @@ interface Group extends SceneNode {
   codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
+  shader(code: string, options?: BoxOptions): SceneNode;
   line(options?: LineOptions): SceneNode;
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
@@ -327,6 +329,8 @@ interface Scene {
   codeChange(versions: string[], options?: CodeOptions & { mark?: string }): CodeChange;
   rect(options?: ShapeOptions): SceneNode;
   ellipse(options?: ShapeOptions): SceneNode;
+  /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
+  shader(code: string, options?: BoxOptions): SceneNode;
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */
   line(options?: LineOptions): SceneNode;
   /** Adds a group of nodes that move and turn as one. */

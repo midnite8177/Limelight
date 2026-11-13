@@ -34,7 +34,7 @@ public abstract class NodeType
 {
     private static readonly Dictionary<NodeKind, NodeType> Types = new NodeType[]
     {
-        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(),
+        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(),
     }.ToDictionary(type => type.Kind);
 
     /// <summary>The properties that each node has.</summary>
@@ -109,6 +109,81 @@ public sealed class RectType : NodeType
     public override void Draw(IDrawHost host, in Shape shape)
     {
         if (shape.Filled) host.Canvas.DrawRoundRect(shape.Box, shape.Radius, shape.Radius, shape.Paint);
+        if (shape.Outline is not null) host.Canvas.DrawRoundRect(shape.Box, shape.Radius, shape.Radius, shape.Outline);
+    }
+}
+
+/// <summary>
+/// A rectangle that a shader draws. A shader is a small program in the shader language of Skia that gives the color
+/// of each pixel. It gets the size of the rectangle, a time and one value that an animation can change.
+/// </summary>
+public sealed class ShaderType : NodeType
+{
+    /// <summary>The names of the values that a shader can read.</summary>
+    public const string Resolution = "iResolution", Time = "iTime", Value = "iValue";
+
+    /// <summary>The size of the picture that the shader draws, as a part of the size of the rectangle.</summary>
+    private const float Detail = 0.5f;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKRuntimeEffect> Effects = new();
+    private static readonly Dictionary<(int Width, int Height), SKSurface> Surfaces = [];
+
+    public override NodeKind Kind => NodeKind.Shader;
+
+    public override bool HasSize => true;
+
+    protected override IEnumerable<(string Name, double Initial)> Own => [(Node.ShaderValue, 0)];
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    /// <summary>Compiles shader code. Code that is not correct is an error with the message of the compiler.</summary>
+    public static SKRuntimeEffect Compile(string code) => Effects.GetOrAdd(code, text =>
+        SKRuntimeEffect.CreateShader(text, out var errors)
+            ?? throw new ScriptException($"The shader code is not correct: {errors.Trim()} A shader has the function half4 main(float2 position), and it can read uniform float2 {Resolution}, uniform float {Time} and uniform float {Value}."));
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var effect = Compile(shape.Node.Text);
+        using var uniforms = new SKRuntimeEffectUniforms(effect);
+        // A shader gets only the values that it names.
+        if (effect.Uniforms.Contains(Resolution)) uniforms[Resolution] = new[] { shape.Box.Width, shape.Box.Height };
+        // The time follows the elapsed clock, thus a shader continues to move while the playback waits at a mark.
+        if (effect.Uniforms.Contains(Time)) uniforms[Time] = (float)(shape.Time - shape.Node.Start + shape.Drift);
+        if (effect.Uniforms.Contains(Value)) uniforms[Value] = (float)shape.Node.Value(Node.ShaderValue, shape.Time);
+        // The shader draws a picture with less pixels than the rectangle, and the picture then fills the rectangle.
+        // A shader runs on the processor for each pixel, and a full frame at the full size needs more than the time of a frame.
+        int width = Math.Max(1, (int)Math.Ceiling(shape.Box.Width * Detail)), height = Math.Max(1, (int)Math.Ceiling(shape.Box.Height * Detail));
+        lock (Surfaces)
+        {
+            if (!Surfaces.TryGetValue((width, height), out var surface))
+            {
+                // Only some sizes stay, because an animation of the size makes a new size in each frame.
+                if (Surfaces.Count >= 8)
+                {
+                    foreach (var old in Surfaces.Values) old.Dispose();
+                    Surfaces.Clear();
+                }
+                Surfaces[(width, height)] = surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            }
+            using (var shader = effect.ToShader(uniforms))
+            using (var fill = new SKPaint { Shader = shader })
+            {
+                surface.Canvas.Clear(SKColors.Transparent);
+                surface.Canvas.Save();
+                // The position that the shader gets is from the top left of the rectangle, in pixels of the rectangle.
+                surface.Canvas.Scale(width / shape.Box.Width, height / shape.Box.Height);
+                surface.Canvas.DrawRect(0, 0, shape.Box.Width, shape.Box.Height, fill);
+                surface.Canvas.Restore();
+            }
+
+            using var picture = surface.Snapshot();
+            using var paint = new SKPaint { IsAntialias = true, Color = SKColors.White.WithAlpha(shape.Paint.Color.Alpha), ImageFilter = shape.Paint.ImageFilter };
+            using var corners = new SKRoundRect(shape.Box, shape.Radius);
+            host.Canvas.Save();
+            host.Canvas.ClipRoundRect(corners, antialias: true);
+            host.Canvas.DrawImage(picture, shape.Box, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+            host.Canvas.Restore();
+        }
         if (shape.Outline is not null) host.Canvas.DrawRoundRect(shape.Box, shape.Radius, shape.Radius, shape.Outline);
     }
 }

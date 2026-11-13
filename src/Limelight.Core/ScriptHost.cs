@@ -614,6 +614,28 @@ public sealed class SceneRecorder
 
     internal NodeHandle Rect(Node? parent, JsValue? options) => Add(NodeKind.Rect, "", options, parent: parent);
 
+    /// <summary>
+    /// Adds a rectangle that a shader draws. With no size, the rectangle is the full frame. With no position and no
+    /// parent, it is at the center of the frame.
+    /// </summary>
+    public NodeHandle Shader(string code, JsValue? options = null) => Shader(null, code, options);
+
+    internal NodeHandle Shader(Node? parent, string code, JsValue? options)
+    {
+        ShaderType.Compile(code);
+        var all = new JsObject(_recorder.Engine);
+        all.Set("width", Width);
+        all.Set("height", Height);
+        if (parent is null)
+        {
+            all.Set("x", Width / 2.0);
+            all.Set("y", Height / 2.0);
+        }
+        if (options is not null && options.IsObject())
+            foreach (var (key, value) in options.AsObject().GetOwnProperties()) all.Set(key, value.Value);
+        return Add(NodeKind.Shader, code, all, parent: parent);
+    }
+
     internal NodeHandle Ellipse(Node? parent, JsValue? options) => Add(NodeKind.Ellipse, "", options, parent: parent);
 
     /// <summary>
@@ -1387,6 +1409,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Rect(JsValue? options = null) => _scene.Rect(Node, options);
 
     public NodeHandle Ellipse(JsValue? options = null) => _scene.Ellipse(Node, options);
+
+    public NodeHandle Shader(string code, JsValue? options = null) => _scene.Shader(Node, code, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 
