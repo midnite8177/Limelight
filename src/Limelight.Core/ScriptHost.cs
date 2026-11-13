@@ -607,8 +607,17 @@ public sealed class SceneRecorder
     {
         var options = first is not null && first.IsObject() && first is not Function ? first : null;
         var body = first is Function ? first : second is Function ? second : null;
-        text = text.Trim();
+        var (sentence, cues) = SpeechTiming.Parse(text.Trim());
+        text = sentence;
         if (text.Length == 0) throw new ScriptException("say() needs a sentence.");
+        // An option that is a function is the function of a cue.
+        var functions = options is null ? [] : options.AsObject().GetOwnProperties()
+            .Where(p => p.Value.Value is Function).ToDictionary(p => p.Key.ToString(), p => (Function)p.Value.Value);
+        foreach (var cue in cues)
+            if (!functions.ContainsKey(cue.Name))
+                throw new ScriptException($"say() has the cue {{{cue.Name}}} in its sentence, but its options have no function with the name \"{cue.Name}\".");
+        if (functions.Keys.FirstOrDefault(name => cues.All(c => c.Name != name)) is { } unused)
+            throw new ScriptException($"say() has the function \"{unused}\" in its options, but its sentence has no cue {{{unused}}}.");
         var pause = ScriptHost.Number(options, "pause", 0.3);
         var volume = ScriptHost.Number(options, "volume", 1);
         if (pause < 0 || volume < 0) throw new ScriptException("The pause and the volume of say() must be zero or more.");
@@ -619,18 +628,31 @@ public sealed class SceneRecorder
         string? audio;
         // The speech engine can need many seconds, and a first use can download a voice.
         using (_recorder.TimeLimit.Pause()) audio = Speech.Say(text, settings);
+        double[] words = [];
         if (audio is not null)
         {
             duration = Math.Round(MediaProbe.Audio(audio), 3);
-            _recorder.AddAudio(new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0));
+            var clip = new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0);
+            _recorder.AddAudio(clip);
+            if (cues.Count > 0) words = SpeechTiming.WordStarts(text, AudioMixer.Decode(clip), AudioMix.SampleRate, AudioMix.Channels);
         }
         else
         {
             duration = Speech.Estimate(text);
+            if (cues.Count > 0) words = SpeechTiming.WordStarts(text, duration);
         }
         Captions.Add(new Caption(text, start, start + duration));
 
         body?.Call();
+        // The function of a cue runs with the cursor at the time of its word, as the body runs at the start of the sentence.
+        var latest = Cursor;
+        foreach (var cue in cues)
+        {
+            Cursor = Math.Round(start + words[Math.Min(cue.Word, words.Length - 1)], 3);
+            functions[cue.Name].Call();
+            latest = Math.Max(latest, Cursor);
+        }
+        Cursor = latest;
         var end = Math.Round(start + duration + pause, 6);
         if (Cursor < end) Advance(end - Cursor);
     }

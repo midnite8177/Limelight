@@ -126,7 +126,7 @@ public sealed class AudioMixer
         }
     }
 
-    private static short[] Decode(AudioClip clip)
+    internal static short[] Decode(AudioClip clip)
     {
         if (clip.SourceStart == 0 && ReadOpus(clip.Source) is { } opus)
             return opus.AsSpan(0, Math.Min(opus.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();

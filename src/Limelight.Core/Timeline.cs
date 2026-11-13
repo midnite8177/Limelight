@@ -49,7 +49,16 @@ public sealed class Track(double initial)
 
     public IReadOnlyList<Segment> Segments => _segments;
 
-    public void Add(Segment segment) => _segments.Add(segment);
+    /// <summary>
+    /// Adds a segment. The segments stay in the sequence of their start times. A cue of a say call adds a segment
+    /// at the time of its word, which can be before a segment that the script added earlier.
+    /// </summary>
+    public void Add(Segment segment)
+    {
+        var index = _segments.Count;
+        while (index > 0 && _segments[index - 1].Start > segment.Start) index--;
+        _segments.Insert(index, segment);
+    }
 
     public double At(double time)
     {

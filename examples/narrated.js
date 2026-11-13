@@ -1,5 +1,6 @@
 // A narrated presentation. Each say() call makes the speech of one sentence, shows it as a caption,
-// and moves the cursor to the end of the sentence. The body of a say() call runs while the sentence sounds.
+// and moves the cursor to the end of the sentence. The body of a say() call runs while the sentence sounds,
+// and a cue in the sentence starts a function at a word.
 presentation({ width: 1920, height: 1080, fps: 30, background: ["#0b1020", "#1b2a4a"], fadeIn: 0.4, fadeOut: 0.4 });
 
 const colors = { text: "#ffffff", dim: "#9fb3c8", accent: "#b7f04a", second: "#3fa7d6", panel: ["#24365a", "#141d33"] };
@@ -30,8 +31,12 @@ scene("narration", s => {
     s.play(show(panel, 0.4));
     s.play(front.to({ reveal: 1 }, 1.6, "linear"));
   });
-  s.say("The call also shows the sentence as a caption, and it sets the timing of the scene.", () => {
-    s.stagger(1.3, ...steps.map(step => step.map(node => show(node, 0.4))));
+  // A cue in braces starts its function when the voice says that word.
+  const showStep = i => () => s.play(...steps[i].map(node => show(node, 0.4)));
+  s.say("The call makes the {speech}, it shows the sentence as a {caption}, and it sets the {timing} of the scene.", {
+    speech: showStep(0),
+    caption: showStep(1),
+    timing: showStep(2),
   });
   s.say("The animations of a sentence run while the sentence sounds.", () => {
     s.play(title.to({ scale: 1.08 }, 1.2), panel.to({ y: 490 }, 1.2), front.to({ y: 490 }, 1.2));

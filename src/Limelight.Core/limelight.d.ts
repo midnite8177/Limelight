@@ -330,8 +330,8 @@ interface Scene {
   waitForInput(): void;
   /** Says a sentence: it makes the speech, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The body runs at the start of the sentence, thus its animations run while the sentence sounds. */
   say(text: string, body?: () => void): void;
-  /** Says a sentence with options. The pause is the silence after the sentence in seconds, with a default of 0.3. */
-  say(text: string, options: { pause?: number; volume?: number; voice?: string }, body?: () => void): void;
+  /** Says a sentence with options. The pause is the silence after the sentence in seconds, with a default of 0.3. A cue in the sentence starts a function when the voice says a word: s.say("First the {box} comes in.", { box: () => s.play(box.to({ opacity: 1 }, 0.4)) }). The cue {name|some words} has a name that is not its word. The time of a word is an estimate from the sound, with an error of about 0.1 seconds. */
+  say(text: string, options: { pause?: number; volume?: number; voice?: string; [cue: string]: unknown }, body?: () => void): void;
   /** Starts a caption at the cursor. It does not move the cursor. With no duration, the caption shows until the subsequent caption or the end of the scene. An empty text stops the current caption. A caption that is wider than 90 % of the frame goes on to a new line, and a line break (\n) also starts a new line. The MP4 holds the captions as a subtitle stream. */
   caption(text: string, seconds?: number): void;
   /** Starts a note for the presenter at the cursor. It does not move the cursor. The note shows only in the presenter view of the live player, until the subsequent note or the end of the scene. An empty text stops the current note. */
