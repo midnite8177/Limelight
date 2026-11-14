@@ -84,4 +84,22 @@ public class PiperTests
         Assert.Contains("en_US-amy-low        63 MB  in the cache\n", text);
         Assert.Contains("2 voices.", text);
     }
+
+    [Fact]
+    public void The_default_voice_has_no_caution_and_a_voice_with_no_commercial_use_has_one()
+    {
+        Assert.Null(Piper.Caution(Piper.DefaultVoice));
+        Assert.Null(Piper.Caution("en_GB-alba-medium"));
+        Assert.Contains("does not permit a commercial use", Piper.Caution("en_US-lessac-medium"));
+        Assert.Contains("limelight voices license en_US-ryan-high", Piper.Caution("en_US-ryan-high"));
+        Assert.NotNull(Piper.Caution("en_US-hfc_female-medium"));
+    }
+
+    [Fact]
+    public void The_description_of_a_voice_is_at_an_address_from_its_name()
+    {
+        Assert.Equal("https://huggingface.co/rhasspy/piper-voices/raw/main/en/en_US/kristin/medium/MODEL_CARD", Piper.CardAddress("en_US-kristin-medium"));
+        Assert.Equal("https://huggingface.co/rhasspy/piper-voices/raw/main/de/de_DE/thorsten/medium/MODEL_CARD", Piper.CardAddress("de_DE-thorsten-medium"));
+        Assert.Null(Piper.CardAddress("kristin"));
+    }
 }

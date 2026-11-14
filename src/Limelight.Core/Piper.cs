@@ -24,8 +24,55 @@ public static partial class Piper
 {
     public const string Engine = "piper";
 
-    /// <summary>The voice of a presentation that names no voice.</summary>
-    public const string DefaultVoice = "en_US-lessac-medium";
+    /// <summary>
+    /// The voice of a presentation that names no voice. Its recordings are in the public domain, thus a person can
+    /// publish its speech with no condition.
+    /// </summary>
+    public const string DefaultVoice = "en_US-kristin-medium";
+
+    private const string Cards = "https://huggingface.co/rhasspy/piper-voices/raw/main";
+
+    /// <summary>The speakers whose voices do not permit a commercial use, by the license of their recordings.</summary>
+    private static readonly string[] NotCommercial = ["lessac", "ryan", "hfc_female", "hfc_male"];
+
+    private static readonly HashSet<string> Warned = [];
+
+    /// <summary>
+    /// A caution for a voice whose license does not permit a commercial use, or null for each other voice. Only
+    /// the voices that a person examined are in this list: a voice with no caution can have conditions also.
+    /// </summary>
+    public static string? Caution(string voice) =>
+        voice.Split('-') is [_, var speaker, ..] && NotCommercial.Contains(speaker)
+            ? $"Caution: The license of the Piper voice {voice} does not permit a commercial use. Do not publish its speech in a video that sells a thing. The command \"limelight voices license {voice}\" shows the license."
+            : null;
+
+    /// <summary>The address of the description of a voice, which gives its license. Null for a name that has no such form.</summary>
+    public static string? CardAddress(string voice) =>
+        voice.Split('-') is [{ Length: >= 2 } locale, var speaker, var quality]
+            ? $"{Cards}/{locale[..2]}/{locale}/{speaker}/{quality}/MODEL_CARD"
+            : null;
+
+    /// <summary>The text about the license of a voice, from the description that its maker published.</summary>
+    public static string License(string voice)
+    {
+        if (!VoiceName().IsMatch(voice) || CardAddress(voice) is not { } address)
+            throw new ScriptException($"\"{voice}\" is not the name of a Piper voice. A name is as {DefaultVoice}.");
+        try
+        {
+            using var client = Client(TimeSpan.FromSeconds(60));
+            using var response = client.GetAsync(address).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode)
+                return $"Limelight found no description of the voice {voice} at {address}. Look for its license at https://huggingface.co/rhasspy/piper-voices.";
+            var card = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            var lines = card.Split('\n').Select(line => line.Trim()).Where(line => line.Contains("License", StringComparison.OrdinalIgnoreCase) || line.Contains("URL", StringComparison.Ordinal)).ToArray();
+            return $"The voice {voice}, from {address}:\n" + (lines.Length > 0 ? string.Join("\n", lines) : card.Trim())
+                + (Caution(voice) is { } caution ? "\n" + caution : "") + "\nRead the license before you publish the speech of the voice.";
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            throw new ScriptException($"Limelight cannot get the description of the voice from {address}: {e.Message}", e);
+        }
+    }
 
     /// <summary>The speech rate of a Piper voice at its normal speed, in words for each minute.</summary>
     internal const double NormalRate = 175;
@@ -68,6 +115,8 @@ public static partial class Piper
         string program, folder;
         lock (Gate)
         {
+            // The caution shows one time for each voice in one run.
+            if (Caution(voice) is { } caution && Warned.Add(voice)) Console.Error.WriteLine(caution);
             folder = FindVoice(voice);
             program = FindProgram();
         }
@@ -246,6 +295,7 @@ public static partial class Piper
             {voices.Count} voices. A name has the language, the speaker and the quality. A name that ends with int8 or fp16 is a smaller file with a lower quality.
             To use a voice: presentation({"{"} speech: "piper", voice: "{DefaultVoice}" {"}"}). Limelight downloads the voice on its first use into {Folder}.
             To hear the voices: https://rhasspy.github.io/piper-samples/
+            Each voice has its own license. To read it: limelight voices license <name>. The voices of lessac, ryan and hfc do not permit a commercial use.
             """;
     }
 

@@ -77,6 +77,8 @@ public static class Cli
           limelight voices [<text>]
               Print the Piper voices that say() can use, or only the voices that have the text in their names.
               presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
+          limelight voices license <name>
+              Print the license of a Piper voice, from the description that its maker published.
           limelight voices kokoro [<text>]
               Print the voices of the Kokoro model, which sounds more natural than a Piper voice.
               presentation({ speech: "kokoro", voice: "<name>" }) selects a voice. Limelight downloads the model on its first use.
@@ -102,6 +104,11 @@ public static class Cli
         Limelight.Svg.SvgImages.Register();
         try
         {
+            if (args is ["voices", "license", var licensed, ..])
+            {
+                output.WriteLine(Piper.License(licensed));
+                return 0;
+            }
             if (args is ["voices", "kokoro", ..])
             {
                 output.WriteLine(Kokoro.Format(args.Length > 2 ? args[2] : ""));
