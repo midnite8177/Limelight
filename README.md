@@ -54,6 +54,7 @@ limelight preview examples/code.js             # code with syntax colors in thre
 limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
+limelight render examples/promo.js             # the video about Limelight, with a Piper voice and music
 limelight preview examples/layers.js           # a card that comes to the front, and a moon that goes behind a planet
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands

@@ -1,0 +1,487 @@
+// The video about Limelight. A voice explains what Limelight does, and each scene shows it.
+// The voice is the Piper engine, thus the first run downloads the speech program and a voice.
+//
+// The files in assets/promo:
+//   music.m4a                    "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0
+//   *.svg                        icons from Lucide (lucide.dev), license ISC, with a white stroke
+//   whoosh.m4a, pop.m4a          sounds from the lavfi sources of ffmpeg
+//   presenter.png, overview.png  limelight frame examples/hello.js --at 2 --presenter
+//                                limelight frame examples/parts.js --overview  (each scaled to a width of 1120)
+import { barChart } from "limelight/parts";
+
+presentation({
+  width: 1920, height: 1080, fps: 30, background: "#080c18", perspective: 1400,
+  speech: "piper", voice: "en_US-ljspeech-high", speechRate: 165, transition: "dissolve", duck: 0.3, loudness: -16,
+});
+
+const C = {
+  text: "#ffffff", dim: "#9fb3c8", lime: "#b7f04a", blue: "#3fa7d6", warm: "#ffb454",
+  panel: ["#22304f", "#131b30"], dark: "#0a0f1c", code: "#d6deeb",
+};
+const assets = "assets/promo/";
+
+// Slow waves in dark colors. The shader is the background of each scene.
+const waves = `
+uniform float2 iResolution;
+uniform float iTime;
+
+half4 main(float2 position) {
+  float2 uv = position / iResolution;
+  float t = iTime * 0.25;
+  float wave = sin(uv.x * 5.0 + t) + sin(uv.y * 3.5 - t * 1.3) + sin((uv.x + uv.y) * 4.0 + t * 0.7);
+  float level = 0.5 + 0.5 * sin(wave);
+  float3 dark = float3(0.03, 0.05, 0.10);
+  float3 bright = mix(float3(0.10, 0.22, 0.42), float3(0.20, 0.36, 0.16), uv.x);
+  return half4(half3(mix(dark, bright, level * 0.6)), 1.0);
+}`;
+
+const show = (node, seconds = 0.4) => node.to({ opacity: 1 }, seconds);
+const hide = (node, seconds = 0.4) => node.to({ opacity: 0 }, seconds);
+const sound = (s, name, volume = 0.5) => s.audio(assets + name + ".m4a", { volume, duck: 1 });
+
+// Brings in a node that the script made with an opacity of 0 and a small scale.
+const pop = (s, node) => {
+  sound(s, "pop", 0.35);
+  return node.to({ opacity: 1, scale: 1 }, 0.5, "spring");
+};
+
+// The background, the name of the tool at the top right, and a heading with a small line above it.
+const page = (s, number, title) => {
+  s.shader(waves);
+  s.text("Limelight", { id: "logo", x: 1740, y: 96, size: 44, bold: true, fill: C.lime });
+  if (!title) return;
+  s.text(number, { x: 120, y: 84, size: 30, bold: true, align: "left", fill: C.lime });
+  s.text(title, { x: 120, y: 150, size: 72, bold: true, align: "left", fill: C.text });
+};
+
+const panel = (parent, width, height, options = {}) =>
+  parent.rect({ width, height, radius: 24, gradient: C.panel, shadow: { y: 18, blur: 44 }, ...options });
+
+// A card with an icon, a title and a line of detail.
+const iconCard = (s, x, y, icon, title, detail, color) => {
+  const card = s.group({ x, y, opacity: 0, scale: 0.7 });
+  panel(card, 380, 250, { stroke: color, strokeWidth: 3 });
+  card.image(assets + icon + ".svg", { y: -58, width: 84 });
+  card.text(title, { y: 28, size: 44, bold: true, fill: color });
+  card.text(detail, { y: 84, size: 28, fill: C.dim });
+  return card;
+};
+
+// A small label with an outline.
+const chip = (parent, text, color, options = {}) => parent.row(
+  { padding: 16, opacity: 0, background: { fill: C.dark, radius: 14, stroke: color, strokeWidth: 3 }, ...options },
+  row => row.text(text, { size: 30, mono: options.mono ?? false, bold: !(options.mono ?? false), fill: color }));
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("hook", { title: "This video is a script" }, s => {
+  s.shader(waves);
+  s.audio(assets + "music.m4a", { loop: true, volume: 0.5, fadeIn: 1.5, fadeOut: 3 });
+
+  const source = [
+    'scene("hook", s => {',
+    '  const title = s.text("Limelight", { size: 240, scale: 0 });',
+    '  s.say("This video is a script.");',
+    '  s.play(title.to({ scale: 1 }, 0.7, "spring"));',
+    '});',
+  ].join("\n");
+  const back = panel(s, 1500, 420, { x: 960, y: 520, opacity: 0 });
+  const code = s.code(source, { x: 280, y: 520, size: 36, fill: C.code, reveal: 0 });
+  const title = s.text("Limelight", { id: "logo", x: 960, y: 450, size: 240, bold: true, fill: C.lime, opacity: 0, scale: 0 });
+  const line = s.text("Presentations and videos from a script.", { x: 960, y: 660, size: 60, fill: C.text, opacity: 0 });
+
+  s.wait(0.8);
+  s.play(show(back, 0.5));
+  s.say("This video is a script.", () => s.play(code.to({ reveal: 1 }, 2.6, "linear")));
+  s.say("No editor made it, and no slide program. One file of JavaScript made each frame that you see.");
+  s.say("Its name is Limelight.", () => {
+    sound(s, "whoosh");
+    s.play(hide(back, 0.3), hide(code, 0.3), title.to({ opacity: 1, scale: 1 }, 0.7, "spring"));
+    s.play(show(line, 0.5));
+  });
+  s.wait(1.2);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("outputs", { title: "One script, two outputs" }, s => {
+  page(s, "THE IDEA", "One script. Two outputs.");
+
+  const script = iconCard(s, 330, 560, "file-code", "Script", "deck.js", C.lime);
+  const timeline = iconCard(s, 900, 560, "layers", "Timeline", "scenes, nodes, marks", C.blue);
+  const video = iconCard(s, 1530, 400, "film", "Video", "a linear MP4", C.warm);
+  const live = iconCard(s, 1530, 720, "presentation", "Live player", "it waits for you", C.warm);
+  const arrow = (points, color) => s.line({ points, thickness: 6, fill: color, arrow: true, progress: 0 });
+  const first = arrow([[530, 560], [620, 560], [700, 560]], C.dim);
+  const toVideo = arrow([[1100, 520], [1210, 520], [1210, 400], [1330, 400]], C.dim);
+  const toLive = arrow([[1100, 600], [1210, 600], [1210, 720], [1330, 720]], C.dim);
+  let systems;
+  s.row({ x: 900, y: 850, gap: 24 }, row => {
+    systems = ["macOS", "Linux", "Windows"].map(name => chip(row, name, C.blue));
+  });
+
+  s.wait(0.5);
+  s.say("A script runs one time, and it records a {timeline}.", {
+    timeline: () => { s.play(first.to({ progress: 1 }, 0.4)); s.play(pop(s, timeline)); },
+  }, () => s.play(pop(s, script)));
+  s.say("From that timeline, Limelight makes a {video}, and a {live} presentation that waits for you.", {
+    video: () => { s.play(toVideo.to({ progress: 1 }, 0.4)); s.play(pop(s, video)); },
+    live: () => { s.play(toLive.to({ progress: 1 }, 0.4)); s.play(pop(s, live)); },
+  });
+  s.say("The live player is one program for Mac, Linux and Windows. It needs no install.", () => {
+    s.stagger(0.3, ...systems.map(system => show(system)));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("script", { title: "The script is the source" }, s => {
+  page(s, "THE SCRIPT", "A node is one line.");
+
+  const source = [
+    'const box = s.rect({ fill: lime, scale: 0 });',
+    's.play(box.to({ scale: 1 }, 0.6, "spring"));',
+    's.play(box.to({ x: 400, rotation: 180 }, 1));',
+    's.play(box.along(curve, 1.4));',
+    's.row({ gap: 40 }, row => cards(row));',
+  ].join("\n");
+  panel(s, 900, 470, { x: 540, y: 580 });
+  const code = s.code(source, { x: 130, y: 580, size: 30, lineHeight: 2.2, fill: C.code, reveal: 0 });
+  const mark = s.rect({ ...code.lineBox(0), x: 540, width: 860, height: 56, radius: 10, fill: "#2f4a2a", opacity: 0, layer: -1 });
+  const lineY = i => code.lineBox(i).y;
+  const step = lines => [code.to({ reveal: code.revealFor(lines) }, 0.7, "linear"), mark.to({ y: lineY(lines - 1), opacity: 1 }, 0.3)];
+
+  // The stage: the picture that the lines make.
+  const left = 1160, right = 1700, middle = 580;
+  s.rect({ x: 1430, y: middle, width: 760, height: 470, radius: 24, fill: C.dark, stroke: C.blue, strokeWidth: 3 });
+  const box = s.rect({ x: left, y: middle, width: 130, height: 130, radius: 28, gradient: [C.lime, "#5fb53a"], scale: 0 });
+  let cards;
+  s.row({ x: 1430, y: middle, gap: 40 }, row => {
+    cards = [C.lime, C.blue, C.warm].map(color => row.rect({ width: 170, height: 220, radius: 22, fill: color, opacity: 0 }));
+  });
+
+  s.wait(0.5);
+  s.say("A node is one line of code.", () => s.play(...step(1)));
+  s.say("An animation is one more line, with a duration and an easing.", () => {
+    s.play(...step(2));
+    sound(s, "pop", 0.35);
+    s.play(box.to({ scale: 1 }, 0.6, "spring"));
+  });
+  s.say("A node moves, it turns, and it follows a curve.", () => {
+    s.play(...step(3));
+    s.play(box.to({ x: right, rotation: 180 }, 1));
+    s.play(...step(4));
+    s.play(box.along([{ x: 1560, y: middle - 150 }, { x: 1430, y: middle + 110 }, { x: 1300, y: middle - 150 }, { x: left, y: middle }], 1.4));
+  });
+  s.say("Rows, columns and grids find each position, thus you write no pixel math.", () => {
+    s.play(...step(5), box.to({ opacity: 0, scale: 0 }, 0.4));
+    s.stagger(0.2, ...cards.map(card => show(card)));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("motion", { title: "Each property is a track" }, s => {
+  page(s, "MOTION", "Each property is a track.");
+  const top = 440;
+
+  // Three cards. The card at the back comes to the front.
+  const fills = ["#27496d", "#7b2d43", "#2d6a4f"];
+  const stack = fills.map((fill, i) => s.rect({ x: 330 + i * 60, y: top - 50 + i * 50, width: 300, height: 200, radius: 22, fill, stroke: "#ffffff", strokeWidth: 3, shadow: { y: 10, blur: 30 } }));
+  s.text("layer", { x: 390, y: 660, size: 34, mono: true, fill: C.dim });
+
+  // A cube of six faces in a group.
+  const size = 200, half = size / 2;
+  const cube = s.group({ x: 960, y: top, rotationX: -24, rotationY: 30 });
+  const faces = [
+    { z: half }, { z: -half, rotationY: 180 }, { x: half, rotationY: 90 },
+    { x: -half, rotationY: -90 }, { y: -half, rotationX: 90 }, { y: half, rotationX: -90 },
+  ];
+  faces.forEach((face, i) => cube.rect({ ...face, width: size, height: size, radius: 8, fill: [C.lime, C.blue, C.warm][i % 3], stroke: C.dark, strokeWidth: 4 }));
+  s.text("z, rotationX, rotationY", { x: 960, y: 660, size: 34, mono: true, fill: C.dim });
+
+  // A word that comes into focus.
+  const focus = s.text("Focus", { x: 1530, y: top, size: 130, bold: true, gradient: [C.lime, C.blue], gradientAngle: 0, blur: 24, opacity: 0.5 });
+  s.text("blur, opacity, fill", { x: 1530, y: 660, size: 34, mono: true, fill: C.dim });
+
+  // One ball for each of three easings.
+  const names = ["easeOutCubic", "spring", "easeOutBounce"];
+  const balls = names.map((name, i) => {
+    const y = 750 + i * 56;
+    s.text(name, { x: 330, y, size: 30, mono: true, align: "left", fill: C.dim });
+    s.line({ x1: 640, y1: y, x2: 1600, y2: y, thickness: 2, fill: "#2a3a5c" });
+    return s.ellipse({ x: 640, y, width: 36, height: 36, fill: [C.lime, C.blue, C.warm][i] });
+  });
+
+  s.wait(0.5);
+  s.say("Each property of a node is a track, and an animation changes a track.", () => {
+    s.play(focus.to({ blur: 0, opacity: 1 }, 1.4));
+  });
+  s.say("A layer puts a node in {front}. True perspective gives it {depth}.", {
+    front: () => {
+      s.play(stack[0].to({ x: 150, rotation: -8 }, 0.4));
+      s.play(stack[0].to({ layer: 1 }, 0));
+      s.play(stack[0].to({ x: 330, rotation: 0 }, 0.4));
+    },
+    depth: () => s.play(cube.to({ rotationY: 390 }, 2.4, "easeInOutCubic")),
+  });
+  s.say("Twelve easings give the motion its character.", () => {
+    s.play(...balls.map((ball, i) => ball.to({ x: 1600 }, 1.5, names[i])));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("content", { title: "Code, formulas and charts" }, s => {
+  page(s, "CONTENT", "Code, formulas and charts.");
+
+  const before = `function frames(timeline) {
+  const count = timeline.duration * timeline.fps;
+  return Math.round(count);
+}`;
+  const after = `function frames(timeline) {
+  if (timeline.scenes.length === 0) {
+    return 0;
+  }
+  const count = timeline.duration * timeline.fps;
+  return Math.ceil(count);
+}`;
+  panel(s, 980, 480, { x: 570, y: 570 });
+  const code = s.codeChange([before, after], { x: 120, y: 520, size: 30, fill: C.code });
+
+  const formula = s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { x: 1480, y: 370, size: 60, opacity: 0, scale: 0.7 });
+  const chart = barChart(s, [
+    { label: "draft", value: 3 }, { label: "review", value: 5 }, { label: "final", value: 9 },
+  ], { x: 1480, y: 710, height: 190, barWidth: 110, gap: 60, opacity: 0 });
+
+  s.wait(0.5);
+  s.say("Code has syntax colors. A change moves the lines that stay, and it marks the lines that are new.", () => {
+    s.wait(1.6);
+    s.play(code.next(1));
+  });
+  s.say("A formula comes from LaTeX, with no picture file.", () => s.play(pop(s, formula)));
+  s.say("Charts, tables and diagrams are parts that you import.", () => {
+    s.play(show(chart.group, 0.3));
+    s.stagger(0.3, ...chart.animations);
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("voice", { title: "A voice from a local model" }, s => {
+  page(s, "VOICE", "The words set the timing.");
+
+  // Bars that move as a sound level does.
+  const bars = Array.from({ length: 28 }, (_, i) =>
+    s.rect({ x: 420 + i * 40, y: 440, width: 20, height: 24, radius: 10, fill: i % 2 ? C.blue : C.lime }));
+  const speak = seconds => bars.map((bar, i) => {
+    const steps = Math.max(2, Math.round(seconds / 0.3));
+    return s.sequence(...Array.from({ length: steps }, (_, k) =>
+      bar.to({ height: k === steps - 1 ? 24 : 40 + 170 * Math.abs(Math.sin(i * 1.7 + k * 2.3)) }, seconds / steps, "easeInOutQuad")));
+  });
+  s.image(assets + "mic.svg", { x: 240, y: 440, width: 120 });
+
+  const call = s.code('s.say("An animation starts at the exact {word}.",\n  { word: () => s.play(pop(mark)) });', { x: 300, y: 660, size: 34, fill: C.code, opacity: 0 });
+  const mark = s.row({ x: 1560, y: 660, padding: 22, opacity: 0, scale: 0.6, background: { fill: C.lime, radius: 16 } },
+    row => row.text("{word}", { size: 44, mono: true, bold: true, fill: C.dark }));
+  let chips;
+  s.row({ x: 960, y: 830, gap: 30 }, row => {
+    chips = [
+      chip(row, "a voice from Piper", C.lime),
+      chip(row, "the voice of the author", C.blue),
+      chip(row, "en  de  es", C.warm),
+      chip(row, "music under the voice", C.dim),
+    ];
+  });
+
+  s.wait(0.5);
+  s.say("This voice is a local model. It runs on your computer, and it is free.", () => {
+    s.play(...speak(3.6), show(chips[0]));
+  });
+  s.say("A cue in a sentence starts an animation at the exact {word}.", { word: () => s.play(pop(s, mark)) }, () => {
+    s.play(show(call), ...speak(2.4));
+  });
+  s.say("You can also record your own voice, one sentence at a time.", () => s.play(...speak(2.4), show(chips[1])));
+  s.say("One script gives a video for each language, and the music goes down while the voice sounds.", () => {
+    s.play(...speak(3.6), show(chips[2]), show(chips[3]).delay(2));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("live", { title: "A live presentation" }, s => {
+  page(s, "ON STAGE", "The same script, live.");
+
+  const view = s.image(assets + "presenter.png", { x: 640, y: 540, width: 960, radius: 18, stroke: C.blue, strokeWidth: 3, shadow: { y: 18, blur: 44 }, opacity: 0, scale: 0.9 });
+  const overview = s.image(assets + "overview.png", { x: 640, y: 540, width: 960, radius: 18, stroke: C.lime, strokeWidth: 3, opacity: 0 });
+
+  // A phone with the buttons of the remote.
+  const phone = s.group({ x: 1500, y: 520, opacity: 0, scale: 0.7 });
+  phone.rect({ width: 300, height: 540, radius: 44, fill: C.dark, stroke: "#ffffff", strokeWidth: 5, shadow: { y: 18, blur: 44 } });
+  phone.rect({ y: -150, width: 240, height: 135, radius: 10, gradient: C.panel });
+  phone.text("Limelight", { y: -150, size: 30, bold: true, fill: C.lime });
+  phone.rect({ x: -62, y: 30, width: 110, height: 110, radius: 22, fill: "#22304f" });
+  phone.rect({ x: 62, y: 30, width: 110, height: 110, radius: 22, fill: C.lime });
+  phone.text("Back", { x: -62, y: 30, size: 28, bold: true, fill: C.text });
+  phone.text("Next", { x: 62, y: 30, size: 28, bold: true, fill: C.dark });
+  phone.text("00:42", { y: 170, size: 56, bold: true, fill: C.text });
+
+  let calls;
+  s.row({ x: 960, y: 870, gap: 26 }, row => {
+    calls = ["waitForInput()", "loopUntilInput()", "choice()", "goTo({ if })", "setState()"].map(text => chip(row, text, C.warm, { mono: true }));
+  });
+
+  s.wait(0.5);
+  s.say("On stage, the same script is a live presentation.", () => s.play(view.to({ opacity: 1, scale: 1 }, 0.6, "easeOutCubic")));
+  s.say("The presenter view has your notes, the next scene, and a clock.");
+  s.say("One key shows each scene, and your phone is the {remote}.", { remote: () => s.play(pop(s, phone)) }, () => {
+    s.play(show(overview, 0.5), hide(view, 0.5));
+  });
+  s.say("A scene can wait, loop, or branch on a key. A quiz keeps a score.", () => {
+    s.stagger(0.35, ...calls.map(call => show(call)));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("shapes", { title: "One script, each shape" }, s => {
+  page(s, "OUTPUTS", "One script, each shape.");
+
+  // A frame that changes its shape, with a heading and two lines in it.
+  const frame = s.group({ x: 520, y: 560 });
+  const edge = frame.rect({ width: 640, height: 360, radius: 20, fill: C.dark, stroke: C.lime, strokeWidth: 4, shadow: { y: 18, blur: 44 } });
+  const bar = frame.rect({ y: -90, width: 420, height: 34, radius: 17, fill: C.lime });
+  const lines = [0, 70].map(y => frame.rect({ y, width: 520, height: 22, radius: 11, fill: "#3a4a6c" }));
+  const shape = (width, height) => [
+    edge.to({ width, height }, 0.7), bar.to({ y: -height / 4, width: width * 0.66 }, 0.7),
+    ...lines.map((line, i) => line.to({ width: width * 0.8, y: i * 60 }, 0.7)),
+  ];
+  const command = s.code("limelight render deck.js --size tall", { x: 200, y: 845, size: 30, fill: C.code, opacity: 0 });
+
+  const outputs = [
+    ["film", "MP4", "with chapters and subtitles", C.warm],
+    ["file-code", "Outline", "Markdown gives a first script", C.lime],
+    ["package", "Package", "the player and the bundle", C.blue],
+    ["clapperboard", "Talk", "a record of your live talk", C.warm],
+  ];
+  const cards = outputs.map(([icon, title, detail, color], i) => {
+    const card = s.group({ x: 1180 + (i % 2) * 400, y: 430 + Math.floor(i / 2) * 290, opacity: 0, scale: 0.8 });
+    panel(card, 360, 250, { stroke: color, strokeWidth: 3 });
+    card.image(assets + icon + ".svg", { y: -78, width: 60 });
+    card.text(title, { y: -14, size: 40, bold: true, fill: color });
+    card.text(detail, { y: 60, size: 30, width: 320, fill: C.dim, lineHeight: 1.15 });
+    return card;
+  });
+
+  s.wait(0.5);
+  s.say("One script gives a wide video, a {square} video, and a {tall} video.", {
+    square: () => s.play(...shape(420, 420)),
+    tall: () => s.play(...shape(270, 480), show(command)),
+  });
+  s.say("An outline in Markdown gives the first script. A package holds the player and the presentation.", () => {
+    s.play(pop(s, cards[1]));
+    s.wait(2.2);
+    s.play(pop(s, cards[2]));
+  });
+  s.say("The video has chapter marks and subtitles, and Limelight can record your live talk as a video.", () => {
+    s.play(pop(s, cards[0]));
+    s.wait(2.4);
+    s.play(pop(s, cards[3]));
+  });
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("model", { title: "A tool for a language model" }, s => {
+  page(s, "FOR A MODEL", "A tool that a model can use.");
+  const robot = s.image(assets + "bot.svg", { x: 1650, y: 480, width: 200, opacity: 0, scale: 0.6 });
+  let tools;
+  s.grid({ x: 1650, y: 780, columns: 2, gap: 16 }, grid => {
+    tools = ["guide", "review", "diff", "check", "frame", "render"].map(name => chip(grid, name, C.lime, { mono: true }));
+  });
+
+  s.wait(0.4);
+  s.say("Limelight is also a tool for a language model.", () => s.play(pop(s, robot)));
+  s.terminal([
+    "$ limelight review deck.js",
+    "3. \"pricing\" (line 42): 6.2 s, 58 words.",
+    { print: "[overflow] line 47: The text \"Enterprise\" is wider than its box.", color: "#ff7b72" },
+    { print: "[contrast] line 51: The text has a contrast of 2.1 to 1.", color: "#ff7b72" },
+    { wait: 1.2 },
+    "$ limelight diff deck.js -o diff.png",
+    "1 scene changed: \"pricing\".",
+    { print: "The check found no fault.", color: "#3fb950" },
+  ], { x: 760, y: 560, title: "deck", rows: 9, columns: 66, size: 30, typeSpeed: 30 });
+  s.say("The review gives each scene, each fault, and the line that made it.");
+  s.say("A model writes the script, reads the review, and corrects the line. An MCP server gives it each command as a {tool}.", {
+    tool: () => s.stagger(0.15, ...tools.map(tool => show(tool, 0.3))),
+  });
+  s.wait(2.5);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("engine", { title: "Under the hood" }, s => {
+  page(s, "UNDER THE HOOD", "A frame is a pure function.");
+
+  const stages = [
+    ["Jint", "runs the script", C.lime],
+    ["Timeline", "data, no code", C.blue],
+    ["SkiaSharp", "draws a frame", C.warm],
+    ["H.264", "ffmpeg, OpenH264", C.lime],
+  ];
+  const boxes = stages.map(([name, detail, color], i) => {
+    const box = s.group({ x: 300 + i * 440, y: 420, opacity: 0 });
+    panel(box, 340, 170, { stroke: color, strokeWidth: 3 });
+    box.text(name, { y: -28, size: 46, bold: true, fill: color });
+    box.text(detail, { y: 34, size: 28, fill: C.dim });
+    return box;
+  });
+  const arrows = [0, 1, 2].map(i => s.line({ x1: 480 + i * 440, y1: 420, x2: 560 + i * 440, y2: 420, thickness: 6, fill: C.dim, arrow: true, progress: 0 }));
+  const rule = s.code("frame = render(timeline, time)", { x: 640, y: 640, size: 44, fill: C.code, opacity: 0 });
+  // The cores of a computer. Each one draws its own frames.
+  const cores = Array.from({ length: 8 }, (_, i) => s.rect({ x: 590 + i * 106, y: 790, width: 86, height: 86, radius: 16, fill: "#22304f", stroke: C.blue, strokeWidth: 3, opacity: 0 }));
+  let facts;
+  s.row({ x: 960, y: 900, gap: 30 }, row => {
+    facts = ["C# and .NET 10", "SDL3 player", "MIT license"].map(text => chip(row, text, C.dim));
+  });
+
+  s.wait(0.5);
+  s.say("Under the hood, a JavaScript engine runs the script. Skia draws each frame, and a standard encoder writes the video.", () => {
+    s.stagger(0.5, ...boxes.flatMap((box, i) => i === 0 ? [show(box)] : [arrows[i - 1].to({ progress: 1 }, 0.3), show(box)]));
+  });
+  s.say("A frame is a pure function of the timeline and a time. Thus the render uses each core of the computer, and the result is the same each time.", () => {
+    s.play(show(rule, 0.5));
+    s.wait(2.2);
+    s.stagger(0.08, ...cores.map(core => show(core, 0.2)));
+    s.stagger(0.08, ...cores.map(core => core.to({ fill: C.lime }, 0.3)));
+  });
+  s.say("It is open source, with the MIT license.", () => s.stagger(0.25, ...facts.map(fact => show(fact))));
+  s.wait(0.6);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
+  s.shader(waves);
+  s.text("Limelight", { id: "logo", x: 960, y: 420, size: 240, bold: true, fill: C.lime });
+  const line = s.text("Write the script. Get the show.", { x: 960, y: 630, size: 68, fill: C.text, opacity: 0 });
+  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nIcons: Lucide, license ISC. Voice: Piper.',
+    { x: 960, y: 820, size: 28, lineHeight: 1.6, fill: C.dim, opacity: 0 });
+
+  s.wait(0.8);
+  s.say("Limelight. Write the script. Get the show.", () => {
+    s.wait(0.7);
+    sound(s, "whoosh");
+    s.play(line.to({ opacity: 1 }, 0.6));
+  });
+  s.play(show(credit, 0.6));
+  s.wait(4);
+  s.waitForInput();
+});
