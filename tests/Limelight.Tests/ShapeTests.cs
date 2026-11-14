@@ -217,4 +217,17 @@ public class ShapeTests : IDisposable
             Assert.True(Frame(bundle, time).AsSpan().SequenceEqual(Frame(script, time)), $"The frame at {time} is different.");
         Assert.True(Lit(Frame(script, 1), 300, 130));
     }
+
+    [Fact]
+    public void A_color_with_a_transparency_value_is_an_error_that_names_the_opacity_option()
+    {
+        static string Message(string color) => Assert.Throws<ScriptException>(() => ScriptHost.Record($"scene('one', s => {{ s.rect({{ fill: '{color}' }}); }});")).Message;
+
+        Assert.Contains("The color \"#000000b0\" has a transparency value. A color has three or six hex digits, such as #ff8800. For a node that is not opaque, use the opacity option.", Message("#000000b0"));
+        Assert.Contains("has a transparency value", Message("#f008"));
+        Assert.Contains("The color \"red\" is not valid.", Message("red"));
+        Assert.Contains("The color \"ff8800\" is not valid.", Message("ff8800"));
+        // A color with three digits and a color with six digits are valid.
+        ScriptHost.Record("scene('one', s => { s.rect({ fill: '#f80', stroke: '#FF8800', gradient: ['#000', '#ffffff'] }); });");
+    }
 }

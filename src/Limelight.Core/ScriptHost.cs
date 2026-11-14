@@ -190,9 +190,17 @@ public static partial class ScriptHost
     internal static System.Text.RegularExpressions.MatchCollection Frames(string stack) => StackFrame().Matches(stack);
 
     /// <summary>Reads a hex color. A text that is not a color is an error.</summary>
-    public static SKColor Color(string text) => SKColor.TryParse(text, out var color)
-        ? color
-        : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
+    public static SKColor Color(string text)
+    {
+        var digits = text.StartsWith('#') ? text[1..] : "";
+        // A color with four or eight digits has a transparency value. Skia reads that value as the first digits,
+        // and a web page reads it as the last digits, thus such a color gives a different color than the author expects.
+        if (digits.Length is 4 or 8 && digits.All(Uri.IsHexDigit))
+            throw new ScriptException($"The color \"{text}\" has a transparency value. A color has three or six hex digits, such as #ff8800. For a node that is not opaque, use the opacity option.");
+        return digits.Length is 3 or 6 && SKColor.TryParse(text, out var color)
+            ? color
+            : throw new ScriptException($"The color \"{text}\" is not valid. Use a hex color such as #ff8800.");
+    }
 
     /// <summary>Reads an option that is a list of two hex colors or more, for a gradient. Returns an empty list if the option is not there.</summary>
     internal static string[] Colors(JsValue? options, string name)
