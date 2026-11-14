@@ -61,4 +61,69 @@ public static class SpeechLevels
         }
         return levels;
     }
+
+    /// <summary>How far the mouth is open for a letter, and how round it is, each from 0 to 1.</summary>
+    private static (double Open, double Round)? Shape(char letter) => char.ToLowerInvariant(letter) switch
+    {
+        'a' => (1, 0.15),
+        'e' => (0.6, 0),
+        'i' or 'y' => (0.45, 0),
+        'o' => (0.85, 1),
+        'u' => (0.5, 1),
+        'w' => (0.3, 1),
+        // The lips are together for these sounds.
+        'm' or 'b' or 'p' => (0, 0.3),
+        'f' or 'v' => (0.15, 0.2),
+        'r' => (0.35, 0.6),
+        >= 'a' and <= 'z' => (0.3, 0.2),
+        // A letter of a different alphabet is a mouth that is half open.
+        var other when char.IsLetter(other) => (0.5, 0.3),
+        _ => null,
+    };
+
+    /// <summary>
+    /// The shape of the mouth in each frame of a sentence: how far it is open, and how round it is. The speech
+    /// program does not give the time of each sound. Thus the shape is an estimate: each word has the time from
+    /// its start to the start of the word after it, its letters divide that time, and a vowel gets two times the
+    /// time of each other letter. The loudness closes the mouth in a silence.
+    /// </summary>
+    /// <param name="starts">The start of each word, in seconds from the start of the sentence.</param>
+    /// <param name="levels">The loudness of the sentence in each frame.</param>
+    public static (double[] Open, double[] Round) Shapes(string sentence, double[] starts, double[] levels, int fps)
+    {
+        var (open, round) = (new double[levels.Length], new double[levels.Length]);
+        var words = SpeechTiming.Words(sentence);
+        var duration = (double)levels.Length / fps;
+        // For each frame, the shape of the letter that sounds then.
+        var shapes = new (double Open, double Round)?[levels.Length];
+        for (var word = 0; word < words.Length && word < starts.Length; word++)
+        {
+            var letters = words[word].Select(Shape).OfType<(double Open, double Round)>().ToArray();
+            if (letters.Length == 0) continue;
+            double from = starts[word], to = word + 1 < starts.Length ? starts[word + 1] : duration;
+            // A word does not take more time than its letters need, thus a pause after it has no shape.
+            to = Math.Min(to, from + letters.Length * 0.11 + 0.12);
+            var weights = letters.Select(letter => letter.Open >= 0.45 ? 2.0 : 1.0).ToArray();
+            var total = weights.Sum();
+            double at = from;
+            for (var i = 0; i < letters.Length; i++)
+            {
+                var end = at + (to - from) * weights[i] / total;
+                for (var frame = (int)Math.Ceiling(at * fps - 1e-6); frame < levels.Length && (double)frame / fps < end; frame++) shapes[frame] = letters[i];
+                at = end;
+            }
+        }
+
+        double before = 0, shape = 0.2;
+        for (var i = 0; i < levels.Length; i++)
+        {
+            // With no letter at the frame, the loudness alone opens the mouth, as it does with no text.
+            var target = levels[i] <= 0 ? 0 : shapes[i] is { } letter ? letter.Open * (0.45 + 0.55 * levels[i]) : levels[i] * 0.6;
+            // The mouth opens fast and closes more slowly. The lips come together at once for an m, a b and a p.
+            before = target > before || shapes[i] is { Open: 0 } ? target : Math.Max(target, before - 0.3);
+            shape += ((shapes[i]?.Round ?? shape) - shape) * 0.6;
+            (open[i], round[i]) = (Math.Round(before, 3), Math.Round(shape, 3));
+        }
+        return (open, round);
+    }
 }

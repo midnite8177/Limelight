@@ -1368,7 +1368,7 @@ public sealed class SceneRecorder
     private Timeline? _frame;
 
     private readonly List<(double From, Function Tick)> _bakes = [];
-    private readonly List<(string Text, double Start, double End, Lazy<double[]> Levels, Lazy<double[]> Words)> _spoken = [];
+    private readonly List<(string Text, double Start, double End, Lazy<double[]> Levels, Lazy<double[]> Words, Lazy<(double[] Open, double[] Round)> Shapes)> _spoken = [];
 
     /// <summary>
     /// Runs a function for each frame from the cursor to the end of the scene, when the scene ends. The function
@@ -1407,6 +1407,25 @@ public sealed class SceneRecorder
             return index < levels.Length ? levels[index] : 0;
         }
         return 0;
+    }
+
+    /// <summary>
+    /// The shape of the mouth for the speech at a time: how far it is open, and how round it is, each from 0 to 1.
+    /// The shape is an estimate from the letters of each word and the loudness.
+    /// </summary>
+    public JsValue Mouth(double time)
+    {
+        var result = new JsObject(_recorder.Engine);
+        double open = 0, round = 0.2;
+        foreach (var sentence in _spoken)
+        {
+            if (time < sentence.Start || time >= sentence.End) continue;
+            var index = (int)((time - sentence.Start) * _recorder.Fps);
+            if (index < sentence.Shapes.Value.Open.Length) (open, round) = (sentence.Shapes.Value.Open[index], sentence.Shapes.Value.Round[index]);
+        }
+        result.Set("open", open);
+        result.Set("round", round);
+        return result;
     }
 
     /// <summary>The sentences that the say calls of the scene made until now: the text, the start, the end, and the start of each word.</summary>
@@ -1611,9 +1630,11 @@ public sealed class SceneRecorder
         var levels = new Lazy<double[]>(() => sound is not null
             ? SpeechLevels.Of(sound.Value, AudioMix.SampleRate, AudioMix.Channels, _recorder.Fps)
             : SpeechLevels.Of(text, duration, _recorder.Fps));
-        _spoken.Add((text, start, start + duration, levels, new Lazy<double[]>(() => sound is not null
+        var wordStarts = new Lazy<double[]>(() => sound is not null
             ? SpeechTiming.WordStarts(text, sound.Value, AudioMix.SampleRate, AudioMix.Channels)
-            : SpeechTiming.WordStarts(text, duration))));
+            : SpeechTiming.WordStarts(text, duration));
+        _spoken.Add((text, start, start + duration, levels, wordStarts,
+            new Lazy<(double[] Open, double[] Round)>(() => SpeechLevels.Shapes(text, wordStarts.Value, levels.Value, _recorder.Fps))));
         if (_followers.Count > 0) Follow(start, levels.Value);
 
         body?.Call();

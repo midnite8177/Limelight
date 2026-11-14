@@ -448,7 +448,8 @@ scene("hello", s => {
 ```
 
 - With no pictures, the avatar is a mascot from shapes in the accent color of the theme. It needs no file, and it is sharp at each size.
-- The mouth opens with the loudness of each sentence. The eyes blink at times that look random, the body breathes, and the mascot looks around while no sentence sounds.
+- The mouth has the shape of the sound: open for an a, round for an o, closed for an m, a b and a p. Limelight estimates the sounds from the letters of each word, the time of each word and the loudness, because the speech program does not give the time of each sound. The estimate is good for English and less good for a language with a different alphabet.
+- The eyes blink at times that look random, the body breathes, and the mascot looks around while no sentence sounds.
 - `guide.lookAt(node)` and `guide.pointAt(node)` follow a node also while that node moves, because the mascot finds the place of the node in each frame. A point `{ x, y }` of the frame works also.
 - The other verbs are `look(x, y)`, `point(side)`, `rest()`, `wave()`, `hop()`, `emote(name)` and `costume(name)`. The mascot has the costumes `hat`, `glasses` and `none`. Each verb returns an animation for `s.play`.
 - `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character.
@@ -511,7 +512,7 @@ A character uses functions that each script can use:
 - `node.at(time)` gives the place of a node in the frame at a time, and `node.toLocal(x, y, time)` changes a point of the frame into a point of the space of a node.
 - `s.bake((time, step) => { ... })` runs a function for each frame from the cursor to the end of the scene, when the scene ends. `follower.set({ x: leader.at(time).x }, time)` in a bake makes one node follow a different node.
 - `node.set(properties, time)` writes a value at a time. `s.at(time, body)` runs a body with the cursor at a time. `s.now` is the time of the cursor.
-- `s.loudness(time)` and `s.spoken()` give the loudness and the sentences of the speech.
+- `s.loudness(time)`, `s.mouth(time)` and `s.spoken()` give the loudness, the shape of the mouth and the sentences of the speech. The shape has `open` and `round`, each from 0 to 1.
 - `s.voice(node, { height: [8, 60] })` makes a property follow the voice, `s.pulse(nodes, { height: 4 }, { every: [2, 6] })` makes a short change again and again, and `s.sprite(["a.png", "b.png"])` is a group of pictures that shows one of them.
 
 ## A scene in a scene

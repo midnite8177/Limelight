@@ -366,7 +366,7 @@ const verbs = ["look", "lookAt", "pointAt", "point", "rest", "wave", "hop", "emo
  *             The seconds are the time that the script waits when it plays the event.
  *   tick      (c, time, step) => void. It runs for each frame at the end of the scene, in sequence.
  * The context c has: s (the scene), group, parts, state (an object for the character), options,
- * random() (a number from 0 to 1 that is a function of the seed), loudness(time), speaking(time),
+ * random() (a number from 0 to 1 that is a function of the seed), loudness(time), mouth(time), speaking(time),
  * place(target, time) (the place of a node or of a point, in the space of the character) and send(name, data).
  * Returns a function (s, options) that adds the character to a scene. The result has the group, send(name, data),
  * and the verbs look, lookAt, pointAt, point, rest, wave, hop, emote and costume. Each verb returns an animation
@@ -384,6 +384,8 @@ export function character(definition) {
       s, group, options, home, state: {},
       random: () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; },
       loudness: time => s.loudness(time),
+      // The shape of the mouth at a time: how far it is open and how round it is, each from 0 to 1.
+      mouth: time => s.mouth(time),
       speaking: time => c.sentences.some(sentence => time >= sentence.start && time < sentence.end),
       // The place of a node, or of a point of the frame, in the space of the character.
       place: (target, time) => {
@@ -504,10 +506,9 @@ const mascot = character({
 
   tick(c, time, step) {
     const p = c.parts, st = c.state;
-    // The mouth opens fast with the voice and closes more slowly.
-    const loud = c.loudness(time);
-    st.mouth = loud > st.mouth ? loud : Math.max(loud, st.mouth - 6 * step);
-    p.mouth.set({ height: 10 + 56 * st.mouth, width: 86 - 18 * st.mouth }, time);
+    // The mouth has the shape of the sound: open for an a, round for an o, and closed for an m.
+    const shape = c.mouth(time);
+    p.mouth.set({ height: 10 + 60 * shape.open, width: 90 - 44 * shape.round * Math.min(1, shape.open * 3) - 8 * shape.open }, time);
 
     // The eyes close for a moment at times that look random, and the body breathes.
     if (time >= st.blink + 0.16) st.blink = time + 2.2 + c.random() * 3.3;

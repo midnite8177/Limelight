@@ -81,6 +81,36 @@ public class AvatarTests : IDisposable
     }
 
     [Fact]
+    public void The_shape_of_the_mouth_follows_the_letters_of_each_word()
+    {
+        // Two words at 10 frames for each second: "Oh" for half a second, then "me". The voice is loud all the time.
+        var loud = Enumerable.Repeat(1.0, 10).ToArray();
+
+        var (open, round) = SpeechLevels.Shapes("Oh me.", [0, 0.5], loud, 10);
+
+        // The o is open and round. The lips are together for the m, and the e is open and not round.
+        Assert.True(open[1] > 0.7 && round[1] > 0.6, $"The o is {open[1]} open and {round[1]} round.");
+        Assert.Equal(0, open[5]);
+        Assert.True(open[7] > 0.45 && round[7] < 0.35, $"The e is {open[7]} open and {round[7]} round.");
+    }
+
+    [Fact]
+    public void The_mouth_is_closed_in_a_silence_and_a_script_reads_its_shape()
+    {
+        var (open, _) = SpeechLevels.Shapes("Oh me.", [0, 0.5], new double[10], 10);
+        var timeline = Record("""
+            s.wait(1);
+            s.say("Oh no.");
+            let most = 0;
+            for (let t = 1; t < s.spoken()[0].end; t += 0.1) most = Math.max(most, s.mouth(t).open * s.mouth(t).round);
+            s.text([s.mouth(0.5).open, most > 0.3].join(" "), { rich: false });
+            """);
+
+        Assert.All(open, value => Assert.Equal(0, value));
+        Assert.Equal("0 true", timeline.Scenes[0].Nodes[0].Text);
+    }
+
+    [Fact]
     public void A_pulse_makes_a_short_change_again_and_again_to_the_end_of_the_scene()
     {
         Timeline Blink(string options) => Record($"const eye = s.ellipse({{ x: 400, y: 200, width: 60, height: 70 }}); s.pulse(eye, {{ height: 4 }}, {options}); s.wait(30);");

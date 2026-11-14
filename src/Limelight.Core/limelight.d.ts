@@ -586,6 +586,8 @@ interface Scene {
   at(time: number, body: () => void): void;
   /** The loudness of the speech at a time, from 0 (no sentence sounds) to 1. */
   loudness(time: number): number;
+  /** The shape of the mouth for the speech at a time: how far it is open, and how round it is, each from 0 to 1. The mouth is round for an o and a u, closed for an m, a b and a p, and wide for an e and an i. The shape is an estimate from the letters of each word and the loudness, because the speech program does not give the time of each sound. */
+  mouth(time: number): { open: number; round: number };
   /** The sentences that the say calls of the scene made until now, each with its text, its start, its end and the start of each word. In a bake, the list has each sentence of the scene. */
   spoken(): { text: string; start: number; end: number; words: { text: string; start: number }[] }[];
   /** Makes properties of a node follow the voice. Each property has a list of two values: the value while no sentence sounds, and the value for a loud sound. s.voice(mouth, { height: [8, 60] }) opens a mouth with the loudness of each sentence that a say() call of the scene makes after this call. With no speech, the mouth opens for each word. */
@@ -708,6 +710,8 @@ declare module "limelight/parts" {
     /** A number from 0 to 1. The numbers are a function of the seed option, thus each render gives the same picture. */
     random(): number;
     loudness(time: number): number;
+    /** The shape of the mouth at a time: how far it is open and how round it is, each from 0 to 1. */
+    mouth(time: number): { open: number; round: number };
     /** True if a sentence sounds at the time. */
     speaking(time: number): boolean;
     /** The place of a node, or of a point of the frame, in the space of the character at a time. */

@@ -144,12 +144,12 @@ export const mina = character({
     p.head.set({ rotation: lean * 1.4 + nod * 0.6, y: -232 + nod - loud * 3 + Math.abs(Math.sin(st.stride)) * 6 * st.walk }, time);
 
     // The mouth follows the voice, and the mood changes its width, the brows and the cheeks.
-    st.mouth = loud > st.mouth ? loud : Math.max(loud, st.mouth - 6 * step);
     const moods = { happy: { width: 66, brow: -7, cheek: 0.6 }, surprised: { width: 34, brow: -14, cheek: 0.25 }, sad: { width: 36, brow: 6, cheek: 0.1 } };
     const mood = moods[st.mood] ?? { width: 46, brow: 0, cheek: 0.25 };
     for (const key of ["width", "brow", "cheek"]) st.face[key] = toward(st.face[key], mood[key], 8, step);
-    const open = st.mood === "surprised" ? Math.max(st.mouth, 0.5) : st.mouth;
-    p.mouth.set({ width: st.face.width - 10 * open, height: 8 + 34 * open }, time);
+    // The mouth has the shape of the sound: open for an a, round for an o, and closed for an m.
+    const shape = c.mouth(time), open = st.mood === "surprised" ? Math.max(shape.open, 0.5) : shape.open;
+    p.mouth.set({ width: st.face.width - (6 + 22 * shape.round) * Math.min(1, open * 3), height: 8 + 36 * open }, time);
     p.brows.forEach(brow => brow.set({ y: st.face.brow }, time));
     p.cheeks.forEach(cheek => cheek.set({ opacity: st.face.cheek }, time));
 
