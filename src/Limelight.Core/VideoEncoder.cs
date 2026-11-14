@@ -94,7 +94,7 @@ public static class VideoEncoder
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
         try
         {
-            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath, Talk.States(timeline, recording), Talk.Posters(timeline, recording));
+            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath, Talk.States(timeline, recording), Talk.Posters(timeline, recording), waits: Talk.Waits(timeline, recording));
         }
         finally
         {
@@ -104,10 +104,11 @@ public static class VideoEncoder
 
     /// <param name="frames">The time and the drift of each frame for the record of a talk, or null for the frames of the timeline.</param>
     /// <param name="posters">For the record of a talk, true for each frame that shows the thumbnail.</param>
+    /// <param name="waits">For the record of a talk, the wait of each frame, from which a character moves while the playback waits.</param>
     /// <param name="video">The timeline with the times of the MP4, or null if they are the times of the timeline.</param>
     private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions,
         IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null, IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null,
-        IReadOnlyList<bool>? posters = null, Timeline? video = null)
+        IReadOnlyList<bool>? posters = null, Timeline? video = null, IReadOnlyList<(double Mark, double Held)?>? waits = null)
     {
         foreach (var argument in Arguments(video ?? timeline, outputPath, audioPath, captionPath, chapterPath, microphonePath, talkSeconds: (frames?.Count ?? 0) / (double)timeline.Fps)) start.ArgumentList.Add(argument);
 
@@ -136,7 +137,7 @@ public static class VideoEncoder
                     if (lead > 0) posters = [.. frames.Select((_, index) => index < lead)];
                 }
                 using var input = process.StandardInput.BaseStream;
-                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states, posters: posters);
+                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states, posters: posters, waits: waits);
             }
             catch (IOException)
             {

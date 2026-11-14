@@ -217,4 +217,28 @@ public class WaitLoopTests
 
         Assert.Contains("The waits option of bake() is the length of the loop for a wait in seconds", error.Message);
     }
+
+    [Fact]
+    public void The_frames_of_a_recorded_talk_show_the_loop_while_the_presenter_waits()
+    {
+        var timeline = Record();
+        var recording = new TalkRecording { Duration = 3, Events = [new(0, "continue")] };
+        var waits = Talk.Waits(timeline, recording);
+
+        List<byte[]> Draw(IReadOnlyList<(double Mark, double Held)?>? given)
+        {
+            var frames = new List<byte[]>();
+            ParallelFrames.Draw(timeline, Talk.Frames(timeline, recording), false, true, pixels => frames.Add(pixels.ToArray()), waits: given);
+            return frames;
+        }
+
+        Assert.Null(waits[5]);
+        Assert.Equal(1.0, waits[20]!.Value.Mark);
+        Assert.True(waits[28]!.Value.Held > waits[20]!.Value.Held);
+        var still = Draw(null);
+        var alive = Draw(waits);
+        Assert.Equal(still[20], still[28]);
+        Assert.NotEqual(alive[20], alive[28]);
+        Assert.Equal(still[5], alive[5]);
+    }
 }

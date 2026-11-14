@@ -84,6 +84,10 @@ public static class Talk
     public static IReadOnlyList<IReadOnlyDictionary<string, double>> States(Timeline timeline, TalkRecording recording) =>
         [.. Replay(timeline, recording, null).Select(f => f.State)];
 
+    /// <summary>For each frame of the talk, the mark at which the playback waits and the seconds of that wait, or null.</summary>
+    public static IReadOnlyList<(double Mark, double Held)?> Waits(Timeline timeline, TalkRecording recording) =>
+        [.. Replay(timeline, recording, null).Select(f => f.Wait)];
+
     /// <summary>For each frame of the talk, true if the frame shows the thumbnail.</summary>
     public static IReadOnlyList<bool> Posters(Timeline timeline, TalkRecording recording) =>
         [.. Replay(timeline, recording, null).Select(f => f.Poster)];
@@ -101,7 +105,7 @@ public static class Talk
     }
 
     /// <summary>Moves a session through the talk in steps of one frame, and gives the state of each frame.</summary>
-    private static IEnumerable<(double Time, double Drift, IReadOnlyDictionary<string, double> State, bool Poster)> Replay(Timeline timeline, TalkRecording recording, List<short>? audio)
+    private static IEnumerable<(double Time, double Drift, IReadOnlyDictionary<string, double> State, bool Poster, (double Mark, double Held)? Wait)> Replay(Timeline timeline, TalkRecording recording, List<short>? audio)
     {
         // The live player goes to a mark as soon as the picture is still, and the replay must do the same.
         var session = new PreviewSession(() => timeline) { SkipStill = true };
@@ -128,7 +132,7 @@ public static class Talk
                 Apply(session, events[next].Action, events[next].Argument);
                 next++;
             }
-            yield return (session.FrameTime, session.Drift, session.State, session.Poster);
+            yield return (session.FrameTime, session.Drift, session.State, session.Poster, session.Wait);
 
             if (mixer is not null && audio is not null)
             {
