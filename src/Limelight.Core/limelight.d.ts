@@ -164,7 +164,7 @@ interface NodeOptions extends Animated {
   effectValue?: number;
   /** The way the colors of the node mix with the picture below it. "add" and "screen" make the picture brighter, for light and glow. "multiply" makes it darker. The default is "normal": the node covers the picture. */
   blend?: "normal" | "add" | "screen" | "multiply" | "overlay" | "lighten" | "darken";
-  /** A shadow below the node. Each value has a default: { x: 0, y: 12, blur: 30, color: "#000000", opacity: 0.5 }. A group has no shadow. */
+  /** A shadow below the node. Each value has a default: { x: 0, y: 12, blur: 30, color: "#000000", opacity: 0.5 }. The shadow follows the shape of the content: for a picture with a clear background, an SVG image, a Lottie animation and an embedded scene with no background, only the parts that are not clear have a shadow. A group has no shadow. */
   shadow?: { x?: number; y?: number; blur?: number; color?: string; opacity?: number };
 }
 
