@@ -70,6 +70,21 @@ public class EffectTests
     }
 
     [Fact]
+    public void The_light_of_the_glow_follows_the_strength_and_makes_the_shape_brighter()
+    {
+        var full = Pixel(Boxed(", effect: 'glow'"), 200, 66).Item1;
+        var half = Pixel(Boxed(", effect: 'glow', effectValue: 0.5"), 200, 66).Item1;
+
+        Assert.True(full > 40, $"{full}");
+        Assert.InRange(half, full * 0.3, full * 0.75);
+        Assert.Equal(0, Pixel(Boxed(", effect: 'glow', effectValue: 0"), 200, 66).Item1);
+        // The shape gets some light of its own color, and it keeps that color.
+        var shape = Pixel(Boxed(", fill: '#804020', effect: 'glow'"), 200, 100);
+        Assert.InRange(shape.Item1, 0x80 + 10, 0x80 + 50);
+        Assert.True(shape.Item1 > shape.Item2 && shape.Item2 > shape.Item3);
+    }
+
+    [Fact]
     public void An_animation_changes_the_strength_of_an_effect()
     {
         var timeline = Record("const box = s.rect({ x: 200, y: 100, width: 100, height: 60, fill: '#ff0000', effect: 'gray' }); s.play(box.to({ effect: 0 }, 1, 'linear'));");

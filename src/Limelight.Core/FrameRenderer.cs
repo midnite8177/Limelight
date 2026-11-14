@@ -423,16 +423,32 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         }
         else
         {
-            // The glow is a copy of the picture with a blur, as light, below the picture. The two go into one
-            // layer, thus a blend mode of the node mixes the full result with the picture below it.
+            // The glow is light around the picture: a wide copy and a narrow copy of the picture with a blur, below
+            // the picture. A weak copy adds light on the picture, thus the shape is bright but keeps its colors.
+            // All go into one layer, thus a blend mode of the node mixes the full result with the picture below it.
             using var layer = new SKPaint { BlendMode = blend };
             _canvas.SaveLayer(layer);
-            var sigma = _timeline.Height * 0.011f;
-            using (var blur = SKImageFilter.CreateBlur(sigma, sigma))
-            using (var light = new SKPaint { ImageFilter = blur, Color = SKColors.White.WithAlpha((byte)Math.Round(Math.Clamp(strength, 0, 1) * 235)) })
+            var amount = Math.Clamp(strength, 0, 1);
+            float wide = _timeline.Height * 0.026f, narrow = _timeline.Height * 0.008f;
+            // A paint with an image filter does not use the alpha of its color, thus the strength is a filter.
+            static SKImageFilter Light(float sigma, float part)
+            {
+                using var blur = SKImageFilter.CreateBlur(sigma, sigma);
+                using var weak = SKColorFilter.CreateColorMatrix([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, part, 0]);
+                return SKImageFilter.CreateColorFilter(weak, blur);
+            }
+            using var far = Light(wide, amount);
+            using var near = Light(narrow, amount);
+            using var soft = Light(narrow, amount * 0.2f);
+            using (var light = new SKPaint { ImageFilter = far })
+            {
                 _canvas.DrawImage(picture, frame, sampling, light);
-            using var own = new SKPaint();
-            _canvas.DrawImage(picture, frame, sampling, own);
+                light.ImageFilter = near;
+                _canvas.DrawImage(picture, frame, sampling, light);
+            }
+            using (var own = new SKPaint()) _canvas.DrawImage(picture, frame, sampling, own);
+            using (var shine = new SKPaint { ImageFilter = soft, BlendMode = SKBlendMode.Plus })
+                _canvas.DrawImage(picture, frame, sampling, shine);
             _canvas.Restore();
         }
         _canvas.Restore();
