@@ -61,6 +61,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Use one transition for the full presentation**, such as `presentation({ transition: "dissolve" })`. Many different transitions take the attention away from the content.
 - **Show mathematics with ``s.formula(String.raw`...`)``**, not with text. A formula is an image node, thus it goes into a `row` or a `column`.
 - **Show commands with `s.terminal(steps)`**, not with a picture of a terminal. A text that starts with `"$ "` is a command that the terminal types, and each other text is its output.
+- **Use a video clip that is longer than its scene.** A clip with `loop: true` starts again at its end, and the audience sees a jump if the last frame and the first frame are different. Run `limelight review` and compare the duration of the scene with the duration of the clip.
 - **Use `s.shader(code)` only for a background or a decoration**, not for content. Write a smooth shader, and run `limelight bench` to make sure that it has no late frame.
 - **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
 - **A path of an asset is relative to the script.**
