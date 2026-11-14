@@ -324,6 +324,7 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 ## Springs and curves
 
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
+- A script defines its own easing with `cubicBezier(x1, y1, x2, y2)`: `box.to({ x: 900 }, 0.8, cubicBezier(0.2, 0.8, 0.2, 1))`. The four numbers are the two control points of a curve from (0, 0) to (1, 1), as the graph editor of a motion program and the transition of CSS give them. A second or a fourth number of more than 1 makes the value go past its end. `steps(count)` goes to the end in equal steps with no move between them, for a clock hand or a counter.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
 ## Rich text

@@ -55,7 +55,7 @@ public class DeclarationTests
     [Fact]
     public void Each_easing_name_in_the_declarations_is_valid_in_a_script()
     {
-        var names = Regex.Match(ScriptHost.Declarations(), @"type Easing = (.*);").Groups[1].Value
+        var names = Regex.Match(ScriptHost.Declarations(), @"type EasingName = (.*);").Groups[1].Value
             .Split('|').Select(n => n.Trim().Trim('"')).ToArray();
         Assert.Equal(Easing.Names, names);
 

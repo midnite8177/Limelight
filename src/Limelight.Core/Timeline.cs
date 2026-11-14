@@ -523,9 +523,63 @@ public static class Easing
     /// <summary>The names of the easing functions.</summary>
     public static IReadOnlyCollection<string> Names => Functions.Keys;
 
-    public static Func<double, double> Named(string name) => Functions.TryGetValue(name, out var function)
-        ? function
-        : throw new ScriptException($"The easing \"{name}\" does not exist. Use {string.Join(", ", Functions.Keys)}.");
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Func<double, double>> Curves = new();
+
+    /// <summary>
+    /// The easing function of a name, or of a curve that a script defines: cubicBezier(x1, y1, x2, y2) or steps(count).
+    /// The text of a curve is the easing of a segment, thus a bundle keeps it.
+    /// </summary>
+    public static Func<double, double> Named(string name)
+    {
+        if (Functions.TryGetValue(name, out var function)) return function;
+        if (Curves.TryGetValue(name, out var curve)) return curve;
+        if (Curve(name) is { } made) return Curves[name] = made;
+        throw new ScriptException($"The easing \"{name}\" does not exist. Use {string.Join(", ", Functions.Keys)}, cubicBezier(x1, y1, x2, y2) or steps(count).");
+    }
+
+    /// <summary>The text of a cubic Bezier curve from (0, 0) to (1, 1) with two control points.</summary>
+    public static string CubicBezier(double x1, double y1, double x2, double y2)
+    {
+        if (x1 is < 0 or > 1 || x2 is < 0 or > 1 || double.IsNaN(y1) || double.IsNaN(y2))
+            throw new ScriptException("cubicBezier() needs four numbers. The first and the third are from 0 to 1, because the time of the curve only goes forward.");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"cubicBezier({x1:0.####}, {y1:0.####}, {x2:0.####}, {y2:0.####})");
+    }
+
+    /// <summary>The text of an easing that goes to its end in a number of equal steps.</summary>
+    public static string Steps(double count) => count >= 1 && count == Math.Floor(count) && count <= 1000
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"steps({count:0})")
+        : throw new ScriptException("steps() needs a full number of steps from 1 to 1000.");
+
+    private static Func<double, double>? Curve(string text)
+    {
+        var open = text.IndexOf('(');
+        if (open < 0 || !text.EndsWith(')')) return null;
+        var numbers = text[(open + 1)..^1].Split(',').Select(part => double.TryParse(part.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : double.NaN).ToArray();
+        if (numbers.Any(double.IsNaN)) return null;
+        switch (text[..open])
+        {
+            case "steps" when numbers is [>= 1 and <= 1000 and var count]:
+                return u => u >= 1 ? 1 : Math.Floor(Math.Max(0, u) * count) / count;
+            case "cubicBezier" when numbers is [>= 0 and <= 1 and var x1, var y1, >= 0 and <= 1 and var x2, var y2]:
+                return u =>
+                {
+                    if (u <= 0) return 0;
+                    if (u >= 1) return 1;
+                    // The curve gives x and y for a parameter. The search finds the parameter whose x is the time.
+                    static double At(double t, double a, double b) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+                    double low = 0, high = 1;
+                    for (var i = 0; i < 40; i++)
+                    {
+                        var middle = (low + high) / 2;
+                        if (At(middle, x1, x2) < u) low = middle;
+                        else high = middle;
+                    }
+                    return At((low + high) / 2, y1, y2);
+                };
+            default:
+                return null;
+        }
+    }
 }
 
 public sealed class ScriptException(string message, Exception? inner = null) : Exception(message, inner);

@@ -49,6 +49,18 @@ declare function presentation(options: {
   moveTime?: number;
 }): void;
 
+/** An easing that a script defines with cubicBezier() or steps(). */
+type EasingCurve = string & { curve?: true };
+
+/** The easing of an animation: a name, or a curve from cubicBezier() or steps(). */
+type Easing = EasingName | EasingCurve;
+
+/** Makes an easing from a cubic Bezier curve, as the graph editor of a motion program and the transition of CSS give: box.to({ x: 900 }, 0.8, cubicBezier(0.2, 0.8, 0.2, 1)). The curve goes from (0, 0) to (1, 1), and the four numbers are its two control points. The first and the third number are from 0 to 1. The second and the fourth can be less than 0 or more than 1, thus the value goes past its end. */
+declare function cubicBezier(x1: number, y1: number, x2: number, y2: number): EasingCurve;
+
+/** Makes an easing that goes to its end in a number of equal steps, with no move between two steps: a clock hand, or a counter. */
+declare function steps(count: number): EasingCurve;
+
 /** dissolve: the two scenes change opacity. push: the new scene pushes the old scene out to the left. wipe: an edge moves from the left to the right. zoom: the old scene becomes larger and goes out. */
 type Transition = "none" | "dissolve" | "push" | "wipe" | "zoom";
 
@@ -88,7 +100,7 @@ interface SceneOptions {
 }
 
 /** The names of the easing functions. easeInBack goes back before it moves, and easeOutBack goes past its end and comes back. spring and easeOutElastic swing around the end value. easeOutBounce bounces as a ball on a floor. */
-type Easing = "linear" | "easeInQuad" | "easeOutQuad" | "easeInOutQuad" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic" | "easeInBack" | "easeOutBack" | "spring" | "easeOutElastic" | "easeOutBounce";
+type EasingName = "linear" | "easeInQuad" | "easeOutQuad" | "easeInOutQuad" | "easeInCubic" | "easeOutCubic" | "easeInOutCubic" | "easeInBack" | "easeOutBack" | "spring" | "easeOutElastic" | "easeOutBounce";
 
 /** The properties of a node that can change with time. */
 interface Animated {

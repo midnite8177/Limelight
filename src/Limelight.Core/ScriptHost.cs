@@ -75,6 +75,8 @@ public static partial class ScriptHost
             engine.SetValue("language", recorder.Language);
         }));
         engine.SetValue("tr", new Func<JsValue, string>(recorder.Translate));
+        engine.SetValue("cubicBezier", new Func<double, double, double, double, string>(Easing.CubicBezier));
+        engine.SetValue("steps", new Func<double, string>(Easing.Steps));
         // The scene function accepts (name, body) and (name, options, body).
         engine.SetValue("scene", new ClrFunction(engine, "scene", (_, arguments) =>
         {
