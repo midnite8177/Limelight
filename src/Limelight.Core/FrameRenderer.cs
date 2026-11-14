@@ -94,6 +94,9 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         var open = _timeline.MotionBlur / _timeline.Fps;
         var scene = open > 0 && !Live && !FastVideo ? _timeline.SceneAt(time) : null;
+        // A transition moves full scenes, and the estimate of the distance knows only the nodes. Some pictures of a
+        // transition at different times show as two scenes one on the other, thus a transition has no motion blur.
+        if (scene is not null && scene.Transition.Length > 0 && time - scene.Start < scene.TransitionTime) scene = null;
         var distance = scene is null ? 0 : Distance(scene, time, Math.Min(time + open, scene.End - 1e-6));
         // A move of less than one pixel gives no blur that a person sees.
         if (scene is null || distance < 1)

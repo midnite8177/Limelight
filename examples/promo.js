@@ -9,6 +9,7 @@
 //                                Visualization Studio, svs.gsfc.nasa.gov/5570, as parts with a smaller size
 //   launch-wide.mp4, launch.mp4, "Artemis I Isolated Launch Views", NASA, images.nasa.gov, the video
 //   flame.mp4                    KSC-20221116-MH-AJN01-0001-Artemis_I_Isolated_Launch_Views-3314595, as parts
+//   ../spin.json                 a small Lottie file that a person wrote
 //   presenter.png, overview.png  limelight frame examples/hello.js --at 2 --presenter
 //                                limelight frame examples/parts.js --overview  (each scaled to a width of 1120)
 import { barChart } from "limelight/parts";
@@ -145,7 +146,7 @@ scene("hook", { title: "This video is a script" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("outputs", { title: "One script, two outputs" }, s => {
+scene("outputs", { title: "One script, two outputs", transition: "slideUp" }, s => {
   page(s, "THE IDEA", "One script. Two outputs.");
 
   const script = iconCard(s, 330, 560, "file-code", "Script", "deck.js", C.lime);
@@ -177,7 +178,7 @@ scene("outputs", { title: "One script, two outputs" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("script", { title: "The script is the source" }, s => {
+scene("script", { title: "The script is the source", transition: "iris" }, s => {
   page(s, "THE SCRIPT", "A node is one line.");
 
   const source = [
@@ -280,7 +281,7 @@ scene("motion", { title: "Each property is a track" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("camera", { title: "A camera" }, s => {
+scene("camera", { title: "A camera", transition: "blur" }, s => {
   page(s, "CAMERA", "Each scene has a camera.");
 
   // Three large cards in a row that is more than two times as wide as the frame.
@@ -353,6 +354,57 @@ scene("content", { title: "Code, formulas and charts" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// A small scene that plays in a frame of the scene after it.
+const mini = inner => {
+  inner.text("A scene in a scene", { x: 960, y: 260, size: 170, bold: true, fill: C.text });
+  const box = inner.rect({ x: 360, y: 680, width: 360, height: 360, radius: 70, gradient: [C.lime, C.blue] });
+  inner.play(box.to({ x: 1560, rotation: 180 }, 1.6));
+  inner.play(box.to({ x: 360, rotation: 0 }, 1.6));
+};
+
+scene("effects", { title: "A clip, effects and rich text", transition: "glitch" }, s => {
+  page(s, "LOOK", "A clip, effects and rich text.");
+
+  // The Earth, behind a shape that opens from its center.
+  const view = s.group({ x: 430, y: 430, clip: { width: 0, height: 380, radius: 40 } });
+  view.video(assets + "earth-wide.mp4", { width: 1100, loop: true, ambient: true });
+
+  // Two circles of light that mix with the picture below them.
+  const lights = [C.blue, C.warm].map((fill, i) => s.ellipse({ x: 1160 + i * 300, y: 360, width: 420, height: 420, fill, opacity: 0, blur: 60, blend: "add" }));
+  // Three cards, each with one effect. The strength of each effect starts at zero.
+  const cards = ["glow", "glitch", "grain"].map((name, i) => {
+    const card = s.group({ x: 1010 + i * 300, y: 360, opacity: 0, effect: name, effectValue: 0 });
+    card.rect({ width: 260, height: 170, radius: 26, gradient: [C.lime, C.blue], gradientAngle: 0 });
+    card.text(name, { size: 48, bold: true, fill: C.dark });
+    return card;
+  });
+  const rich = s.text("One text has **bold** words, `code`, and a [color](#b7f04a).", { x: 1310, y: 540, size: 44, width: 860, fill: C.text, opacity: 0 });
+
+  const inside = s.embed(mini, { x: 1090, y: 760, width: 520, radius: 20, stroke: C.blue, strokeWidth: 3, background: C.dark, rotationY: -28, loop: true, opacity: 0 });
+  const spin = s.lottie("assets/spin.json", { x: 1600, y: 760, width: 250, loop: true, opacity: 0 });
+
+  s.wait(0.5);
+  s.say("A clip shows a picture from behind an edge.", () => s.play(view.to({ clipWidth: 700 }, 1.2)));
+  s.say("An effect is a shader on a node: {glow}, {glitch} and {grain}. A blend mode adds light.", {
+    glow: () => s.play(show(cards[0]), cards[0].to({ effect: 1 }, 0.5)),
+    glitch: () => s.play(show(cards[1]), cards[1].to({ effect: 1 }, 0.5)),
+    grain: () => s.play(show(cards[2]), cards[2].to({ effect: 1 }, 0.5)),
+  }, () => {
+    s.wait(3.6);
+    s.play(...lights.map(light => light.to({ opacity: 0.55 }, 0.8)));
+  });
+  s.say("One text has bold words, code and color.", () => s.play(show(rich)));
+  s.say("A scene plays in a scene, and a Lottie file from a design program plays as a node.", () => {
+    s.play(show(inside));
+    s.wait(2);
+    s.play(show(spin));
+  });
+  s.say("A shader also draws the change to the next scene.");
+  s.wait(0.4);
+  s.waitForInput();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 scene("voice", { title: "A voice from a local model" }, s => {
   page(s, "VOICE", "The words set the timing.");
 
@@ -395,7 +447,7 @@ scene("voice", { title: "A voice from a local model" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("languages", { title: "One video for each language" }, s => {
+scene("languages", { title: "One video for each language", transition: "pixelate" }, s => {
   page(s, "LANGUAGES", "One script, each language.");
 
   const sentences = {
@@ -440,7 +492,7 @@ scene("languages", { title: "One video for each language" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("live", { title: "A live presentation" }, s => {
+scene("live", { title: "A live presentation", transition: "slideRight" }, s => {
   page(s, "ON STAGE", "The same script, live.");
 
   const view = s.image(assets + "presenter.png", { x: 640, y: 540, width: 960, radius: 18, stroke: C.blue, strokeWidth: 3, shadow: { y: 18, blur: 44 }, opacity: 0, scale: 0.9 });
@@ -557,7 +609,7 @@ scene("model", { title: "A tool for a language model" }, s => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-scene("engine", { title: "Under the hood" }, s => {
+scene("engine", { title: "Under the hood", transition: "fadeBlack" }, s => {
   page(s, "UNDER THE HOOD", "A frame is a pure function.");
 
   const stages = [

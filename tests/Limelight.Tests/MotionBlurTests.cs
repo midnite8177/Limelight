@@ -104,4 +104,17 @@ public class MotionBlurTests
 
         Assert.Equal(Hashes(1), Hashes(4));
     }
+
+    [Fact]
+    public void A_transition_has_no_motion_blur()
+    {
+        static Timeline Slide(string blur) => ScriptHost.Record($$"""
+            presentation({ width: 800, height: 200, fps: 10, background: "#000000"{{blur}} });
+            scene("a", { transition: "push", transitionTime: 1 }, s => { s.rect({ x: 400, y: 100, width: 300, height: 100 }); s.wait(1); });
+            scene("b", s => { const box = s.rect({ x: 100, y: 100, width: 100, height: 100 }); s.play(box.to({ x: 700 }, 1, "linear")); s.wait(1); });
+            """);
+
+        // In the transition, a node of the scene moves. The frame is still the frame with no motion blur.
+        Assert.Equal(Line(Slide(""), 1.5), Line(Slide(", motionBlur: true"), 1.5));
+    }
 }
