@@ -466,6 +466,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
             FadeIn = fadeIn, FadeOut = fadeOut, ScriptLine = line, MoveTime = moveTime,
             Arrive = arrive, Leave = (leave, leave.Length > 0 ? transitionTime : 0),
             Title = ScriptHost.Text(options, "title", "").Trim(),
+            Effect = Effects.Read(ScriptHost.Text(options, "effect", "")),
             Target = ScriptHost.Number(options, "target", 0) is var target and >= 0 ? target : throw new ScriptException("The target of a scene must be zero or more seconds."),
         };
     }
@@ -539,6 +540,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         {
             FadeIn = scene.FadeIn, FadeOut = scene.FadeOut, Camera = scene.CameraNode, Line = scene.ScriptLine,
             Transition = scene.Arrive.Name, TransitionTime = scene.Arrive.Time, Title = scene.Title, Target = scene.Target,
+            Effect = scene.Effect,
         });
         _pending = scene.Leave;
         _cursor = end;
@@ -694,6 +696,7 @@ public sealed class SceneRecorder
     internal int ScriptLine { get; init; }
     internal double MoveTime { get; init; }
     internal string Title { get; init; } = "";
+    internal string Effect { get; init; } = "";
     internal double Target { get; init; }
     /// <summary>The transition from the scene before this one, and the transition to the scene after this one.</summary>
     internal (string Name, double Time) Arrive { get; init; }
@@ -1530,6 +1533,7 @@ public sealed class SceneRecorder
                 var mode when Node.Blends.Contains(mode) => mode,
                 var other => throw new ScriptException($"The blend \"{other}\" does not exist. Use normal, {string.Join(", ", Node.Blends)}."),
             },
+            Effect = Effects.Read(ScriptHost.Text(options, "effect", "")),
             Clip = clip is null ? null : new ClipShape(ScriptHost.Number(clip, "radius", 0), ScriptHost.Flag(clip, "ellipse", false)),
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
@@ -1554,6 +1558,8 @@ public sealed class SceneRecorder
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));
+        // The strength of an effect is a track, thus an animation brings the effect in and out.
+        if (node.Effect.Length > 0) node.Tracks[Effects.Track] = new Track(ScriptHost.Number(options, "effectValue", 1));
         // The shape that cuts a group has its own tracks, thus an animation changes its place and its size.
         if (clip is not null)
         {

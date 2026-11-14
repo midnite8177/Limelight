@@ -8,7 +8,12 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 {
     private readonly Timeline _timeline;
     private readonly SKBitmap _bitmap;
-    private readonly SKCanvas _canvas;
+    /// <summary>The canvas that the nodes draw on: the canvas of the frame, or the canvas of a picture for an effect.</summary>
+    private SKCanvas _canvas;
+    private readonly SKCanvas _frame;
+    /// <summary>The pictures that the nodes with an effect draw into. An effect in an effect uses the next picture.</summary>
+    private readonly List<SKSurface> _effectSurfaces = [];
+    private int _effectDepth;
     private readonly Dictionary<Node, SKImage> _images = [];
     private readonly Dictionary<Node, IReadOnlyList<Node>> _children = [];
     private readonly Dictionary<Node, IFrameSource> _videos = [];
@@ -19,7 +24,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         _timeline = timeline;
         _bitmap = new SKBitmap(new SKImageInfo(timeline.Width, timeline.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        _canvas = new SKCanvas(_bitmap);
+        _canvas = _frame = new SKCanvas(_bitmap);
     }
 
     /// <summary>Draws the frame and returns its pixels. The next call to Render overwrites the returned memory.</summary>
@@ -206,6 +211,19 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         _sceneMatrix = _canvas.TotalMatrix;
         var roots = scene.Nodes.Where(n => n.Parent is null);
         var fade = scene.Opacity(time, 1.0 / _timeline.Fps) * opacity;
+        // The effect of a scene is for the full picture: the background and the nodes. The picture for the effect
+        // thus starts as a copy of the frame, and the result replaces the frame.
+        SKCanvas? effect = null;
+        if (scene.Effect.Length > 0 && ReferenceEquals(_canvas, _frame))
+        {
+            _frame.Flush();
+            using var below = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+            effect = BeginEffect();
+            _canvas.Save();
+            _canvas.ResetMatrix();
+            _canvas.DrawImage(below, new SKRect(0, 0, _timeline.Width, _timeline.Height), new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None));
+            _canvas.Restore();
+        }
         if (fade >= 1)
         {
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
@@ -218,6 +236,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
             _canvas.Restore();
         }
+        if (effect is not null) EndEffect(effect, scene.Effect, 1, (float)(time - scene.Start + drift), SKBlendMode.Src);
     }
 
     /// <summary>
@@ -317,8 +336,10 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             var opacity = parentOpacity * Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
             if (opacity <= 0) continue;
             if (node.Only == (Live ? NodeOnly.Video : NodeOnly.Live)) continue;
+            // A node with an effect draws into a picture of its own, then a shader draws the frame from that picture.
+            var effect = node.Effect.Length > 0 ? BeginEffect() : null;
             // A node with a blend mode draws into a layer, and the layer mixes with the picture below it.
-            using var blend = node.Blend.Length > 0 ? new SKPaint { BlendMode = BlendMode(node.Blend) } : null;
+            using var blend = node.Blend.Length > 0 && effect is null ? new SKPaint { BlendMode = BlendMode(node.Blend) } : null;
             if (blend is not null) _canvas.SaveLayer(blend);
             if (node.Kind == NodeKind.Group)
             {
@@ -347,7 +368,48 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             else
                 DrawNode(node, time, drift, world, opacity);
             if (blend is not null) _canvas.Restore();
+            if (effect is not null)
+                EndEffect(effect, node.Effect, (float)node.Value(Effects.Track, time), (float)(time - node.Start + drift), BlendMode(node.Blend));
         }
+    }
+
+    /// <summary>
+    /// Starts an effect: the nodes that draw after this call draw into a clear picture and not into the frame.
+    /// Returns the canvas that the nodes did draw on before.
+    /// </summary>
+    private SKCanvas BeginEffect()
+    {
+        if (_effectDepth == _effectSurfaces.Count)
+            _effectSurfaces.Add(SKSurface.Create(new SKImageInfo(_timeline.Width, _timeline.Height, SKColorType.Rgba8888, SKAlphaType.Premul)));
+        var before = _canvas;
+        var canvas = _effectSurfaces[_effectDepth++].Canvas;
+        canvas.RestoreToCount(1);
+        canvas.Clear(SKColors.Transparent);
+        canvas.SetMatrix(before.TotalMatrix);
+        _canvas = canvas;
+        return before;
+    }
+
+    /// <summary>Ends an effect: the shader of the effect draws the picture of the nodes on the canvas from before.</summary>
+    private void EndEffect(SKCanvas before, string effect, float strength, float seconds, SKBlendMode blend)
+    {
+        _canvas.Flush();
+        _canvas = before;
+        using var picture = _effectSurfaces[--_effectDepth].Snapshot();
+        var compiled = Effects.Compile(effect);
+        using var content = picture.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        using var uniforms = new SKRuntimeEffectUniforms(compiled);
+        if (compiled.Uniforms.Contains(Effects.Resolution)) uniforms[Effects.Resolution] = new[] { (float)_timeline.Width, _timeline.Height };
+        if (compiled.Uniforms.Contains(Effects.Time)) uniforms[Effects.Time] = seconds;
+        if (compiled.Uniforms.Contains(Effects.Value)) uniforms[Effects.Value] = strength;
+        using var children = new SKRuntimeEffectChildren(compiled);
+        children[Effects.Content] = content;
+        using var shader = compiled.ToShader(uniforms, children);
+        using var fill = new SKPaint { Shader = shader, BlendMode = blend };
+        _canvas.Save();
+        _canvas.ResetMatrix();
+        _canvas.DrawRect(0, 0, _timeline.Width, _timeline.Height, fill);
+        _canvas.Restore();
     }
 
     private static SKBlendMode BlendMode(string name) => name switch
@@ -584,7 +646,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         foreach (var image in _images.Values) image.Dispose();
         foreach (var video in _videos.Values) video.Dispose();
         foreach (var animation in _lotties.Values) animation.Dispose();
-        _canvas.Dispose();
+        foreach (var surface in _effectSurfaces) surface.Dispose();
+        _frame.Dispose();
         _bitmap.Dispose();
     }
 }

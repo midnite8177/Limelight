@@ -427,6 +427,24 @@ scene("points", s => {
 - A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
 - `examples/moves.js` shows a shared title and the four transitions.
 
+## Effects
+
+An effect is a shader that draws from the picture of a node, of a group or of a full scene.
+
+```js
+s.text("Limelight", { x: 960, y: 400, size: 200, bold: true, effect: "glow" });
+const card = s.group({ x: 960, y: 700, effect: "glitch", effectValue: 0 });
+s.play(card.to({ effect: 1 }, 0.3));               // the strength of the effect is a property
+scene("old film", { effect: "grain" }, s => { /* ... */ });
+```
+
+- `glow` adds light around the bright parts, `gray` removes the color, `chromatic` moves the red part and the blue part away from each other, `glitch` makes rows jump to the side, and `grain` adds the grain of film.
+- `effectValue` is the strength at the start, from 0 to 1. An animation changes it with the `effect` property.
+- The effect of a group is for all its nodes as one picture. The effect of a scene is for its nodes and the background.
+- An effect can be the shader code of the script. The shader reads the picture as `uniform shader content`, and it can read `iResolution`, `iTime` and `iValue` (the strength): `effect: "uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }"`.
+- A node with an effect and a blend mode mixes the result of the effect with the picture below it.
+- Each effect runs a shader for each pixel of the frame, thus a scene with some effects takes more time to draw. Run `limelight bench` before a live presentation.
+
 ## More transitions, and a transition from a shader
 
 Eight more transitions come from shaders: `slideUp`, `slideDown` and `slideRight` (the new scene pushes the old scene out), `iris` (a circle opens from the center), `blur` (the two scenes go out of focus), `pixelate` (the picture becomes large blocks), `glitch` (rows of the picture jump to the side) and `fadeBlack` (through black).

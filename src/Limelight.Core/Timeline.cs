@@ -230,6 +230,12 @@ public sealed class Node
     public static readonly IReadOnlyList<string> Blends = ["add", "screen", "multiply", "overlay", "lighten", "darken"];
 
     /// <summary>
+    /// The effect that a shader draws from the picture of the node: a name, shader code, or an empty text. The
+    /// "effect" track of the node holds its strength.
+    /// </summary>
+    public string Effect { get; init; } = "";
+
+    /// <summary>
     /// The shape that cuts the content of a group, or null. The shape is a rectangle around the clipX and the clipY
     /// of the group with its clipWidth and its clipHeight, which are tracks of the group.
     /// </summary>
@@ -304,6 +310,9 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
 
     /// <summary>The title of the scene for a person, or an empty text. The chapter marks and the handout show it.</summary>
     public string Title { get; init; } = "";
+
+    /// <summary>The effect that a shader draws from the picture of all the nodes of the scene, or an empty text.</summary>
+    public string Effect { get; init; } = "";
 
     /// <summary>The time that the presenter plans to talk in the scene, in seconds, or zero for no plan.</summary>
     public double Target { get; init; }

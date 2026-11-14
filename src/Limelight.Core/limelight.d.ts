@@ -85,6 +85,8 @@ declare function scene(name: string, options: SceneOptions, body: (s: Scene) => 
 interface SceneOptions {
   /** The time that the presenter plans to talk in the scene, in seconds. The presenter view shows the time in the scene against it, and how far the presenter is behind the plan. */
   target?: number;
+  /** An effect over the full picture of the scene: its nodes and the background. The names and the shader code are those of the effect option of a node: scene("old film", { effect: "grain" }, s => { ... }). */
+  effect?: string;
   /** The title of the scene for a person, such as "Why a script". The chapter marks of the MP4 and the handout show it. With no title, they show the name of the scene. */
   title?: string;
   /** The time in seconds in which the scene fades in from the background color. The nodes move in that time. */
@@ -128,6 +130,8 @@ interface Animated {
   progress?: number;
   /** The blur of the node in pixels. An animation from 20 to 0 brings a node into focus. */
   blur?: number;
+  /** For a node with an effect: the strength of the effect, from 0 (no effect) to 1. */
+  effect?: number;
   /** For a group with a clip: the center of the shape that cuts its nodes, as a distance from the position of the group. */
   clipX?: number;
   clipY?: number;
@@ -154,6 +158,10 @@ interface NodeOptions extends Animated {
   only?: "live" | "video";
   /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
   fixed?: boolean;
+  /** An effect that a shader draws from the picture of the node, or of the nodes of a group. "glow" adds light around the bright parts, "gray" removes the color, "chromatic" moves the red part and the blue part away from each other, "glitch" makes rows jump to the side, and "grain" adds the grain of film. The effect can also be the code of a shader, which reads the picture: "uniform shader content; uniform float2 iResolution; uniform float iTime; uniform float iValue; half4 main(float2 p) { return content.eval(p).bgra; }". The strength is the effect property, which an animation changes: node.to({ effect: 0 }, 1). */
+  effect?: "none" | "glow" | "gray" | "chromatic" | "glitch" | "grain" | (string & { shader?: true });
+  /** The strength of the effect at the start, from 0 (no effect) to 1. The default is 1. */
+  effectValue?: number;
   /** The way the colors of the node mix with the picture below it. "add" and "screen" make the picture brighter, for light and glow. "multiply" makes it darker. The default is "normal": the node covers the picture. */
   blend?: "normal" | "add" | "screen" | "multiply" | "overlay" | "lighten" | "darken";
   /** A shadow below the node. Each value has a default: { x: 0, y: 12, blur: 30, color: "#000000", opacity: 0.5 }. A group has no shadow. */

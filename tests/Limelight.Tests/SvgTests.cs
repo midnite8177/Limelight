@@ -3,6 +3,8 @@ using Limelight.Svg;
 
 namespace Limelight.Tests;
 
+// One test sets the SVG reader to nothing for a moment. The classes that use the reader are in one collection, thus they do not run at the same time.
+[Collection("SVG reader")]
 public class SvgTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("limelight-svg").FullName;
