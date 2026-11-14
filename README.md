@@ -427,6 +427,23 @@ scene("points", s => {
 - A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
 - `examples/moves.js` shows a shared title and the four transitions.
 
+## Particles
+
+`s.particles(options)` adds many small parts that leave the position of the node. They start at the cursor.
+
+```js
+s.particles({ x: 960, y: 800 });                              // confetti that flies up and falls
+s.particles({ kind: "sparks", x: 400, y: 500 });              // bright points in each direction
+s.particles({ kind: "snow" });                                // flakes from the top of the frame, in a loop
+s.particles({ x: 960, y: 540, count: 300, colors: ["#b7f04a"], spread: 360, gravity: 0, life: 1.5 });
+```
+
+- The kind gives a value to each option, and an option of the script replaces that value: `count`, `colors`, `shape` (`rect`, `circle` or `line`), `speedMin`, `speedMax`, `angle`, `spread`, `gravity`, `life`, `sizeMin`, `sizeMax`, `emit`, `sway`, `spin` and `seed`.
+- `width` and `height` give the area in which the parts start. `loop: true` starts each part again at the end of its life.
+- The place of each part is a function of the time and of the seed, thus each render gives the same picture, and the render on more than one core works.
+- The parts continue to move while the live presentation waits at a mark. The live player does not go to a mark while the parts of a node with no loop show.
+- A particles node is a node: it is in a group, it has an opacity, a blend mode and an effect, and an animation moves it.
+
 ## Effects
 
 An effect is a shader that draws from the picture of a node, of a group or of a full scene.

@@ -64,6 +64,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Change the `layer` to put a node above or behind a different node.** The sequence of the script is the default. `s.play(card.to({ layer: 1 }, 0))` brings the card to the front at that moment. Move the node away from the others first, or the change shows as a jump.
 - **Make a thumbnail with `thumbnail(s => { ... })`** for a video that goes to a video service. Use five words or less in a very large size, one picture or one block of code, and strong contrast. Keep the bottom right corner free, because a video service puts the duration there. Run `limelight thumbnail talk.js -o thumbnail.png` and look at the PNG.
 - **Use one transition for the full presentation**, such as `presentation({ transition: "dissolve" })`. Many different transitions take the attention away from the content.
+- **Use `s.particles()` for one moment that is a success or an end**, not in each scene.
 - **Use an `effect` for one thing that must get the attention**, such as `effect: "glow"` on a title. An effect on each node makes the picture restless and the live player slow.
 - **Use a group with a `clip` to show a thing from behind an edge**, and `blend: "add"` for light. Do not use the two for normal content: a clip hides text from the check.
 - **Play an animation from a designer with `s.lottie("file.json")`.** Do not write a Lottie file yourself: use nodes and animations for that.

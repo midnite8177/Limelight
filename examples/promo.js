@@ -611,6 +611,8 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   s.say("Limelight. Write the script. Get the show.", () => {
     s.wait(0.7);
     sound(s, "whoosh");
+    // Confetti flies up from below the frame when the tag line comes in.
+    s.particles({ x: 960, y: 1120, count: 220, speedMin: 700, speedMax: 1500, spread: 70, gravity: 900, life: 3.6, sizeMin: 14, sizeMax: 28 });
     s.play(line.in({ y: 40, opacity: 0, scale: 0.6 }, { each: 0.09, easing: "spring" }));
   });
   s.play(show(credit, 0.6));

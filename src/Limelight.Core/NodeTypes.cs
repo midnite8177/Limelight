@@ -40,7 +40,7 @@ public abstract class NodeType
 {
     private static readonly Dictionary<NodeKind, NodeType> Types = new NodeType[]
     {
-        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(), new LottieType(),
+        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(), new LottieType(), new ParticlesType(),
     }.ToDictionary(type => type.Kind);
 
     /// <summary>The properties that each node has.</summary>
@@ -271,6 +271,23 @@ public sealed class LottieType : NodeType
         animation.Render(surface.Canvas, new SKRect(0, 0, info.Width, info.Height));
         using var picture = surface.Snapshot();
         host.Picture(picture, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
+    }
+}
+
+/// <summary>Many small parts that leave a place or an area: confetti, sparks, snow. The text of the node holds the settings.</summary>
+public sealed class ParticlesType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Particles;
+
+    public override bool HasSize => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var node = shape.Node;
+        // The parts follow the elapsed clock, thus they continue to move while the playback waits at a mark.
+        ParticleSettings.FromText(node.Text).Draw(host.Canvas, shape.Time - node.Start + shape.Drift, shape.Box, node.Loop, shape.Paint.Color.Alpha);
     }
 }
 

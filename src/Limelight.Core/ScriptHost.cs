@@ -1090,6 +1090,48 @@ public sealed class SceneRecorder
     public NodeHandle Video(string path, JsValue? options = null) => Video(null, path, options);
 
     /// <summary>
+    /// Adds particles: many small parts that leave the position of the node. They start at the cursor. The kind
+    /// gives the settings, and each option of the script replaces one of them.
+    /// </summary>
+    public NodeHandle Particles(JsValue? options = null) => Particles(null, options);
+
+    internal NodeHandle Particles(Node? parent, JsValue? options)
+    {
+        var kind = ScriptHost.Text(options, "kind", "confetti");
+        var start = ParticleSettings.Of(kind);
+        string[] colors = options is not null && options.IsObject() && options.AsObject().Get("colors") is { } list && list.IsArray()
+            ? [.. list.AsArray().Select(color => TypeConverter.ToString(color))]
+            : start.Colors;
+        foreach (var color in colors) Color(color);
+        var shape = ScriptHost.Text(options, "shape", start.Shape);
+        if (shape is not ("rect" or "circle" or "line")) throw new ScriptException($"The shape \"{shape}\" of particles does not exist. Use rect, circle or line.");
+        double Read(string name, double value) => ScriptHost.Number(options, name, value);
+        var settings = new ParticleSettings(shape, (int)Read("count", start.Count), colors,
+            Read("speedMin", start.SpeedMin), Read("speedMax", start.SpeedMax), Read("angle", start.Angle), Read("spread", start.Spread), Read("gravity", start.Gravity),
+            Read("life", start.Life), Read("sizeMin", start.SizeMin), Read("sizeMax", start.SizeMax), Read("emit", start.Emit), Read("sway", start.Sway), Read("spin", start.Spin),
+            (int)Read("seed", start.Seed));
+        if (settings.Count is < 1 or > 5000 || colors.Length == 0 || settings.Life <= 0 || settings.Emit < 0 || settings.SpeedMax < settings.SpeedMin || settings.SizeMax < settings.SizeMin || settings.SizeMin <= 0)
+            throw new ScriptException("particles() needs a count from 1 to 5000, one color or more, a life of more than zero, an emit time of zero or more, and a largest speed and size that are not less than the smallest.");
+
+        // The node has the area in which the parts start. Snow starts on a line as wide as the frame, and falls in a loop.
+        var place = new JsObject(_recorder.Engine);
+        place.Set("width", kind == "snow" ? Width : 0);
+        place.Set("height", 0);
+        if (kind == "snow")
+        {
+            place.Set("x", Width / 2.0);
+            place.Set("y", -20);
+            place.Set("loop", true);
+        }
+        if (options is not null && options.IsObject())
+            foreach (var (key, value) in options.AsObject().GetOwnProperties()) place.Set(key, value.Value);
+        // The end is the time after which no part shows, thus the playback knows when the picture is still.
+        place.Set("start", 0);
+        place.Set("end", settings.Duration);
+        return Add(NodeKind.Particles, settings.ToText(), place, parent: parent);
+    }
+
+    /// <summary>
     /// Adds an animation from a Lottie file. It starts at the cursor, and it has the start, end, loop and ambient
     /// options of a video.
     /// </summary>
@@ -2002,6 +2044,8 @@ public sealed class GroupHandle : NodeHandle
     public PartsHandle Split(string text, JsValue? options = null) => _scene.Split(Node, text, options);
 
     public NodeHandle Lottie(string path, JsValue? options = null) => _scene.Lottie(Node, path, options);
+
+    public NodeHandle Particles(JsValue? options = null) => _scene.Particles(Node, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 

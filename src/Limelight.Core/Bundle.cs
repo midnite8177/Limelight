@@ -161,7 +161,7 @@ public static class Bundle
             }
             var font = node.Font.Length == 0 ? null
                 : Prepare($"font|{node.Font}", Path.GetExtension(node.Font), path => File.Copy(node.Font, path, overwrite: true));
-            return new NodeData(node.Kind, node.Parent is null ? null : nodes.Index().First(n => n.Item == node.Parent).Index, node.Kind is NodeKind.Text or NodeKind.Shader ? node.Text : null, node.Width, node.Height, node.Size,
+            return new NodeData(node.Kind, node.Parent is null ? null : nodes.Index().First(n => n.Item == node.Parent).Index, node.Kind is NodeKind.Text or NodeKind.Shader or NodeKind.Particles ? node.Text : null, node.Width, node.Height, node.Size,
                 source is null ? node.Fill : null, node.Start, source, node.SourceEnd - node.SourceStart, node.Loop, node.Ambient, font, node.Bold, node.Mono, node.Align, node.LineHeight,
                 node.Only, node.Radius, node.Stroke.Length > 0 ? node.Stroke : null, node.StrokeWidth,
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,

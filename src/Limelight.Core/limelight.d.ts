@@ -278,6 +278,45 @@ interface LottieOptions extends ImageOptions {
   ambient?: boolean;
 }
 
+/** The options of particles: many small parts that leave the position of the node. The kind gives a value to each option, and an option of the script replaces that value. */
+interface ParticleOptions extends NodeOptions {
+  /** "confetti" (the default): pieces of paper fly up from one place, turn, and fall. "sparks": bright points leave one place in each direction. "snow": flakes fall slowly from the top of the frame, in a loop. */
+  kind?: "confetti" | "sparks" | "snow";
+  /** The number of parts, from 1 to 5000. */
+  count?: number;
+  /** The hex colors of the parts. Each part gets one of them. */
+  colors?: string[];
+  /** The shape of a part. A line points in the direction of its move. */
+  shape?: "rect" | "circle" | "line";
+  /** The smallest and the largest speed of a part at its start, in pixels for each second. */
+  speedMin?: number;
+  speedMax?: number;
+  /** The direction of the parts in degrees: 0 is to the right, -90 is up, and 90 is down. */
+  angle?: number;
+  /** The angle around the direction in which the parts leave, in degrees. 360 is each direction. */
+  spread?: number;
+  /** The acceleration down, in pixels for each second in each second. */
+  gravity?: number;
+  /** The time that a part shows, in seconds. A part goes out at the end of that time. */
+  life?: number;
+  /** The smallest and the largest size of a part, in pixels. */
+  sizeMin?: number;
+  sizeMax?: number;
+  /** The time in which the parts start, in seconds. 0 starts all the parts at the cursor. */
+  emit?: number;
+  /** The distance that a part moves from side to side, in pixels. */
+  sway?: number;
+  /** The turn of a part, in degrees for each second. */
+  spin?: number;
+  /** A number that selects the places and the speeds. Two nodes with the same seed have the same parts. */
+  seed?: number;
+  /** The width and the height of the area in which the parts start. The default is one place. */
+  width?: number;
+  height?: number;
+  /** True for parts that start again at the end of their life, thus the node shows parts for all its time. */
+  loop?: boolean;
+}
+
 interface AudioOptions {
   /** 1 is the volume of the file. */
   volume?: number;
@@ -444,6 +483,8 @@ interface Group extends SceneNode {
   formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
+  /** Adds particles in this group. See the particles function of a scene. */
+  particles(options?: ParticleOptions): SceneNode;
   /** Adds an animation from a Lottie file in this group. See the lottie function of a scene. */
   lottie(path: string, options?: LottieOptions): SceneNode;
   /** Adds a terminal in this group, with its center at the center of the group. See the terminal function of a scene. */
@@ -501,6 +542,8 @@ interface Scene {
   height: number;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
+  /** Adds particles at the cursor: many small parts that leave the position of the node. s.particles({ x: 960, y: 700 }) is confetti that flies up from that place. The place of each part is a function of the time, thus each render gives the same picture. The parts continue to move while the live presentation waits. */
+  particles(options?: ParticleOptions): SceneNode;
   /** Adds an animation from a Lottie file, which After Effects and other programs export as JSON. The animation starts at the cursor. With no size, the node has the size of the animation. It draws as shapes, thus it is sharp at each size. The path is relative to the script. */
   lottie(path: string, options?: LottieOptions): SceneNode;
   /** Adds a video that starts its playback at the cursor. The path is relative to the script. */

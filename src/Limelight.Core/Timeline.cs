@@ -3,7 +3,7 @@ namespace Limelight.Core;
 /// <summary>The shape that cuts the content of a group: a rectangle with a corner radius, or an ellipse.</summary>
 public sealed record ClipShape(double Radius, bool Ellipse);
 
-public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader, Lottie }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader, Lottie, Particles }
 
 /// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
 public enum NodeOnly { Both, Live, Video }
@@ -482,7 +482,7 @@ public sealed record Timeline(
         {
             foreach (var segment in node.Tracks.Values.SelectMany(track => track.Segments).Where(s => s.Start < mark.Time)) Changes(segment.End);
             // A video that plays its part one time shows its last frame after the part. A video in a loop always changes.
-            if (node.Kind is NodeKind.Video or NodeKind.Lottie && !node.Ambient && node.Start < mark.Time)
+            if (node.Kind is NodeKind.Video or NodeKind.Lottie or NodeKind.Particles && !node.Ambient && node.Start < mark.Time)
                 Changes(node.Loop ? mark.Time : node.Start + node.SourceEnd - node.SourceStart);
         }
         foreach (var caption in Captions.Where(c => c.Start < mark.Time && c.End > scene.Start))
