@@ -229,6 +229,14 @@ public sealed class Node
     /// <summary>The names of the blend modes.</summary>
     public static readonly IReadOnlyList<string> Blends = ["add", "screen", "multiply", "overlay", "lighten", "darken"];
 
+    /// <summary>
+    /// True for a group that shows only one of its nodes: the node whose place in the group is the value of the
+    /// "frame" track. The mouth of a character is such a group of pictures.
+    /// </summary>
+    public bool Sprite { get; set; }
+
+    public const string Frame = "frame";
+
     /// <summary>The timeline of the scene that an embed node plays, with that one scene. Null for each other node.</summary>
     public Timeline? Inner { get; init; }
 

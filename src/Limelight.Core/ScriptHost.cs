@@ -1311,6 +1311,126 @@ public sealed class SceneRecorder
     internal void FinishBackground()
     {
         if (_backgroundEnd > Cursor) Cursor = _backgroundEnd;
+        // The pulses go on to the end of the scene, which only now has its time.
+        foreach (var pulse in _pulses) pulse(Cursor);
+        _pulses.Clear();
+    }
+
+    /// <summary>The properties that follow the voice: for each one, its node, and its values for no sound and for a loud sound.</summary>
+    private readonly List<(Node Node, string Track, double Low, double High)> _followers = [];
+    private readonly List<Action<double>> _pulses = [];
+
+    /// <summary>
+    /// Makes properties of a node follow the voice: each property is at its first value while no sentence sounds,
+    /// and it goes to its second value with the loudness of the voice. The mouth of a character uses this.
+    /// </summary>
+    public void Voice(NodeHandle node, JsValue ranges)
+    {
+        if (!ranges.IsObject()) throw new ScriptException("voice() needs a node and an object of ranges, for example s.voice(mouth, { height: [8, 60] }).");
+        foreach (var (key, value) in ranges.AsObject().GetOwnProperties())
+        {
+            var name = key.ToString();
+            if (!node.Node.Tracks.ContainsKey(name) || Limelight.Core.Node.ColorTracks.Contains(name))
+                throw new ScriptException($"The property \"{name}\" of this node cannot follow the voice. Use {string.Join(", ", node.Node.Tracks.Keys.Where(k => !Limelight.Core.Node.ColorTracks.Contains(k)))}.");
+            if (!value.Value.IsArray() || value.Value.AsArray().Length != 2)
+                throw new ScriptException($"The range of \"{name}\" in voice() is a list of two numbers: the value for no sound, and the value for a loud sound.");
+            var range = value.Value.AsArray();
+            _followers.Add((node.Node, name, TypeConverter.ToNumber(range[0]), TypeConverter.ToNumber(range[1])));
+        }
+    }
+
+    /// <summary>Gives each property that follows the voice its values for one sentence, from the loudness of the sentence in each frame.</summary>
+    private void Follow(double start, double[] levels)
+    {
+        var step = 1.0 / _recorder.Fps;
+        foreach (var (node, track, low, high) in _followers)
+        {
+            var before = low;
+            for (var i = 0; i <= levels.Length; i++)
+            {
+                // After the last frame of the sentence, the property goes back to its value for no sound.
+                var value = i < levels.Length ? low + (high - low) * levels[i] : low;
+                if (value != before) node.Tracks[track].Add(new Segment(Math.Round(start + i * step, 6), Math.Round(start + (i + 1) * step, 6), before, value, "linear"));
+                before = value;
+            }
+            node.Latest[track] = low;
+        }
+    }
+
+    /// <summary>
+    /// Makes nodes do a short change and come back, again and again to the end of the scene: a blink of the eyes,
+    /// or a breath. The time between two changes is between two limits, and it looks random, but it is a function
+    /// of the seed.
+    /// </summary>
+    public void Pulse(JsValue nodes, JsValue properties, JsValue? options = null)
+    {
+        var handles = nodes.IsArray() ? nodes.AsArray().Select(n => n.ToObject() as NodeHandle).ToArray() : [nodes.ToObject() as NodeHandle];
+        if (handles.Length == 0 || handles.Any(h => h is null) || !properties.IsObject())
+            throw new ScriptException("pulse() needs a node or a list of nodes, and an object of properties, for example s.pulse([leftEye, rightEye], { height: 4 }, { every: [2, 6] }).");
+        double seconds = ScriptHost.Number(options, "seconds", 0.16), least = 2, most = 6;
+        if (options is not null && options.IsObject() && options.AsObject().Get("every") is { } every && !every.IsUndefined())
+        {
+            if (every.IsArray() && every.AsArray().Length == 2) (least, most) = (TypeConverter.ToNumber(every.AsArray()[0]), TypeConverter.ToNumber(every.AsArray()[1]));
+            else if (every.IsNumber()) least = most = every.AsNumber();
+            else throw new ScriptException("The \"every\" option of pulse() is a number of seconds, or a list of the shortest and the longest time.");
+        }
+        var easing = ScriptHost.Text(options, "easing", "easeInOutQuad");
+        var seed = (int)ScriptHost.Number(options, "seed", 1);
+        if (seconds <= 0 || least < 0 || most < least) throw new ScriptException("pulse() needs a duration of more than zero, and times between two changes of zero or more.");
+        Easing.Named(easing);
+        var targets = new List<(Node Node, string Track, double Own, double Target)>();
+        foreach (var handle in handles)
+            foreach (var (key, value) in properties.AsObject().GetOwnProperties())
+            {
+                var name = key.ToString();
+                if (!handle!.Node.Tracks.ContainsKey(name) || Limelight.Core.Node.ColorTracks.Contains(name))
+                    throw new ScriptException($"The property \"{name}\" of a node of pulse() cannot change with time.");
+                targets.Add((handle.Node, name, handle.Node.Latest[name], TypeConverter.ToNumber(value.Value)));
+            }
+
+        var first = Cursor;
+        _pulses.Add(end =>
+        {
+            var time = first;
+            for (var count = 0; count < 10000; count++)
+            {
+                // A number from 0 to 1 that is a function of the seed and of the count of the changes.
+                var value = unchecked((uint)(count * 374761393 + seed * 668265263));
+                value = (value ^ (value >> 13)) * 1274126177u;
+                time += least + (most - least) * ((value ^ (value >> 16)) / 4294967296.0);
+                if (time + seconds > end) break;
+                foreach (var (node, track, own, target) in targets)
+                {
+                    node.Tracks[track].Add(new Segment(time, time + seconds / 2, own, target, easing));
+                    node.Tracks[track].Add(new Segment(time + seconds / 2, time + seconds, target, own, easing));
+                }
+                time += seconds;
+            }
+        });
+    }
+
+    /// <summary>
+    /// Adds a sprite: a group of pictures that shows one of them. The "frame" property is the place of that picture
+    /// in the list, from zero, and an animation changes it.
+    /// </summary>
+    public GroupHandle Sprite(JsValue paths, JsValue? options = null) => Sprite(null, paths, options);
+
+    private static readonly string[] PictureOptions = ["width", "height", "radius", "stroke", "strokeWidth", "anchor", "shadow"];
+
+    internal GroupHandle Sprite(Node? parent, JsValue paths, JsValue? options)
+    {
+        if (!paths.IsArray() || paths.AsArray().Length == 0)
+            throw new ScriptException("sprite() needs a list of picture files, for example s.sprite([\"closed.png\", \"open.png\"], { x: 400, y: 300 }).");
+        var place = new JsObject(_recorder.Engine);
+        var look = new JsObject(_recorder.Engine);
+        if (options is not null && options.IsObject())
+            foreach (var (key, value) in options.AsObject().GetOwnProperties())
+                (PictureOptions.Contains(key.ToString()) ? look : place).Set(key, value.Value);
+        var group = Group(parent, place);
+        group.Node.Sprite = true;
+        group.Node.Tracks[Limelight.Core.Node.Frame] = new Track(ScriptHost.Number(options, "frame", 0));
+        foreach (var path in paths.AsArray()) Image(group.Node, TypeConverter.ToString(path), look);
+        return group;
     }
 
     public void Wait(double seconds)
@@ -1370,6 +1490,10 @@ public sealed class SceneRecorder
             if (cues.Count > 0) words = SpeechTiming.WordStarts(text, duration);
         }
         Captions.Add(new Caption(text, start, start + duration));
+        if (_followers.Count > 0)
+            Follow(start, audio is not null
+                ? SpeechLevels.Of(AudioMixer.Decode(new AudioClip(audio, start, 0, duration, duration, false, 1, 0, 0, Speech: true)), AudioMix.SampleRate, AudioMix.Channels, _recorder.Fps)
+                : SpeechLevels.Of(text, duration, _recorder.Fps));
 
         body?.Call();
         // The function of a cue runs with the cursor at the time of its word, as the body runs at the start of the sentence.
@@ -2088,6 +2212,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Particles(JsValue? options = null) => _scene.Particles(Node, options);
 
     public NodeHandle Embed(JsValue body, JsValue? options = null) => _scene.Embed(Node, body, options);
+
+    public GroupHandle Sprite(JsValue paths, JsValue? options = null) => _scene.Sprite(Node, paths, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 

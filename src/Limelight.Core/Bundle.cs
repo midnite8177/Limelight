@@ -33,7 +33,7 @@ public static class Bundle
         NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
         string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, List<TextSpan>? Spans,
         Dictionary<string, TrackData> Tracks, string? Blend = null, ClipShape? Clip = null, string? Effect = null,
-        SceneData? Inner = null, string? InnerBackground = null);
+        SceneData? Inner = null, string? InnerBackground = null, bool Sprite = false);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes,
         string? Transition = null, double TransitionTime = 0, string? Title = null, double Target = 0, string? Effect = null);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut,
@@ -169,7 +169,7 @@ public static class Bundle
                 node.Parent is null && node.Camera is null,
                 node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur,
                 node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node), node.Blend.Length > 0 ? node.Blend : null, node.Clip, node.Effect.Length > 0 ? node.Effect : null,
-                node.Inner is { } inner ? Scene(inner.Scenes[0]) : null, node.Inner is { Clear: false } filled ? filled.Background : null);
+                node.Inner is { } inner ? Scene(inner.Scenes[0]) : null, node.Inner is { Clear: false } filled ? filled.Background : null, node.Sprite);
         }
 
         // The scene of an embed node goes through this function also, thus its nodes and its files go into the bundle.
@@ -296,6 +296,7 @@ public static class Bundle
                 Arrow = node.Arrow,
             };
             Restore(result, node.Tracks);
+            result.Sprite = node.Sprite;
             earlier.Add(result);
             return result;
         }

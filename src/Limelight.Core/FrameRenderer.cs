@@ -348,6 +348,9 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
                 // Nodes that are all flat in the plane of their group have no depth sequence, thus they keep the
                 // sequence of the script. A sort is necessary only if a node has a depth or a turn out of that plane.
                 var children = Children(node);
+                // A sprite shows one of its pictures. A frame value between two pictures shows the nearer one.
+                if (node.Sprite && children.Count > 0)
+                    children = [children[Math.Clamp((int)Math.Round(node.Value(Node.Frame, time)), 0, children.Count - 1)]];
                 var deep = children.Any(c => c.Value(Node.Z, time) != 0 || c.Value(Node.RotationX, time) != 0 || c.Value(Node.RotationY, time) != 0);
                 var own = Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
                 if (own >= 1)

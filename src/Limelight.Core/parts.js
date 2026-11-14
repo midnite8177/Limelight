@@ -328,3 +328,72 @@ export function chartScene(name, title, data, options = {}) {
     s.waitForInput();
   });
 }
+
+/**
+ * Adds an avatar to a scene: a character whose mouth follows the voice of each say() call of the scene, and whose
+ * eyes blink. With no pictures, the avatar is a mascot from shapes in the accent color of the theme. With the
+ * options body, mouth and eyes, it is the pictures of the author: the body is one picture, the mouth is a list of
+ * pictures from closed to open, and the eyes are a list of two pictures, open and closed. All the pictures have
+ * the same size, and each one is a layer of the character.
+ * Returns the group of the avatar, and functions that make animations: look, wave, hop, point and rest.
+ */
+export function avatar(s, options = {}) {
+  const height = options.height ?? 400;
+  const group = s.group({ x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120, scale: height / 400, opacity: options.opacity ?? 1, layer: options.layer ?? 0 });
+
+  if (options.body) {
+    // The layers of the author. The mouth shows the picture for the loudness, and the eyes show the closed picture in a blink.
+    group.image(options.body, { height: 400 });
+    const eyes = options.eyes ? group.sprite(options.eyes, { height: 400 }) : null;
+    const mouth = options.mouth ? group.sprite(options.mouth, { height: 400 }) : null;
+    if (mouth) s.voice(mouth, { frame: [0, options.mouth.length - 1] });
+    if (eyes && options.eyes.length > 1) s.pulse(eyes, { frame: 1 }, { every: [2.2, 5.5], seconds: 0.18, easing: "linear", seed: options.seed ?? 1 });
+    const hop = (pixels = 60) => s.sequence(group.to({ y: (options.y ?? s.height - height / 2 - 120) - pixels }, 0.22, "easeOutCubic"), group.to({ y: options.y ?? s.height - height / 2 - 120 }, 0.4, "easeOutBounce"));
+    return { group, hop };
+  }
+
+  const color = options.color ?? theme.accent, dark = options.dark ?? "#16210c", light = "#ffffff";
+  group.ellipse({ y: 196, width: 250, height: 34, fill: "#000000", opacity: 0.3 });
+  [-62, 62].forEach(x => group.ellipse({ x, y: 176, width: 96, height: 46, fill: dark }));
+
+  // Each arm is a group at the shoulder, thus the arm turns around the shoulder.
+  const arm = side => {
+    const shoulder = group.group({ x: side * 132, y: 30, rotation: side * -18 });
+    shoulder.line({ x1: 0, y1: 0, x2: 0, y2: 84, thickness: 26, fill: dark });
+    return shoulder;
+  };
+  const left = arm(-1), right = arm(1);
+
+  // The lamp on the head gives the mascot its name: it is the limelight.
+  group.line({ x1: 0, y1: -128, x2: 0, y2: -176, thickness: 10, fill: dark });
+  group.ellipse({ y: -190, width: 44, height: 44, fill: "#fff3a6", stroke: dark, strokeWidth: 6 });
+
+  const body = group.rect({ y: 20, width: 260, height: 300, radius: 124, gradient: [color, "#6fae2a"], stroke: dark, strokeWidth: 6 });
+  group.ellipse({ x: -52, y: -52, width: 110, height: 70, fill: light, opacity: 0.18 });
+  [-78, 78].forEach(x => group.ellipse({ x, y: 34, width: 44, height: 26, fill: "#ff7a90", opacity: 0.55 }));
+
+  const whites = [-52, 52].map(x => group.ellipse({ x, y: -24, width: 66, height: 80, fill: light, stroke: dark, strokeWidth: 5 }));
+  const pupils = [-52, 52].map(x => group.ellipse({ x, y: -20, width: 30, height: 38, fill: dark }));
+  const mouth = group.ellipse({ y: 62, width: 86, height: 10, fill: dark });
+
+  // The mouth opens with the loudness of the voice, the eyes close for a moment, and the body breathes.
+  s.voice(mouth, { height: [10, 66], width: [86, 68] });
+  s.pulse([...whites, ...pupils], { height: 5 }, { every: [2.2, 5.5], seconds: 0.16, seed: options.seed ?? 1 });
+  s.pulse(body, { height: 308 }, { every: 0, seconds: 3.4, seed: options.seed ?? 1 });
+
+  const home = { x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120 };
+  return {
+    group,
+    /** Moves the pupils: -1 is left or up, 1 is right or down, and 0 is the center. */
+    look: (x = 0, y = 0, seconds = 0.25) => s.all(...pupils.map((pupil, i) => pupil.to({ x: (i ? 52 : -52) + x * 13, y: -20 + y * 12 }, seconds))),
+    /** Lifts the right arm and moves it from side to side. */
+    wave: () => s.sequence(right.to({ rotation: -150 }, 0.3, "easeOutBack"), right.to({ rotation: -110 }, 0.18), right.to({ rotation: -150 }, 0.18),
+      right.to({ rotation: -110 }, 0.18), right.to({ rotation: -150 }, 0.18), right.to({ rotation: -18 }, 0.35)),
+    /** Makes the avatar jump up and come down. */
+    hop: (pixels = 70) => s.sequence(group.to({ y: home.y - pixels }, 0.22, "easeOutCubic"), group.to({ y: home.y }, 0.42, "easeOutBounce")),
+    /** Lifts an arm to the side: "right" or "left". The arm stays there until rest(). */
+    point: (side = "right") => (side === "left" ? left : right).to({ rotation: side === "left" ? 105 : -105 }, 0.35, "easeOutBack"),
+    /** Puts the two arms down. */
+    rest: () => s.all(left.to({ rotation: 18 }, 0.3), right.to({ rotation: -18 }, 0.3)),
+  };
+}

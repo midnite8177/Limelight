@@ -55,6 +55,7 @@ limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight render examples/promo.js             # the video about Limelight, with a Kokoro voice and music
+limelight preview examples/avatar.js           # a mascot whose mouth follows the voice
 limelight preview examples/layers.js           # a card that comes to the front, and a moon that goes behind a planet
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands
@@ -426,6 +427,36 @@ scene("points", s => {
 - A node with an `id` moves from the node with the same `id` in the scene before. At the start of its scene it has the position, the size and the color of that other node, and it gets its own values in the `moveTime`, with a default of 0.6 seconds. Use it for a title or a picture that stays while its scene changes.
 - A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
 - `examples/moves.js` shows a shared title and the four transitions.
+
+## An avatar
+
+An avatar is a character on the screen whose mouth follows the voice. The library of parts has one.
+
+```js
+import { start, avatar } from "limelight/parts";
+start({ speech: "kokoro" });
+
+scene("hello", s => {
+  const guide = avatar(s, { x: 420, y: 640, height: 520 });   // before the first sentence
+  s.say("Hello! I am the mascot of Limelight.", () => s.play(guide.wave()));
+  s.say("Look at this {chart}.", { chart: () => s.play(guide.point("right")) });
+  s.play(guide.hop());
+});
+```
+
+- With no pictures, the avatar is a mascot from shapes in the accent color of the theme. It needs no file, and it is sharp at each size.
+- The mouth opens with the loudness of each sentence that a `say()` call of the scene makes after the `avatar()` call. With no speech, the mouth opens for each word.
+- The eyes blink at times that look random, and the body breathes. The times are a function of the `seed` option, thus each render gives the same picture.
+- `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character. The functions `look(x, y)`, `wave()`, `hop()`, `point(side)` and `rest()` make animations for `s.play`.
+- **Your own character.** Give the pictures of its layers: `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"] })`. All the pictures have the same size and a clear background, and each one is a layer of the character. The mouth list goes from closed to open. An avatar from pictures has the `hop()` function.
+- The blink and the breath stop while the live presentation waits at a mark.
+- `examples/avatar.js` shows the mascot.
+
+The avatar uses three functions that a script can use for its own character:
+
+- `s.voice(node, { height: [8, 60] })` makes a property of a node follow the voice: the first value is for no sound, and the second is for a loud sound.
+- `s.pulse(nodes, { height: 4 }, { every: [2, 6], seconds: 0.16 })` makes nodes do a short change and come back, again and again to the end of the scene.
+- `s.sprite(["a.png", "b.png"], options)` is a group of pictures that shows one of them. Its `frame` property is the place of that picture in the list.
 
 ## A scene in a scene
 

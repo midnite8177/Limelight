@@ -130,6 +130,8 @@ interface Animated {
   progress?: number;
   /** The blur of the node in pixels. An animation from 20 to 0 brings a node into focus. */
   blur?: number;
+  /** For a sprite: the place of the picture that shows, from zero. */
+  frame?: number;
   /** For a node with an effect: the strength of the effect, from 0 (no effect) to 1. */
   effect?: number;
   /** For a group with a clip: the center of the shape that cuts its nodes, as a distance from the position of the group. */
@@ -489,6 +491,8 @@ interface Group extends SceneNode {
   formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
+  /** Adds a sprite in this group. See the sprite function of a scene. */
+  sprite(paths: string[], options?: ImageOptions & { frame?: number }): Group;
   /** Adds an embedded scene in this group. See the embed function of a scene. */
   embed(body: (inner: Scene) => void, options?: EmbedOptions): SceneNode;
   /** Adds particles in this group. See the particles function of a scene. */
@@ -568,6 +572,12 @@ interface Scene {
   all(...animations: Animation[]): Animation;
   /** Makes one animation that runs the given animations one after the other. It does not start them: give the result to play() or stagger(). */
   sequence(...animations: Animation[]): Animation;
+  /** Makes properties of a node follow the voice. Each property has a list of two values: the value while no sentence sounds, and the value for a loud sound. s.voice(mouth, { height: [8, 60] }) opens a mouth with the loudness of each sentence that a say() call of the scene makes after this call. With no speech, the mouth opens for each word. */
+  voice(node: SceneNode, ranges: Record<string, [number, number]>): void;
+  /** Makes a node, or a list of nodes, do a short change and come back, again and again to the end of the scene: s.pulse([leftEye, rightEye], { height: 4 }, { every: [2, 6] }) is a blink. The "every" option is the time between two changes in seconds, or a list of the shortest and the longest time. The times look random, but they are a function of the seed. The "seconds" option is the duration of one change, with a default of 0.16. The pulses stop while the live presentation waits at a mark. */
+  pulse(nodes: SceneNode | SceneNode[], properties: Animated, options?: { every?: number | [number, number]; seconds?: number; easing?: Easing; seed?: number }): void;
+  /** Adds a sprite: a group of pictures that shows one of them. The frame property is the place of that picture in the list, from zero: s.play(mouth.to({ frame: 2 }, 0)). The pictures have the size options of an image. */
+  sprite(paths: string[], options?: ImageOptions & { frame?: number }): Group;
   /** Runs the body, then puts the cursor back to the time before the body. The things of the body thus run while the script continues: s.background(() => s.play(group.to({ rotationY: 360 }, 6))); s.terminal(steps); turns the group while the terminal types. Use it also for a sentence that sounds during a long animation. A scene does not end before the end of the body. A body cannot have a wait for an input, a choice, a jump or a change of the state. */
   background(body: () => void): void;
   /** Moves the cursor. */
@@ -638,6 +648,23 @@ declare module "limelight/parts" {
   function card(parent: Scene | Group, title: string, text?: string, options?: ContainerOptions & { color?: string; textWidth?: number }): Group;
   /** Adds a diagram to a scene: boxes in a grid, and arrows between them that find their own path. The animations show each box, then each arrow. */
   function diagram(s: Scene, options: { boxes: { id: string; title: string; text?: string }[]; links?: [string, string][]; columns?: number; gap?: number; x?: number; y?: number; textWidth?: number }): { boxes: Record<string, Group>; lines: SceneNode[]; animations: Animation[] };
+  /** The avatar that avatar() makes: its group, and functions that make animations for play(). */
+  interface Avatar {
+    /** The group of the avatar. An animation of the group moves the character. */
+    group: Group;
+    /** Moves the pupils of the mascot: -1 is left or up, 1 is right or down, and 0 is the center. */
+    look?(x?: number, y?: number, seconds?: number): Animation;
+    /** Lifts the right arm of the mascot and moves it from side to side. */
+    wave?(): Animation;
+    /** Makes the avatar jump up and come down. */
+    hop(pixels?: number): Animation;
+    /** Lifts an arm of the mascot to the side. The arm stays there until rest(). */
+    point?(side?: "left" | "right"): Animation;
+    /** Puts the two arms of the mascot down. */
+    rest?(): Animation;
+  }
+  /** Adds an avatar to a scene: a character whose mouth follows the voice of each say() call of the scene, and whose eyes blink. Call it before the first say() of the scene. With no pictures, the avatar is a mascot from shapes in the accent color of the theme. With the options body, mouth and eyes, it is the pictures of the author: the body is one picture, the mouth is a list of pictures from closed to open, and the eyes are a list of two pictures, open and closed. All the pictures have the same size, and each one is a layer of the character. The x and the y are the center of the avatar, and the default place is the bottom left of the frame. */
+  function avatar(s: Scene, options?: { x?: number; y?: number; height?: number; color?: string; opacity?: number; layer?: number; seed?: number; body?: string; mouth?: string[]; eyes?: string[] }): Avatar;
   /** Adds a bar chart to a scene or a container. Each animation makes one bar grow. */
   function barChart(parent: Scene | Group, data: { label: string; value: number }[], options?: ContainerOptions & { barWidth?: number }): { group: Group; animations: Animation[][] };
   /** Adds a line chart to a scene. The first animation makes the line grow, and the others show the points. */
