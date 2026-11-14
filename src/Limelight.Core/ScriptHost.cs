@@ -1406,6 +1406,8 @@ public sealed class SceneRecorder
                     // The tick continues through each wait of the scene, thus the thing that it moves is alive in the wait.
                     for (; waits > 0 && next < marks.Length && marks[next] <= Cursor + 1e-6; next++) RunWait(tick, marks[next], waits, end, step);
                 }
+                // A wait at the end of the scene can be after the time of the last frame.
+                for (; waits > 0 && next < marks.Length; next++) RunWait(tick, marks[next], waits, end, step);
             }
         // A track that got its first animation after a wait has no value for the loop of that wait. Now each
         // animation of the scene is known, thus each such track gets its value of the frame of the wait.

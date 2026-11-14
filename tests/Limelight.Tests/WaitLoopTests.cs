@@ -171,6 +171,46 @@ public class WaitLoopTests
     }
 
     [Fact]
+    public void A_wait_at_the_end_of_a_scene_that_is_between_two_frames_has_a_loop()
+    {
+        // The scene ends at 1.04 seconds, and the frames are at each 0.1 seconds.
+        var timeline = ScriptHost.Record("""
+            presentation({ width: 400, height: 200, fps: 10, background: "#000000" });
+            scene("a", s => {
+              const turner = s.rect({ x: 100, y: 100, width: 60, height: 60 });
+              let ticks = 0;
+              s.bake(time => { ticks++; turner.set({ rotation: ticks }, time); }, { waits: 4 });
+              s.wait(1.04);
+              s.waitForInput();
+            });
+            """);
+        var session = new PreviewSession(() => timeline) { SkipStill = true };
+        session.Continue();
+        for (var i = 0; i < 200 && session.Wait is null; i++) session.Advance(0.05);
+        session.Advance(1.5);
+
+        var loop = Assert.Single(timeline.Waits);
+        Assert.Equal(1.04, loop.Mark);
+        // The session waits at the mark, and the frame of the wait changes with the seconds of the wait.
+        Assert.Equal(1.5, session.Wait!.Value.Held, 3);
+        Assert.NotEqual(Frame(timeline, session.FrameTime, (1.04, 0.5)), Frame(timeline, session.FrameTime, session.Wait));
+    }
+
+    [Fact]
+    public void Each_example_with_a_character_has_a_loop_for_each_of_its_waits()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "examples");
+        foreach (var name in (string[])["avatar.js", "character.js"])
+        {
+            var timeline = ScriptHost.Record(File.ReadAllText(Path.Combine(folder, name)), folder);
+            var marks = timeline.Marks.Where(m => m.Kind is MarkKind.Hold or MarkKind.Choice).Select(m => m.Time).ToArray();
+
+            Assert.NotEmpty(marks);
+            Assert.Equal(marks, timeline.Waits.Select(wait => wait.Mark));
+        }
+    }
+
+    [Fact]
     public void A_value_of_the_waits_option_below_two_seconds_is_an_error()
     {
         var error = Assert.Throws<ScriptException>(() => Record(", { waits: 1 }"));
