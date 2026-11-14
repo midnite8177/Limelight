@@ -61,8 +61,8 @@ declare function cubicBezier(x1: number, y1: number, x2: number, y2: number): Ea
 /** Makes an easing that goes to its end in a number of equal steps, with no move between two steps: a clock hand, or a counter. */
 declare function steps(count: number): EasingCurve;
 
-/** dissolve: the two scenes change opacity. push: the new scene pushes the old scene out to the left. wipe: an edge moves from the left to the right. zoom: the old scene becomes larger and goes out. */
-type Transition = "none" | "dissolve" | "push" | "wipe" | "zoom";
+/** dissolve: the two scenes change opacity. push: the new scene pushes the old scene out to the left. wipe: an edge moves from the left to the right. zoom: the old scene becomes larger and goes out. slideUp, slideDown and slideRight: the new scene pushes the old scene out to the top, to the bottom or to the right. iris: a circle opens from the center. blur: the two scenes go out of focus while one changes into the other. pixelate: the picture becomes large blocks and changes. glitch: rows of the picture jump to the side. fadeBlack: the old scene goes to black, then the new scene comes out of the black. A transition can also be the code of a shader, which reads the two scenes and the progress: "uniform shader from; uniform shader to; uniform float progress; uniform float2 iResolution; half4 main(float2 p) { return mix(from.eval(p), to.eval(p), progress); }". */
+type Transition = "none" | "dissolve" | "push" | "wipe" | "zoom" | "slideUp" | "slideDown" | "slideRight" | "iris" | "blur" | "pixelate" | "glitch" | "fadeBlack" | (string & { shader?: true });
 
 /** The language of this run of the script, such as "de": the language option of the command, or the first language of the presentation. An empty text if the presentation has no languages. */
 declare const language: string;

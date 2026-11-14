@@ -427,6 +427,31 @@ scene("points", s => {
 - A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
 - `examples/moves.js` shows a shared title and the four transitions.
 
+## More transitions, and a transition from a shader
+
+Eight more transitions come from shaders: `slideUp`, `slideDown` and `slideRight` (the new scene pushes the old scene out), `iris` (a circle opens from the center), `blur` (the two scenes go out of focus), `pixelate` (the picture becomes large blocks), `glitch` (rows of the picture jump to the side) and `fadeBlack` (through black).
+
+A transition can also be the code of a shader of the script. The shader reads the picture of the two scenes and the part of the transition that is complete:
+
+```js
+const melt = `
+uniform shader from;
+uniform shader to;
+uniform float progress;
+uniform float2 iResolution;
+
+half4 main(float2 p) {
+  float edge = progress * (iResolution.y + 200.0) - 100.0 * (1.0 + sin(p.x * 0.02));
+  return p.y < edge ? to.eval(p) : from.eval(p);
+}`;
+
+scene("one", { transition: melt, transitionTime: 1 }, s => { /* ... */ });
+```
+
+- `from.eval(p)` and `to.eval(p)` give the color of a scene at a pixel. `progress` goes from 0 to 1, and `iResolution` is the size of the frame.
+- Code that is not correct is an error when the script runs, with the message of the shader compiler.
+- A shader transition draws the two scenes and then runs the shader for each pixel, thus it takes more time than the first four transitions. Run `limelight bench` before a live presentation.
+
 ## Notes and the presenter view
 
 ```js

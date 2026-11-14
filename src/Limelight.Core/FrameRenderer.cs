@@ -137,13 +137,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 
     private void DrawOnce(double time, double drift)
     {
-        _canvas.Clear(Color(_timeline.Background));
-        if (_timeline.BackgroundGradient.Count > 1)
-        {
-            var full = new SKRect(0, 0, _timeline.Width, _timeline.Height);
-            using var back = new SKPaint { Shader = Gradient(_timeline.BackgroundGradient, _timeline.BackgroundAngle, radial: false, full) };
-            _canvas.DrawRect(full, back);
-        }
+        DrawBackground();
         var scene = _timeline.SceneAt(time);
         if (scene is null) return;
         var part = scene.TransitionTime > 0 ? (time - scene.Start) / scene.TransitionTime : 1;
@@ -153,6 +147,47 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             DrawScene(scene, time, drift, 1);
         if (ShowCaptions && _timeline.CaptionAt(time) is { } caption) DrawCaption(caption);
         _canvas.Flush();
+    }
+
+    private void DrawBackground()
+    {
+        _canvas.Clear(Color(_timeline.Background));
+        if (_timeline.BackgroundGradient.Count <= 1) return;
+        var full = new SKRect(0, 0, _timeline.Width, _timeline.Height);
+        using var back = new SKPaint { Shader = Gradient(_timeline.BackgroundGradient, _timeline.BackgroundAngle, radial: false, full) };
+        _canvas.DrawRect(full, back);
+    }
+
+    /// <summary>
+    /// Draws a transition that a shader makes from the pictures of the two scenes. Each scene draws on the
+    /// background as a full frame, then the shader gives the color of each pixel of the frame.
+    /// </summary>
+    private void DrawShaderTransition(Scene before, Scene scene, double last, double time, double drift, float part, string code)
+    {
+        var effect = ShaderTransitions.Compile(code);
+        DrawScene(before, last, drift, 1);
+        _canvas.Flush();
+        using var first = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+        DrawBackground();
+        DrawScene(scene, time, drift, 1);
+        _canvas.Flush();
+        using var second = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+        using var from = first.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling);
+        using var to = second.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling);
+        using var uniforms = new SKRuntimeEffectUniforms(effect);
+        if (effect.Uniforms.Contains(ShaderTransitions.Progress)) uniforms[ShaderTransitions.Progress] = part;
+        if (effect.Uniforms.Contains(ShaderTransitions.Resolution)) uniforms[ShaderTransitions.Resolution] = new[] { (float)_timeline.Width, _timeline.Height };
+        using var children = new SKRuntimeEffectChildren(effect);
+        children[ShaderTransitions.From] = from;
+        children[ShaderTransitions.To] = to;
+        using var shader = effect.ToShader(uniforms, children);
+        using var fill = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Src };
+        _canvas.Save();
+        _canvas.ResetMatrix();
+        _canvas.DrawRect(0, 0, _timeline.Width, _timeline.Height, fill);
+        _canvas.Restore();
     }
 
     /// <summary>The matrix of the canvas at the start of the scene that draws now. A transition moves or scales a scene with it.</summary>
@@ -194,6 +229,11 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         var last = Math.Max(before.Start, before.End - 1.0 / _timeline.Fps);
         float width = _timeline.Width, height = _timeline.Height, done = (float)part;
+        if (ShaderTransitions.CodeOf(scene.Transition) is { } code)
+        {
+            DrawShaderTransition(before, scene, last, time, drift, done, code);
+            return;
+        }
         switch (scene.Transition)
         {
             case "push":

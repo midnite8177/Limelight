@@ -436,9 +436,15 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     {
         var name = ScriptHost.Text(options, "transition", fallback);
         if (name == "none") return "";
-        return name.Length == 0 || Scene.Transitions.Contains(name)
+        // A transition that is shader code must compile, thus a fault in it shows when the script runs.
+        if (ShaderTransitions.IsCode(name))
+        {
+            ShaderTransitions.Compile(name);
+            return name;
+        }
+        return name.Length == 0 || Scene.Transitions.Contains(name) || ShaderTransitions.Names.Contains(name)
             ? name
-            : throw new ScriptException($"The transition \"{name}\" does not exist. Use none, {string.Join(", ", Scene.Transitions)}.");
+            : throw new ScriptException($"The transition \"{name}\" does not exist. Use none, {string.Join(", ", Scene.Transitions.Concat(ShaderTransitions.Names))}, or the code of a shader.");
     }
 
     public SceneRecorder StartScene(string name, JsValue? options, int line)

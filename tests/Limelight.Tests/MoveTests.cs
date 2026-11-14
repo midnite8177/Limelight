@@ -112,7 +112,7 @@ public class MoveTests
     {
         var error = Assert.Throws<ScriptException>(() => Record("scene('a', { transition: 'spin' }, s => { s.wait(1); });"));
 
-        Assert.Contains("The transition \"spin\" does not exist. Use none, dissolve, push, wipe, zoom.", error.Message);
+        Assert.Contains("The transition \"spin\" does not exist. Use none, dissolve, push, wipe, zoom, slideUp, slideDown, slideRight, iris, blur, pixelate, glitch, fadeBlack, or the code of a shader.", error.Message);
     }
 
     [Fact]

@@ -9,6 +9,7 @@
 - **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container.
 - **Part of a text.** One letter, one word or one line of a text that the script divided with split(). Each part is a text node in one group. Avoid: character animator, glyph.
+- **Shader transition.** A transition that a shader draws from the pictures of two scenes.
 - **Rich text.** A text with marks for bold words, code words and words in a color. A text node reads the marks.
 - **Clip.** The shape that cuts the nodes of a group. Only the parts in the shape show. Avoid: mask, matte, crop.
 - **Blend mode.** The way the colors of a node mix with the picture below it, such as add, screen and multiply.
