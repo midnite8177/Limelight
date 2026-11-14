@@ -9,7 +9,7 @@
 //                                Visualization Studio, svs.gsfc.nasa.gov/5570, as parts with a smaller size
 //   launch-wide.mp4, launch.mp4, "Artemis I Isolated Launch Views", NASA, images.nasa.gov, the video
 //   flame.mp4                    KSC-20221116-MH-AJN01-0001-Artemis_I_Isolated_Launch_Views-3314595, as parts
-//   ../spin.json                 a small Lottie file that a person wrote
+//   business-chart.json          "Business chart" by nanoagency, a Lottie animation. A video that uses it must give this credit.
 //   presenter.png, overview.png  limelight frame examples/hello.js --at 2 --presenter
 //                                limelight frame examples/parts.js --overview  (each scaled to a width of 1120)
 import { barChart } from "limelight/parts";
@@ -381,7 +381,7 @@ scene("effects", { title: "A clip, effects and rich text", transition: "glitch" 
   const rich = s.text("One text has **bold** words, `code`, and a [color](#b7f04a).", { x: 1310, y: 540, size: 44, width: 860, fill: C.text, opacity: 0 });
 
   const inside = s.embed(mini, { x: 1090, y: 760, width: 520, radius: 20, stroke: C.blue, strokeWidth: 3, background: C.dark, rotationY: -28, loop: true, opacity: 0 });
-  const spin = s.lottie("assets/spin.json", { x: 1600, y: 760, width: 250, loop: true, opacity: 0 });
+  const spin = s.lottie(assets + "business-chart.json", { x: 1590, y: 750, width: 460, loop: true, opacity: 0 });
 
   s.wait(0.5);
   s.say("A clip shows a picture from behind an edge.", () => s.play(view.to({ clipWidth: 700 }, 1.2)));
@@ -656,7 +656,7 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   const line = s.split("Write the script. Get the show.", { x: 960, y: 400, size: 68, bold: true, fill: C.text, by: "word" });
   // A launch in a small frame. The engines start a moment after the scene does.
   const launch = s.video(assets + "launch-wide.mp4", { x: 960, y: 690, width: 640, height: 360, radius: 24, stroke: C.lime, strokeWidth: 4, shadow: { y: 18, blur: 44 }, opacity: 0, scale: 0.85 });
-  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and of the launch: NASA. Icons: Lucide. Voice: Kokoro.',
+  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and of the launch: NASA. Animation: Business chart by nanoagency. Icons: Lucide. Voice: Kokoro.',
     { x: 960, y: 975, size: 26, lineHeight: 1.5, fill: C.dim, opacity: 0 });
 
   s.play(launch.to({ opacity: 1, scale: 1 }, 0.8, "easeOutCubic"));
@@ -668,6 +668,6 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
     s.play(line.in({ y: 40, opacity: 0, scale: 0.6 }, { each: 0.09, easing: "spring" }));
   });
   s.play(show(credit, 0.6));
-  s.wait(5);
+  s.wait(7);
   s.waitForInput();
 });
