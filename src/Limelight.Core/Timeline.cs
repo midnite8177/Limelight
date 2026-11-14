@@ -121,6 +121,9 @@ public sealed class Node
     /// <summary>The value of the fill option for a node that has only an outline.</summary>
     public const string NoFill = "none";
 
+    /// <summary>True if a name is the name of a property that each node has and that an animation changes.</summary>
+    public static bool Is(string name) => name is X or Y or Z or Opacity or Scale or Rotation or RotationX or RotationY or Blur or Layer or Reveal;
+
     public required NodeKind Kind { get; init; }
 
     /// <summary>
@@ -213,6 +216,12 @@ public sealed class Node
 
     /// <summary>True if a text node with no font file uses the monospace typeface, for code.</summary>
     public bool Mono { get; init; }
+
+    /// <summary>
+    /// True for a text node that is one letter, one word or one line of a text that the script divided into parts.
+    /// The group of the parts holds the full text.
+    /// </summary>
+    public bool Part { get; set; }
 
     /// <summary>
     /// The side of a text node that is at its position. With left, x is the left edge of each line. With right, x is

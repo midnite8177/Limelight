@@ -181,6 +181,8 @@ public static class Checker
         for (var a = 0; a < texts.Length; a++)
             for (var b = a + 1; b < texts.Length; b++)
             {
+                // The parts of one text are side by side as the letters of a text are, thus they are not two texts.
+                if (texts[a].Node.Part && texts[b].Node.Part && ReferenceEquals(texts[a].Node.Parent, texts[b].Node.Parent)) continue;
                 var both = SKRect.Intersect(texts[a].Bounds, texts[b].Bounds);
                 if (both.IsEmpty) continue;
                 var smaller = Math.Min(texts[a].Bounds.Width * texts[a].Bounds.Height, texts[b].Bounds.Width * texts[b].Bounds.Height);

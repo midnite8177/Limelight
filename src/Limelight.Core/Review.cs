@@ -45,7 +45,8 @@ public static class Review
         {
             var scene = timeline.Scenes[i];
             var duration = scene.End - scene.Start;
-            var texts = scene.Nodes.Where(n => n.Kind == NodeKind.Text && n.Text.Trim().Length > 0 && n.Only != NodeOnly.Live).ToArray();
+            // A text that the script divided into parts is one text: its group holds the full text.
+            var texts = scene.Nodes.Where(n => (n.Kind == NodeKind.Text && !n.Part || n.Kind == NodeKind.Group) && n.Text.Trim().Length > 0 && n.Only != NodeOnly.Live).ToArray();
             var words = texts.Sum(n => Words(n.Text));
             var marks = timeline.Marks.Where(m => m.Time > scene.Start && m.Time <= scene.End).OrderBy(m => m.Time).ToArray();
             var captions = timeline.Captions.Where(c => c.Start >= scene.Start && c.Start < scene.End).ToArray();

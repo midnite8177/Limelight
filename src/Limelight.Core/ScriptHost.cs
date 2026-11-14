@@ -758,6 +758,111 @@ public sealed class SceneRecorder
     internal NodeHandle Text(Node? parent, string text, JsValue? options) => Add(NodeKind.Text, text, options, parent: parent);
 
     /// <summary>
+    /// Adds a text as a group of parts: one text node for each letter, each word or each line. The parts are at the
+    /// places that the letters of one text node have, thus the picture is the same, and each part has its own animation.
+    /// </summary>
+    public PartsHandle Split(string text, JsValue? options = null) => Split(null, text, options);
+
+    private static readonly string[] PartOptions = ["size", "fill", "bold", "font", "mono", "shadow", "gradient", "gradientAngle", "radial"];
+    private static readonly string[] TextOnlyOptions = [.. PartOptions, "by", "align", "width", "lineHeight", "spans"];
+
+    internal PartsHandle Split(Node? parent, string text, JsValue? options)
+    {
+        var by = ScriptHost.Text(options, "by", "letter");
+        if (by is not ("letter" or "word" or "line")) throw new ScriptException($"The \"by\" option of split() is \"{by}\". Use letter, word or line.");
+        var align = ScriptHost.Text(options, "align", "center");
+        if (align is not ("left" or "center" or "right")) throw new ScriptException($"The align option of split() is \"{align}\". Use left, center or right.");
+        double size = ScriptHost.Number(options, "size", 48), lineHeight = ScriptHost.Number(options, "lineHeight", 1.25), wrap = ScriptHost.Number(options, "width", 0);
+
+        // The group has the options of a node, and each part has the options of a text.
+        var place = new JsObject(_recorder.Engine);
+        var look = new JsObject(_recorder.Engine);
+        if (options is not null && options.IsObject())
+            foreach (var (key, value) in options.AsObject().GetOwnProperties())
+                if (PartOptions.Contains(key.ToString())) look.Set(key, value.Value);
+                else if (!TextOnlyOptions.Contains(key.ToString())) place.Set(key, value.Value);
+        var group = Add(NodeKind.Group, text, place, parent: parent).Node;
+
+        using var font = Fonts.For(new Node
+        {
+            Kind = NodeKind.Text, Size = size, Bold = ScriptHost.Flag(options, "bold", false), Mono = ScriptHost.Flag(options, "mono", false),
+            Font = ScriptHost.Text(options, "font", "") is { Length: > 0 } file ? _recorder.AssetPath(file) : "",
+        });
+        var lines = text.Replace("\r\n", "\n").Split('\n').SelectMany(line => Wrap(line, wrap, font)).ToArray();
+        var parts = new List<NodeHandle>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var width = font.MeasureText(line);
+            var left = align switch { "left" => 0, "right" => -width, _ => -width / 2 };
+            var y = (i - (lines.Length - 1) / 2.0) * size * lineHeight;
+            foreach (var (start, length) in Pieces(line, by))
+            {
+                // The place of a part comes from the width of the text before it, thus the parts keep the spaces
+                // between the letters that the typeface gives.
+                var before = font.MeasureText(line[..start]);
+                var own = font.MeasureText(line.Substring(start, length));
+                var settings = new JsObject(_recorder.Engine);
+                foreach (var (key, value) in look.GetOwnProperties()) settings.Set(key, value.Value);
+                settings.Set("x", left + before + own / 2);
+                settings.Set("y", y);
+                var part = Add(NodeKind.Text, line.Substring(start, length), settings, parent: group);
+                part.Node.Part = true;
+                parts.Add(part);
+            }
+        }
+        return new PartsHandle(this, group, _recorder.Engine, parts);
+    }
+
+    /// <summary>The lines of one line of text that is not wider than a width. A width of zero gives the line as it is.</summary>
+    private static IEnumerable<string> Wrap(string line, double width, SKFont font)
+    {
+        if (width <= 0 || font.MeasureText(line) <= width) return [line];
+        var lines = new List<string>();
+        var current = "";
+        foreach (var word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var longer = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && font.MeasureText(longer) > width)
+            {
+                lines.Add(current);
+                current = word;
+            }
+            else current = longer;
+        }
+        if (current.Length > 0) lines.Add(current);
+        return lines;
+    }
+
+    /// <summary>The start and the length of each part of a line: the line, each word, or each letter that is not a space.</summary>
+    private static IEnumerable<(int Start, int Length)> Pieces(string line, string by)
+    {
+        if (by == "line")
+        {
+            if (line.Trim().Length > 0) yield return (0, line.Length);
+            yield break;
+        }
+        if (by == "word")
+        {
+            for (var i = 0; i < line.Length;)
+            {
+                while (i < line.Length && line[i] == ' ') i++;
+                var start = i;
+                while (i < line.Length && line[i] != ' ') i++;
+                if (i > start) yield return (start, i - start);
+            }
+            yield break;
+        }
+        // A letter can be more than one character, such as a letter with a mark or an emoji.
+        var letters = System.Globalization.StringInfo.ParseCombiningCharacters(line);
+        for (var i = 0; i < letters.Length; i++)
+        {
+            var length = (i + 1 < letters.Length ? letters[i + 1] : line.Length) - letters[i];
+            if (!string.IsNullOrWhiteSpace(line.Substring(letters[i], length))) yield return (letters[i], length);
+        }
+    }
+
+    /// <summary>
     /// Adds code that changes from one version to the next. Each line is its own node, thus a line that is in two
     /// versions moves to its new place while the removed lines fade out and the new lines fade in.
     /// </summary>
@@ -1586,6 +1691,38 @@ public class NodeHandle
     }
 
     /// <summary>Makes an animation that changes the given properties to new values during the duration.</summary>
+    /// <summary>
+    /// Makes an animation that starts at the given values and ends at the values that the node has now. The node
+    /// shows the given values from the start of its scene, if no earlier animation changed them.
+    /// </summary>
+    public Animation From(JsValue properties, double duration = 0.5, string easing = "easeOutCubic")
+    {
+        if (!properties.IsObject()) throw new ScriptException("from() needs an object of properties, for example { opacity: 0, y: 600 }.");
+        if (duration < 0) throw new ScriptException("from() needs a duration of zero or more.");
+        Easing.Named(easing);
+        var starts = new Dictionary<string, double>();
+        foreach (var (key, value) in properties.AsObject().GetOwnProperties())
+        {
+            var name = Property(key.ToString());
+            if (!_node.Tracks.ContainsKey(name) || Node.ColorTracks.Contains(name))
+                throw new ScriptException($"The property \"{name}\" of this node cannot start from a value. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !Node.ColorTracks.Contains(k)))}.");
+            starts[name] = TypeConverter.ToNumber(value.Value);
+        }
+        return From(starts, duration, easing);
+    }
+
+    internal Animation From(Dictionary<string, double> starts, double duration, string easing) => new(duration, start =>
+    {
+        foreach (var (name, from) in starts)
+        {
+            var end = _node.Latest[name];
+            // A track with no animation gets the value as its first value, thus the node has it before the animation.
+            if (_node.Tracks[name].Segments.Count == 0) _node.Tracks[name] = new Track(from);
+            else _node.Tracks[name].Add(new Segment(start, start, end, from, "linear"));
+            _node.Tracks[name].Add(new Segment(start, start + duration, from, end, easing));
+        }
+    });
+
     public Animation To(JsValue properties, double duration = 0, string easing = "easeInOutCubic")
     {
         if (!properties.IsObject()) throw new ScriptException("to() needs an object of properties, for example { opacity: 1 }.");
@@ -1610,15 +1747,17 @@ public class NodeHandle
                 throw new ScriptException($"The property \"{name}\" of this node cannot change with time. Use {string.Join(", ", names)}.");
             targets[name] = TypeConverter.ToNumber(value.Value);
         }
-        return new Animation(duration, start =>
-        {
-            foreach (var (name, target) in targets)
-            {
-                _node.Tracks[name].Add(new Segment(start, start + duration, _node.Latest[name], target, easing));
-                _node.Latest[name] = target;
-            }
-        });
+        return ToValues(targets, duration, easing);
     }
+
+    internal Animation ToValues(Dictionary<string, double> targets, double duration, string easing) => new(duration, start =>
+    {
+        foreach (var (name, target) in targets)
+        {
+            _node.Tracks[name].Add(new Segment(start, start + duration, _node.Latest[name], target, easing));
+            _node.Latest[name] = target;
+        }
+    });
 }
 
 /// <summary>
@@ -1797,6 +1936,8 @@ public sealed class GroupHandle : NodeHandle
 
     public GroupHandle Terminal(JsValue session, JsValue? options = null) => _scene.Terminal(Node, session, options);
 
+    public PartsHandle Split(string text, JsValue? options = null) => _scene.Split(Node, text, options);
+
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 
     public NodeHandle Image(string path, JsValue? options = null) => _scene.Image(Node, path, options);
@@ -1810,6 +1951,75 @@ public sealed class GroupHandle : NodeHandle
     public GroupHandle Column(JsValue? options = null, JsValue? body = null) => _scene.Container("column", Node, options, body);
 
     public GroupHandle Grid(JsValue? options = null, JsValue? body = null) => _scene.Container("grid", Node, options, body);
+}
+
+/// <summary>A text that the script divided into parts. It is a group, and each part is a text node.</summary>
+public sealed class PartsHandle : NodeHandle
+{
+    private readonly IReadOnlyList<NodeHandle> _parts;
+    private readonly Engine _owner;
+
+    internal PartsHandle(SceneRecorder scene, Node node, Engine engine, IReadOnlyList<NodeHandle> parts) : base(node, scene, engine)
+    {
+        _parts = parts;
+        _owner = engine;
+    }
+
+    /// <summary>The parts, in the sequence of the text.</summary>
+    public JsValue Parts => JsValue.FromObject(_owner, _parts.ToArray());
+
+    /// <summary>
+    /// Makes an animation that brings each part in, one after the other. Each part starts at the given values and
+    /// ends at its own values. The x and the y are distances from the place of the part.
+    /// </summary>
+    public Animation In(JsValue? from = null, JsValue? options = null) => Each(from, options, arrive: true);
+
+    /// <summary>
+    /// Makes an animation that sends each part out, one after the other. Each part ends at the given values. The x
+    /// and the y are distances from the place of the part.
+    /// </summary>
+    public Animation Out(JsValue? to = null, JsValue? options = null) => Each(to, options, arrive: false);
+
+    private Animation Each(JsValue? values, JsValue? options, bool arrive)
+    {
+        var name = arrive ? "in" : "out";
+        double each = ScriptHost.Number(options, "each", 0.04), seconds = ScriptHost.Number(options, "seconds", 0.5);
+        var easing = ScriptHost.Text(options, "easing", arrive ? "easeOutCubic" : "easeInCubic");
+        var order = ScriptHost.Text(options, "order", "start");
+        if (each < 0 || seconds < 0) throw new ScriptException($"{name}() needs an \"each\" time and a \"seconds\" time of zero or more.");
+        Easing.Named(easing);
+        var count = _parts.Count;
+        // The place of each part in the sequence of the starts.
+        Func<int, double> rank = order switch
+        {
+            "start" => i => i,
+            "end" => i => count - 1 - i,
+            "center" => i => Math.Abs(i - (count - 1) / 2.0),
+            "edges" => i => (count - 1) / 2.0 - Math.Abs(i - (count - 1) / 2.0),
+            "random" => i => (i * 7919 + 13) % Math.Max(1, count),
+            _ => throw new ScriptException($"The order \"{order}\" of {name}() does not exist. Use start, end, center, edges or random."),
+        };
+        var given = new Dictionary<string, double>();
+        if (values is not null && values.IsObject())
+            foreach (var (key, value) in values.AsObject().GetOwnProperties()) given[key.ToString()] = TypeConverter.ToNumber(value.Value);
+        if (given.Count == 0) given[Node.Opacity] = 0;
+        foreach (var key in given.Keys)
+            if (key is "layer" or "width" or "height" or "progress" || !Node.Is(key))
+                throw new ScriptException($"The property \"{key}\" of {name}() cannot change for a part. Use x, y, z, opacity, scale, rotation, rotationX, rotationY, blur or reveal.");
+
+        var animations = _parts.Select((part, i) =>
+        {
+            var targets = given.ToDictionary(p => p.Key, p => p.Key is Node.X or Node.Y ? part.Node.Tracks[p.Key].Initial + p.Value : p.Value);
+            var delay = rank(i) * each;
+            var animation = arrive ? part.From(targets, seconds, easing) : part.ToValues(targets, seconds, easing);
+            return (Animation: animation, Delay: delay);
+        }).ToArray();
+        var total = animations.Length == 0 ? 0 : animations.Max(a => a.Delay) + seconds;
+        return new Animation(total, start =>
+        {
+            foreach (var (animation, delay) in animations) animation.Apply(start + delay);
+        });
+    }
 }
 
 public sealed class Animation

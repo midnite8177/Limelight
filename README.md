@@ -326,6 +326,26 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
+## The letters and the words of a text
+
+`s.split(text, options)` adds a text as a group of parts: one text node for each letter, each word or each line. The picture is the picture of `s.text()` with the same options, and each part has its own animation.
+
+```js
+const title = s.split("Limelight", { x: 960, y: 400, size: 200, bold: true });
+s.play(title.in({ y: 80, opacity: 0, scale: 0.5 }, { each: 0.05, easing: "spring" }));
+s.wait(2);
+s.play(title.out({ y: -60, opacity: 0 }, { order: "center" }));
+```
+
+- `by: "word"` or `by: "line"` makes one part for each word or each line. The default is one part for each letter.
+- `title.in(from, options)` brings each part in, one after the other. Each part starts at the given values and ends at its own values. The `x` and the `y` are distances from the place of the part. The parts are not visible before the animation, thus the text needs no `opacity: 0`.
+- `title.out(to, options)` sends each part out.
+- The options are `each` (the time between two starts, 0.04 seconds), `seconds` (the duration for one part, 0.5), `easing`, and `order`: `start`, `end`, `center`, `edges` or `random`.
+- `title.parts` is the list of the parts. Each one is a text node: `s.stagger(0.1, ...title.parts.map(part => part.to({ fill: "#b7f04a" }, 0.3)))`.
+- The group is a node, thus `title.to({ rotation: 5 }, 1)` turns all the parts as one. A group has the function also: `g.split(text, options)`.
+- A text of parts accepts the `width`, `align` and `lineHeight` options of a text. It has no spans.
+- `node.from(properties, seconds, easing)` works for each node: the animation starts at the given values and ends at the values that the node has. `s.play(box.from({ y: 1200, opacity: 0 }, 0.6))` brings a box in from below the frame.
+
 ## Moves between scenes
 
 ```js

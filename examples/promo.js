@@ -56,7 +56,9 @@ const page = (s, number, title) => {
   s.text("Limelight", { id: "logo", x: 1740, y: 96, size: 44, bold: true, fill: C.lime, fixed: true });
   if (!title) return;
   s.text(number, { x: 120, y: 84, size: 30, bold: true, align: "left", fill: C.lime, fixed: true });
-  s.text(title, { x: 120, y: 150, size: 72, bold: true, align: "left", fill: C.text, fixed: true });
+  // The words of the heading come in one after the other, while the scene continues.
+  const heading = s.split(title, { x: 120, y: 150, size: 72, bold: true, align: "left", fill: C.text, fixed: true, by: "word" });
+  s.background(() => s.play(heading.in({ y: 36, opacity: 0 }, { each: 0.08, seconds: 0.45 })));
 };
 
 const panel = (parent, width, height, options = {}) =>
@@ -127,7 +129,7 @@ scene("hook", { title: "This video is a script" }, s => {
   const code = s.code(source, { x: 280, y: 520, size: 36, fill: C.code, reveal: 0 });
   const glow = { y: 8, blur: 40, opacity: 0.9 };
   const title = s.text("Limelight", { id: "logo", x: 960, y: 450, size: 240, bold: true, fill: C.lime, opacity: 0, scale: 0, shadow: glow });
-  const line = s.text("Presentations and videos from a script.", { x: 960, y: 660, size: 60, bold: true, fill: C.text, opacity: 0, shadow: glow });
+  const line = s.split("Presentations and videos from a script.", { x: 960, y: 660, size: 60, bold: true, fill: C.text, shadow: glow, by: "word" });
 
   s.wait(0.8);
   s.play(back.to({ opacity: 0.72 }, 0.5));
@@ -136,7 +138,7 @@ scene("hook", { title: "This video is a script" }, s => {
   s.say("Its name is Limelight.", () => {
     sound(s, "whoosh");
     s.play(hide(back, 0.3), hide(code, 0.3), earth.to({ opacity: 0.55 }, 0.7), title.to({ opacity: 1, scale: 1 }, 0.7, "spring"));
-    s.play(show(line, 0.5));
+    s.play(line.in({ y: 40, opacity: 0 }, { each: 0.07 }));
   });
   s.wait(1.2);
   s.waitForInput();
@@ -599,7 +601,7 @@ scene("engine", { title: "Under the hood" }, s => {
 scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   s.shader(waves);
   s.text("Limelight", { id: "logo", x: 960, y: 230, size: 220, bold: true, fill: C.lime });
-  const line = s.text("Write the script. Get the show.", { x: 960, y: 400, size: 68, bold: true, fill: C.text, opacity: 0 });
+  const line = s.split("Write the script. Get the show.", { x: 960, y: 400, size: 68, bold: true, fill: C.text, by: "word" });
   // A launch in a small frame. The engines start a moment after the scene does.
   const launch = s.video(assets + "launch-wide.mp4", { x: 960, y: 690, width: 640, height: 360, radius: 24, stroke: C.lime, strokeWidth: 4, shadow: { y: 18, blur: 44 }, opacity: 0, scale: 0.85 });
   const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and of the launch: NASA. Icons: Lucide. Voice: Kokoro.',
@@ -609,7 +611,7 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   s.say("Limelight. Write the script. Get the show.", () => {
     s.wait(0.7);
     sound(s, "whoosh");
-    s.play(line.to({ opacity: 1 }, 0.6));
+    s.play(line.in({ y: 40, opacity: 0, scale: 0.6 }, { each: 0.09, easing: "spring" }));
   });
   s.play(show(credit, 0.6));
   s.wait(5);

@@ -8,6 +8,7 @@
 - **Container.** A group that places its nodes: a row, a column or a grid. The layout runs one time, when the script made the nodes. Avoid: stack, flexbox.
 - **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container.
+- **Part of a text.** One letter, one word or one line of a text that the script divided with split(). Each part is a text node in one group. Avoid: character animator, glyph.
 - **Layer.** A number of a node that sets its place in the draw sequence. A node with a larger layer draws above a node with a smaller layer. The default is 0. Avoid: z-order, z-index, depth.
 - **Draw sequence.** The sequence in which a scene or a group draws its nodes: by the layer first, then by the sequence of the script.
 - **Perspective.** The distance from the viewer to the plane of the frame. It sets how much larger a near node is than a far node.

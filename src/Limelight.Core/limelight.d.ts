@@ -260,6 +260,8 @@ interface Animation {
 interface SceneNode {
   /** Makes an animation that changes the properties to new values. The default easing is easeInOutCubic. */
   to(properties: AnimationTarget, seconds?: number, easing?: Easing): Animation;
+  /** Makes an animation that starts at the given values and ends at the values that the node has now: s.play(box.from({ y: 1200, opacity: 0 }, 0.6)). The node shows the given values from the start of its scene, thus the script makes the node at its end place and needs no opacity of 0. The default duration is 0.5 seconds, and the default easing is easeOutCubic. */
+  from(properties: Animated, seconds?: number, easing?: Easing): Animation;
   /** Makes an animation that moves the node along a smooth curve: from its position through each point, in the sequence of the list. The node has the same speed on all of the curve, and the easing changes that speed. The default duration is 1 second. */
   along(points: { x: number; y: number }[], seconds?: number, easing?: Easing): Animation;
   /** The box of the node in the space of its parent, for the position that the node has when the script calls this. A rectangle with the same parent that gets this object covers the node. */
@@ -280,6 +282,33 @@ interface Box {
 interface CodeChange extends SceneNode {
   /** Makes the animation from the current version to the next version. A line that is in the two versions moves to its new place. The other lines of the current version fade out, and the new lines fade in with a mark behind them. */
   next(seconds?: number): Animation;
+}
+
+/** The options of the in and the out animation of the parts of a text. */
+interface PartsOptions {
+  /** The time between the starts of two parts, in seconds. The default is 0.04. */
+  each?: number;
+  /** The duration of the animation of one part, in seconds. The default is 0.5. */
+  seconds?: number;
+  easing?: Easing;
+  /** The sequence of the starts: from the first part ("start", the default), from the last part ("end"), from the center, from the two edges, or with no pattern ("random"). */
+  order?: "start" | "end" | "center" | "edges" | "random";
+}
+
+/** A text that split() divided into parts. It is a group, thus an animation moves and turns all the parts as one. */
+interface TextParts extends SceneNode {
+  /** The parts, in the sequence of the text. Each part is a text node with its own animations. */
+  parts: TextNode[];
+  /** Makes an animation that brings each part in, one after the other: s.play(title.in({ y: 60, opacity: 0 }, { each: 0.05, easing: "spring" })). Each part starts at the given values and ends at its own values. The x and the y are distances from the place of the part. With no values, the parts fade in. */
+  in(from?: Animated, options?: PartsOptions): Animation;
+  /** Makes an animation that sends each part out, one after the other. Each part ends at the given values. The x and the y are distances from the place of the part. With no values, the parts fade out. */
+  out(to?: Animated, options?: PartsOptions): Animation;
+}
+
+/** The options of split(): the options of a text, and the kind of the parts. A text of parts has no spans. */
+interface SplitOptions extends TextOptions {
+  /** One part for each letter (the default), each word or each line. */
+  by?: "letter" | "word" | "line";
 }
 
 /** A text node. */
@@ -340,6 +369,8 @@ interface TerminalOptions extends NodeOptions {
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
   text(text: string, options?: TextOptions): TextNode;
+  /** Adds a text as parts in this group. See the split function of a scene. */
+  split(text: string, options?: SplitOptions): TextParts;
   /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
   code(code: string, options?: CodeOptions): TextNode;
   /** Adds code that changes: codeChange([before, after]). The x is the left edge of the code, and the first version is centered on the y. The mark is the color behind each new line, and "none" gives no mark. */
@@ -375,6 +406,8 @@ interface Scene {
   /** The camera of the scene: s.play(s.camera.to({ x: 400, y: 300, zoom: 2 }, 1)). A node with fixed: true does not follow it. */
   camera: Camera;
   text(text: string, options?: TextOptions): TextNode;
+  /** Adds a text as a group of parts: one text node for each letter, each word or each line. The picture is the picture of text() with the same options. Each part has its own animation, thus the letters of a title come in one after the other: const title = s.split("Limelight", { x: 960, y: 400, size: 200, bold: true }); s.play(title.in({ y: 80, opacity: 0, scale: 0.5 }, { each: 0.05, easing: "spring" })). */
+  split(text: string, options?: SplitOptions): TextParts;
   /** Adds code with syntax colors. The fill is the color of the names and the punctuation. */
   code(code: string, options?: CodeOptions): TextNode;
   /** Adds code that changes: codeChange([before, after]). The x is the left edge of the code, and the first version is centered on the y. The mark is the color behind each new line, and "none" gives no mark. */
