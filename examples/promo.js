@@ -7,9 +7,9 @@
 //   whoosh.m4a, pop.m4a          sounds from the lavfi sources of ffmpeg
 //   earth-wide.mp4, earth.mp4    "Spinning Earth with clouds, atmosphere, and night lights", NASA's Scientific
 //                                Visualization Studio, svs.gsfc.nasa.gov/5570, as parts with a smaller size
-//   sun.mp4                      "Four Days of Solar Dynamics in 16 Minutes", NASA's Scientific Visualization
-//                                Studio and the Solar Dynamics Observatory, svs.gsfc.nasa.gov/5649, as a part
-//   stars.mp4                    three seconds of assets/space.mp4, as a square of 360 pixels
+//   aurora-wide.mp4, aurora.mp4  "ISS Timelapse: Aurora Australis", NASA, svs.gsfc.nasa.gov/30179, as parts
+//   ocean.mp4                    "Perpetual Ocean", NASA's Scientific Visualization Studio,
+//                                svs.gsfc.nasa.gov/3827, as a part
 //   presenter.png, overview.png  limelight frame examples/hello.js --at 2 --presenter
 //                                limelight frame examples/parts.js --overview  (each scaled to a width of 1120)
 import { barChart } from "limelight/parts";
@@ -239,7 +239,7 @@ scene("motion", { title: "Each property is a track" }, s => {
     { z: half }, { z: -half, rotationY: 180 }, { x: half, rotationY: 90 },
     { x: -half, rotationY: -90 }, { y: -half, rotationX: 90 }, { y: half, rotationX: -90 },
   ];
-  faces.forEach((face, i) => cube.video(assets + ["earth", "sun", "stars"][i % 3] + ".mp4",
+  faces.forEach((face, i) => cube.video(assets + ["earth", "aurora", "ocean"][i % 3] + ".mp4",
     { ...face, width: size, height: size, loop: true, ambient: true, stroke: C.lime, strokeWidth: 4 }));
   s.text("s.video(), z, rotationY", { x: 960, y: 640, size: 34, mono: true, fill: C.dim });
 
@@ -595,15 +595,15 @@ scene("engine", { title: "Under the hood" }, s => {
 
 // ---------------------------------------------------------------------------------------------------------------
 scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
-  // The Sun, as a disc behind the name.
+  // A flight above the aurora, from the space station.
   s.rect({ x: 960, y: 540, width: 1920, height: 1080, fill: "#000000" });
-  const sun = s.video(assets + "sun.mp4", { x: 960, y: 470, width: 860, height: 860, radius: 430, loop: true, ambient: true, opacity: 0, scale: 0.8 });
+  const sky = s.video(assets + "aurora-wide.mp4", { x: 960, y: 540, width: 1920, loop: true, ambient: true, opacity: 0 });
   const glow = { y: 8, blur: 40, opacity: 0.95 };
   s.text("Limelight", { id: "logo", x: 960, y: 420, size: 240, bold: true, fill: C.lime, shadow: glow });
   const line = s.text("Write the script. Get the show.", { x: 960, y: 630, size: 68, bold: true, fill: C.text, opacity: 0, shadow: glow });
-  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and the Sun: NASA\'s Scientific Visualization Studio. Icons: Lucide. Voice: Kokoro.',
+  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth, the aurora and the ocean: NASA. Icons: Lucide. Voice: Kokoro.',
     { x: 960, y: 960, size: 26, lineHeight: 1.5, fill: C.dim, opacity: 0 });
-  s.play(sun.to({ opacity: 0.6, scale: 1 }, 1.6, "easeOutCubic"));
+  s.play(sky.to({ opacity: 0.6 }, 1.6, "easeOutCubic"));
 
   s.wait(0.8);
   s.say("Limelight. Write the script. Get the show.", () => {
