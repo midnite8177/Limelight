@@ -44,7 +44,7 @@ public abstract class NodeType
     private static readonly (string Name, double Initial)[] Common =
     [
         (Node.X, 0), (Node.Y, 0), (Node.Opacity, 1), (Node.Scale, 1), (Node.Rotation, 0),
-        (Node.Z, 0), (Node.RotationX, 0), (Node.RotationY, 0), (Node.Blur, 0),
+        (Node.Z, 0), (Node.RotationX, 0), (Node.RotationY, 0), (Node.Blur, 0), (Node.Layer, 0),
     ];
 
     private static readonly (string Name, double Initial)[] Size =

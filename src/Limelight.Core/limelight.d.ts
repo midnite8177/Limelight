@@ -93,6 +93,8 @@ interface Animated {
   rotation?: number;
   /** The depth in pixels. A positive value is nearer to the viewer, thus the node is larger. */
   z?: number;
+  /** The place of the node in the draw sequence. The default is 0. A node with a larger layer draws above a node with a smaller layer, and nodes with the same layer keep the sequence of the script. A layer applies between the nodes of one scene or of one group. An animation of the layer brings a node to the front or to the back. */
+  layer?: number;
   /** The rotation around the horizontal axis, in degrees. */
   rotationX?: number;
   /** The rotation around the vertical axis, in degrees. */

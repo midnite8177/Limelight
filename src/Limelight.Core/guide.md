@@ -56,6 +56,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Use `s.note(text)` for the presenter.** The audience does not see a note.
 - **A node belongs to its scene.** A scene starts empty. To show the same thing in two scenes, make it in each scene, or write a function that makes it.
 - **Keep a thing on the screen between two scenes with an `id`.** Give the node the same `id` in the two scenes. The node of the new scene then moves from the old place to its own place. Use it when a title becomes a heading, or when a part of a diagram becomes the subject of the next scene.
+- **Change the `layer` to put a node above or behind a different node.** The sequence of the script is the default. `s.play(card.to({ layer: 1 }, 0))` brings the card to the front at that moment. Move the node away from the others first, or the change shows as a jump.
 - **Use one transition for the full presentation**, such as `presentation({ transition: "dissolve" })`. Many different transitions take the attention away from the content.
 - **Show mathematics with ``s.formula(String.raw`...`)``**, not with text. A formula is an image node, thus it goes into a `row` or a `column`.
 - **Show commands with `s.terminal(steps)`**, not with a picture of a terminal. A text that starts with `"$ "` is a command that the terminal types, and each other text is its output.

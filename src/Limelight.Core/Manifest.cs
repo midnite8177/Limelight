@@ -71,6 +71,7 @@ public static class Manifest
                 radius = node.Radius > 0 ? node.Radius : (double?)null,
                 gradient = node.Gradient.Count > 1 ? node.Gradient : null,
                 shadow = node.Shadow,
+                layer = node.Value(Node.Layer, time) != 0 ? node.Value(Node.Layer, time) : (double?)null,
                 blur = node.Value(Node.Blur, time) > 0 ? node.Value(Node.Blur, time) : (double?)null,
                 backdropBlur = node.BackdropBlur > 0 ? node.BackdropBlur : (double?)null,
                 x2 = node.Kind == NodeKind.Line ? node.Value(Node.X, time) + node.Points[^1].X : (double?)null,

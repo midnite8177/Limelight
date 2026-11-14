@@ -10,12 +10,13 @@ public static class NodePicker
 
     /// <summary>
     /// The node at a point of the frame at a time, with its index in its scene. If more than one node is there, the
-    /// result is the node that the script made last. A group is not a result, because it draws nothing.
+    /// result is the node that draws last. A group is not a result, because it draws nothing.
     /// </summary>
     public static (int Index, Node Node)? At(Timeline timeline, double time, double x, double y)
     {
         if (timeline.SceneAt(time) is not { } scene) return null;
-        for (var i = scene.Nodes.Count - 1; i >= 0; i--)
+        var places = Geometry.DrawSequence(scene, time);
+        foreach (var i in Enumerable.Range(0, scene.Nodes.Count).OrderByDescending(i => places[i]))
         {
             var node = scene.Nodes[i];
             if (node.Kind == NodeKind.Group || Geometry.Opacity(scene, node, time) < Visible) continue;

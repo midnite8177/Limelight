@@ -113,7 +113,7 @@ public sealed class Node
     public const string WidthTrack = "width", HeightTrack = "height", Progress = "progress";
     public const string FillRed = "fillRed", FillGreen = "fillGreen", FillBlue = "fillBlue";
     public const string StrokeRed = "strokeRed", StrokeGreen = "strokeGreen", StrokeBlue = "strokeBlue";
-    public const string Reveal = "reveal", Blur = "blur", ShaderValue = "value";
+    public const string Reveal = "reveal", Blur = "blur", ShaderValue = "value", Layer = "layer";
 
     /// <summary>The tracks that hold the parts of a color. A script changes them through the fill and the stroke.</summary>
     public static readonly IReadOnlySet<string> ColorTracks = new HashSet<string> { FillRed, FillGreen, FillBlue, StrokeRed, StrokeGreen, StrokeBlue };

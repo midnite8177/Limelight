@@ -183,7 +183,7 @@ public class ShapeTests : IDisposable
         Assert.DoesNotContain(Node.Reveal, nodes[1].Tracks.Keys);
         Assert.Contains(Node.Progress, nodes[2].Tracks.Keys);
         Assert.DoesNotContain(Node.FillRed, nodes[3].Tracks.Keys);
-        Assert.Equal(9, nodes[3].Tracks.Count);
+        Assert.Equal(10, nodes[3].Tracks.Count);
     }
 
     [Fact]

@@ -19,6 +19,7 @@ public class ParallelFramesTests
     [Theory]
     [InlineData("parts.js")]
     [InlineData("moves.js")]
+    [InlineData("layers.js")]
     [InlineData("shader.js")]
     [InlineData("look.js")]
     [InlineData("cube.js")]

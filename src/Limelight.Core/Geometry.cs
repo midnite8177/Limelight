@@ -98,6 +98,42 @@ public static class Geometry
         return SKPoint.Distance(matrix.MapPoint(new SKPoint(0, 0)), matrix.MapPoint(new SKPoint(0, 1)));
     }
 
+    /// <summary>
+    /// Nodes that draw together, from the lowest layer to the highest. Nodes with the same layer keep the sequence
+    /// that they come in.
+    /// </summary>
+    public static IEnumerable<T> ByLayer<T>(IEnumerable<T> nodes, Func<T, Node> node, double time)
+    {
+        var all = nodes as IReadOnlyCollection<T> ?? [.. nodes];
+        return all.Any(n => node(n).Value(Node.Layer, time) != 0) ? all.OrderBy(n => node(n).Value(Node.Layer, time)) : all;
+    }
+
+    /// <summary>
+    /// The place of each node of a scene in the draw sequence at a time, by the index of the node. A node with a
+    /// larger place draws above a node with a smaller place. The nodes of a group draw at the place of the group.
+    /// The sequence does not include the depth sequence of a group whose nodes have a depth.
+    /// </summary>
+    public static int[] DrawSequence(Scene scene, double time)
+    {
+        var index = new Dictionary<Node, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < scene.Nodes.Count; i++) index[scene.Nodes[i]] = i;
+        var children = scene.Nodes.Where(n => n.Parent is not null).ToLookup(n => n.Parent!, ReferenceEqualityComparer.Instance as IEqualityComparer<Node>);
+        var places = new int[scene.Nodes.Count];
+        var next = 0;
+
+        void Place(IEnumerable<Node> nodes)
+        {
+            foreach (var node in ByLayer(nodes, n => n, time))
+            {
+                places[index[node]] = next++;
+                if (node.Kind == NodeKind.Group) Place(children[node]);
+            }
+        }
+
+        Place(scene.Nodes.Where(n => n.Parent is null));
+        return places;
+    }
+
     /// <summary>The opacity that a node shows with: its own opacity, times that of each of its groups, times the fade of its scene.</summary>
     public static double Opacity(Scene scene, Node node, double time)
     {

@@ -68,7 +68,7 @@ public class DeclarationTests
     {
         var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(13, names.Length);
+        Assert.Equal(14, names.Length);
 
         // The progress is a property of a line, and the reveal of a text. A rectangle has all the others.
         foreach (var name in names)

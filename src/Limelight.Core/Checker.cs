@@ -81,6 +81,7 @@ public static class Checker
     private static void CheckFrame(Timeline timeline, Scene scene, double time, CheckOptions options, Action<string, Scene, double, int, string, int> report)
     {
         var frame = new SKRect(0, 0, timeline.Width, timeline.Height);
+        var places = Geometry.DrawSequence(scene, time);
         var shown = new List<(int Index, Node Node, SKRect Bounds, double Opacity)>();
         for (var i = 0; i < scene.Nodes.Count; i++)
         {
@@ -114,11 +115,13 @@ public static class Checker
                     report("small", scene, time, text.Index, string.Create(CultureInfo.InvariantCulture, $"{name} has a size of {size:0} pixels. The limit is {limit:0} pixels."), -1);
             }
 
-            // The box below the text: the smallest rectangle that is earlier in the script and holds the center of the text.
+            // The box below the text: the smallest rectangle that draws before the text and holds the center of the text. Of two
+            // rectangles with the same size, it is the one that draws nearer to the text.
             var center = new SKPoint(text.Bounds.MidX, text.Bounds.MidY);
             var below = shown
-                .Where(s => s.Index < text.Index && s.Node.Kind == NodeKind.Rect && s.Bounds.Contains(center) && (s.Node.Fill != Node.NoFill || s.Node.Stroke.Length > 0))
+                .Where(s => places[s.Index] < places[text.Index] && s.Node.Kind == NodeKind.Rect && s.Bounds.Contains(center) && (s.Node.Fill != Node.NoFill || s.Node.Stroke.Length > 0))
                 .OrderBy(s => s.Bounds.Width * s.Bounds.Height)
+                .ThenByDescending(s => places[s.Index])
                 .Select(s => ((int Index, Node Node, SKRect Bounds, double Opacity)?)s)
                 .FirstOrDefault();
             if (below is { } box && box.Bounds.Width < frame.Width * 0.95)
@@ -130,11 +133,12 @@ public static class Checker
 
             // The contrast, against the fill of the box below the text or against the background.
             var filled = shown
-                .Where(s => s.Index < text.Index && s.Node.Kind == NodeKind.Rect && s.Node.Fill != Node.NoFill && s.Opacity > 0.9 && s.Bounds.Contains(center))
+                .Where(s => places[s.Index] < places[text.Index] && s.Node.Kind == NodeKind.Rect && s.Node.Fill != Node.NoFill && s.Opacity > 0.9 && s.Bounds.Contains(center))
+                .OrderBy(s => places[s.Index])
                 .Select(s => ((int Index, Node Node)?)(s.Index, s.Node))
                 .LastOrDefault();
-            var picture = shown.Any(s => s.Index < text.Index && s.Node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Shader && s.Bounds.Contains(center)
-                && (filled is null || s.Index > filled.Value.Index));
+            var picture = shown.Any(s => places[s.Index] < places[text.Index] && s.Node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Shader && s.Bounds.Contains(center)
+                && (filled is null || places[s.Index] > places[filled.Value.Index]));
             // A gradient has no one color, thus the check has no contrast for it.
             var gradient = text.Node.Gradient.Count > 1 || (filled is null ? timeline.BackgroundGradient.Count > 1 : filled.Value.Node.Gradient.Count > 1);
             if (!picture && !gradient && text.Opacity > 0.9)

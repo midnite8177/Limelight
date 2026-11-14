@@ -204,6 +204,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             var viewer = new Vector3(_timeline.Width / 2f, _timeline.Height / 2f, Geometry.Distance(_timeline));
             placed = placed.OrderByDescending(p => Vector3.DistanceSquared(viewer, p.World.Translation)).ToArray();
         }
+        // The layer comes before the depth and before the sequence of the script.
+        placed = Geometry.ByLayer(placed, p => p.Node, time);
 
         foreach (var (node, world) in placed)
         {
