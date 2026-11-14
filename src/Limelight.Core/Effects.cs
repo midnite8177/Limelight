@@ -24,29 +24,6 @@ public static class Effects
 
     private static readonly Dictionary<string, string> Built = new()
     {
-        // Light around the bright parts of the picture.
-        ["glow"] = Head + """
-            half4 main(float2 p) {
-              half4 own = content.eval(p);
-              half4 around = half4(0.0);
-              float radius = iResolution.y * 0.022;
-              for (int i = 0; i < 16; i++) {
-                float angle = float(i) * 0.3926991;
-                float reach = radius * (0.35 + 0.65 * fract(float(i) * 0.618));
-                around += content.eval(p + float2(cos(angle), sin(angle)) * reach);
-              }
-              // The light is strong around the shape and weak on the shape, thus the shape keeps its colors.
-              return own + around / 16.0 * iValue * (1.0 - own.a * 0.8);
-            }
-            """,
-        // The picture with no color.
-        ["gray"] = Head + """
-            half4 main(float2 p) {
-              half4 own = content.eval(p);
-              half3 gray = half3(dot(own.rgb, half3(0.299, 0.587, 0.114)));
-              return half4(mix(own.rgb, gray, iValue), own.a);
-            }
-            """,
         // The red part and the blue part of the picture move away from each other.
         ["chromatic"] = Head + """
             half4 main(float2 p) {
@@ -80,8 +57,14 @@ public static class Effects
             """,
     };
 
-    /// <summary>The names of the effects of Limelight.</summary>
-    public static IReadOnlyCollection<string> Names => Built.Keys;
+    /// <summary>
+    /// The effects that Skia draws with its own functions, which are much faster than a shader on the processor:
+    /// glow is light around the bright parts of the picture, and gray is the picture with no color.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Native = ["glow", "gray"];
+
+    /// <summary>The names of the effects of Limelight, in the sequence of the documents.</summary>
+    public static IReadOnlyCollection<string> Names => ["glow", "gray", "chromatic", "glitch", "grain"];
 
     /// <summary>True if an effect is the code of a shader, and not a name.</summary>
     public static bool IsCode(string effect) => effect.Contains("main", StringComparison.Ordinal) && effect.Contains('{');
@@ -95,9 +78,9 @@ public static class Effects
             Compile(effect);
             return effect;
         }
-        return Built.ContainsKey(effect)
+        return Names.Contains(effect)
             ? effect
-            : throw new ScriptException($"The effect \"{effect}\" does not exist. Use none, {string.Join(", ", Built.Keys)}, or the code of a shader.");
+            : throw new ScriptException($"The effect \"{effect}\" does not exist. Use none, {string.Join(", ", Names)}, or the code of a shader.");
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKRuntimeEffect> Compiled = new();

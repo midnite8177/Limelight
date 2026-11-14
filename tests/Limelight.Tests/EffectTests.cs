@@ -54,6 +54,21 @@ public class EffectTests
         Assert.Equal((0, 0, 0), Pixel(glow, 20, 20));
     }
 
+    [Theory]
+    [InlineData("chromatic")]
+    [InlineData("glitch")]
+    [InlineData("grain")]
+    [InlineData("uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }")]
+    public void The_effect_of_a_node_does_not_change_a_node_that_is_far_from_it(string effect)
+    {
+        const string far = "s.rect({ x: 30, y: 30, width: 40, height: 40, fill: '#00ff00' });";
+        var timeline = Record(far + Box.Replace("OPTIONS", $", effect: '{effect}'"));
+
+        Assert.Equal((0, 255, 0), Pixel(timeline, 30, 30));
+        Assert.Equal((0, 0, 0), Pixel(timeline, 380, 20));
+        Assert.NotEqual((0, 0, 0), Pixel(timeline, 200, 100));
+    }
+
     [Fact]
     public void An_animation_changes_the_strength_of_an_effect()
     {

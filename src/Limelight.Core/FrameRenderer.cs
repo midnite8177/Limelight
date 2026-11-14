@@ -265,6 +265,11 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         var last = Math.Max(before.Start, before.End - 1.0 / _timeline.Fps);
         float width = _timeline.Width, height = _timeline.Height, done = (float)part;
+        if (ShaderTransitions.Native.Contains(scene.Transition))
+        {
+            DrawNativeTransition(before, scene, last, time, drift, done);
+            return;
+        }
         if (ShaderTransitions.CodeOf(scene.Transition) is { } code)
         {
             DrawShaderTransition(before, scene, last, time, drift, done, code);
@@ -391,7 +396,187 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
                 DrawNode(node, time, drift, world, opacity);
             if (blend is not null) _canvas.Restore();
             if (effect is not null)
-                EndEffect(effect, node.Effect, (float)node.Value(Effects.Track, time), (float)(_mediaTime - node.Start + drift), BlendMode(node.Blend));
+                EndEffect(effect, node.Effect, (float)node.Value(Effects.Track, time), (float)(_mediaTime - node.Start + drift), BlendMode(node.Blend), Area(node, time));
+        }
+    }
+
+    /// <summary>Draws an effect that Skia has a fast function for, from the picture of the nodes.</summary>
+    private void DrawNativeEffect(SKImage picture, string effect, float strength, SKBlendMode blend)
+    {
+        var frame = new SKRect(0, 0, _timeline.Width, _timeline.Height);
+        var sampling = new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None);
+        _canvas.Save();
+        _canvas.ResetMatrix();
+        if (effect == "gray")
+        {
+            // The color goes to the brightness of the picture by the strength of the effect.
+            float keep = 1 - strength, r = 0.299f * strength, g = 0.587f * strength, b = 0.114f * strength;
+            using var filter = SKColorFilter.CreateColorMatrix(
+            [
+                r + keep, g, b, 0, 0,
+                r, g + keep, b, 0, 0,
+                r, g, b + keep, 0, 0,
+                0, 0, 0, 1, 0,
+            ]);
+            using var paint = new SKPaint { ColorFilter = filter, BlendMode = blend };
+            _canvas.DrawImage(picture, frame, sampling, paint);
+        }
+        else
+        {
+            // The glow is a copy of the picture with a blur, as light, below the picture. The two go into one
+            // layer, thus a blend mode of the node mixes the full result with the picture below it.
+            using var layer = new SKPaint { BlendMode = blend };
+            _canvas.SaveLayer(layer);
+            var sigma = _timeline.Height * 0.011f;
+            using (var blur = SKImageFilter.CreateBlur(sigma, sigma))
+            using (var light = new SKPaint { ImageFilter = blur, Color = SKColors.White.WithAlpha((byte)Math.Round(Math.Clamp(strength, 0, 1) * 235)) })
+                _canvas.DrawImage(picture, frame, sampling, light);
+            using var own = new SKPaint();
+            _canvas.DrawImage(picture, frame, sampling, own);
+            _canvas.Restore();
+        }
+        _canvas.Restore();
+    }
+
+    /// <summary>
+    /// Draws a transition that Skia has a fast function for. The background is on the canvas, and the two scenes
+    /// draw on it.
+    /// </summary>
+    private void DrawNativeTransition(Scene before, Scene scene, double last, double time, double drift, float done)
+    {
+        float width = _timeline.Width, height = _timeline.Height;
+        var frame = new SKRect(0, 0, width, height);
+        void Moved(float x, float y, Action draw)
+        {
+            _canvas.Save();
+            _canvas.Translate(x, y);
+            draw();
+            _canvas.Restore();
+        }
+
+        switch (scene.Transition)
+        {
+            // The scene pushes the scene before it out of the frame: to the top, to the bottom or to the right.
+            case "slideUp":
+                Moved(0, -done * height, () => DrawScene(before, last, drift, 1));
+                Moved(0, height - done * height, () => DrawScene(scene, time, drift, 1));
+                break;
+            case "slideDown":
+                Moved(0, done * height, () => DrawScene(before, last, drift, 1));
+                Moved(0, done * height - height, () => DrawScene(scene, time, drift, 1));
+                break;
+            case "slideRight":
+                Moved(done * width, 0, () => DrawScene(before, last, drift, 1));
+                Moved(done * width - width, 0, () => DrawScene(scene, time, drift, 1));
+                break;
+            case "iris":
+            {
+                // A circle opens from the center of the frame, and the scene shows in it.
+                DrawScene(before, last, drift, 1);
+                var radius = done * (MathF.Sqrt(width * width + height * height) / 2 + 8);
+                if (radius < 0.5f) break;
+                _canvas.Save();
+                using (var circle = new SKRoundRect(new SKRect(width / 2 - radius, height / 2 - radius, width / 2 + radius, height / 2 + radius), radius, radius))
+                    _canvas.ClipRoundRect(circle, antialias: true);
+                DrawBackground();
+                DrawScene(scene, time, drift, 1);
+                _canvas.Restore();
+                break;
+            }
+            case "fadeBlack":
+            {
+                // The scene before goes to black, then the scene comes out of the black.
+                if (done < 0.5f) DrawScene(before, last, drift, 1);
+                else DrawScene(scene, time, drift, 1);
+                using var black = new SKPaint { Color = SKColors.Black.WithAlpha((byte)Math.Round(Math.Clamp(1 - Math.Abs(done * 2 - 1), 0, 1) * 255)) };
+                _canvas.Save();
+                _canvas.ResetMatrix();
+                _canvas.DrawRect(frame, black);
+                _canvas.Restore();
+                break;
+            }
+            case "blur":
+            {
+                // The two scenes go out of focus while one changes into the other. A blur of a large picture is
+                // slow. A blur hides small details, thus the blur runs on a smaller copy of the picture: the more
+                // blur, the smaller the copy.
+                DrawScene(before, last, drift, 1 - done);
+                DrawScene(scene, time, drift, done);
+                var sigma = MathF.Sin(done * MathF.PI) * height * 0.03f;
+                if (sigma < 0.3f || !ReferenceEquals(_canvas, _frame)) break;
+                var smaller = Math.Clamp(sigma / 3, 1, 6);
+                _canvas.Flush();
+                using var full = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+                var info = new SKImageInfo(Math.Max(1, (int)MathF.Ceiling(width / smaller)), Math.Max(1, (int)MathF.Ceiling(height / smaller)), SKColorType.Rgba8888, SKAlphaType.Premul);
+                using var small = SKSurface.Create(info);
+                var linear = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+                using (var blur = SKImageFilter.CreateBlur(sigma / smaller, sigma / smaller, SKShaderTileMode.Clamp))
+                using (var soft = new SKPaint { ImageFilter = blur })
+                    small.Canvas.DrawImage(full, new SKRect(0, 0, info.Width, info.Height), linear, soft);
+                using var blurred = small.Snapshot();
+                using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
+                _canvas.Save();
+                _canvas.ResetMatrix();
+                _canvas.DrawImage(blurred, frame, linear, replace);
+                _canvas.Restore();
+                break;
+            }
+            case "glitch":
+            {
+                // Rows of the picture jump to the side and the colors divide, as a fault of a video signal. Each
+                // row draws three times, one time for each color part, and the three parts add.
+                if (done < 0.5f) DrawScene(before, last, drift, 1);
+                else DrawScene(scene, time, drift, 1);
+                if (!ReferenceEquals(_canvas, _frame)) break;
+                _canvas.Flush();
+                using var full = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+                // A number from 0 to 1 that is a function of a row and of a step of the transition.
+                static float Hash(float n) => (float)(Math.Sin(n * 91.3458) * 47453.5453 - Math.Floor(Math.Sin(n * 91.3458) * 47453.5453));
+                float strength = MathF.Sin(done * MathF.PI), band = height * 0.045f, step = MathF.Floor(done * 12), split = width * 0.012f * strength;
+                var nearest = new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None);
+                using var red = SKColorFilter.CreateColorMatrix([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
+                using var green = SKColorFilter.CreateColorMatrix([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
+                using var blue = SKColorFilter.CreateColorMatrix([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+                _canvas.Save();
+                _canvas.ResetMatrix();
+                _canvas.Clear(SKColors.Black);
+                using var part = new SKPaint { BlendMode = SKBlendMode.Plus };
+                for (var row = 0; row * band < height; row++)
+                {
+                    var shift = Hash(row * 3 + step) >= 0.55f ? (Hash(row + step * 17) - 0.5f) * width * 0.18f * strength : 0;
+                    var source = new SKRect(0, row * band, width, Math.Min(height, (row + 1) * band));
+                    foreach (var (filter, offset) in ((SKColorFilter, float)[])[(red, -split), (green, 0), (blue, split)])
+                    {
+                        part.ColorFilter = filter;
+                        var target = source;
+                        target.Offset(-shift + offset, 0);
+                        _canvas.DrawImage(full, source, target, nearest, part);
+                    }
+                }
+                _canvas.Restore();
+                break;
+            }
+            default:
+            {
+                // The picture becomes large blocks, changes, and becomes sharp again. A small copy of the picture,
+                // drawn large with no smooth change between two pixels, gives the blocks.
+                if (done < 0.5f) DrawScene(before, last, drift, 1);
+                else DrawScene(scene, time, drift, 1);
+                var size = 1 + MathF.Sin(done * MathF.PI) * height * 0.06f;
+                if (size < 1.5f || !ReferenceEquals(_canvas, _frame)) break;
+                _canvas.Flush();
+                using var full = SKImage.FromPixelCopy(_bitmap.Info, _bitmap.GetPixels(), _bitmap.RowBytes);
+                var info = new SKImageInfo(Math.Max(1, (int)(width / size)), Math.Max(1, (int)(height / size)), SKColorType.Rgba8888, SKAlphaType.Premul);
+                using var small = SKSurface.Create(info);
+                small.Canvas.DrawImage(full, new SKRect(0, 0, info.Width, info.Height), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+                using var blocks = small.Snapshot();
+                using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
+                _canvas.Save();
+                _canvas.ResetMatrix();
+                _canvas.DrawImage(blocks, frame, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), replace);
+                _canvas.Restore();
+                break;
+            }
         }
     }
 
@@ -401,9 +586,12 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     /// Draws a shader over the full frame. A shader runs on the processor for each pixel. The live player and the
     /// preview thus draw it at half of the size in each direction, which is four times faster and a little less sharp.
     /// </summary>
-    private void DrawShaderFrame(SKShader shader, SKBlendMode blend)
+    private void DrawShaderFrame(SKShader shader, SKBlendMode blend, SKRect? area = null)
     {
-        var frame = new SKRect(0, 0, _timeline.Width, _timeline.Height);
+        // With an area, the shader draws only that part of the frame. The area has full pixels at half of the size.
+        var frame = area is { } part ? SKRect.Create(MathF.Floor(part.Left / 2) * 2, MathF.Floor(part.Top / 2) * 2, MathF.Ceiling(part.Width / 2 + 1) * 2, MathF.Ceiling(part.Height / 2 + 1) * 2)
+            : new SKRect(0, 0, _timeline.Width, _timeline.Height);
+        if (frame.Width < 1 || frame.Height < 1) return;
         _canvas.Save();
         _canvas.ResetMatrix();
         // The window of the live player and of the preview sets FastVideo. The MP4 of a talk does not, thus it keeps the full size.
@@ -424,7 +612,12 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             small.Restore();
             using var picture = _smallSurface.Snapshot();
             using var paint = new SKPaint { BlendMode = blend };
-            _canvas.DrawImage(picture, frame, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+            // Only the part of the small picture that the shader drew goes into the frame.
+            var source = new SKRect(frame.Left / 2, frame.Top / 2, frame.Right / 2, frame.Bottom / 2);
+            _canvas.Save();
+            _canvas.ClipRect(frame);
+            _canvas.DrawImage(picture, source, frame, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+            _canvas.Restore();
         }
         _canvas.Restore();
     }
@@ -447,11 +640,35 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     }
 
     /// <summary>Ends an effect: the shader of the effect draws the picture of the nodes on the canvas from before.</summary>
-    private void EndEffect(SKCanvas before, string effect, float strength, float seconds, SKBlendMode blend)
+    /// <summary>
+    /// The part of the frame that the shader of an effect of a node must draw: the box of the node, or of all the
+    /// nodes of a group, with a margin for the pixels that the effect moves. A shader runs for each pixel, thus a
+    /// small part is much faster than the full frame. Null for a node with no box, which gets the full frame.
+    /// </summary>
+    private SKRect? Area(Node node, double time)
+    {
+        SKRect? Box(Node part) => part.Kind == NodeKind.Group
+            ? Children(part).Select(Box).Aggregate((SKRect?)null, (all, box) => all is null ? box : box is null ? all : SKRect.Union(all.Value, box.Value))
+            : Geometry.Bounds(_timeline, part, time);
+        if (Box(node) is not { } box) return null;
+        // The glitch effect moves a row by a part of the width of the frame.
+        var margin = MathF.Max(40, _timeline.Width * 0.1f);
+        box.Inflate(margin, margin);
+        // The box is in the space of the scene, and the matrix of the scene puts it into the frame.
+        box = _sceneMatrix.MapRect(box);
+        return box.IntersectsWith(new SKRect(0, 0, _timeline.Width, _timeline.Height)) ? SKRect.Intersect(box, new SKRect(0, 0, _timeline.Width, _timeline.Height)) : SKRect.Empty;
+    }
+
+    private void EndEffect(SKCanvas before, string effect, float strength, float seconds, SKBlendMode blend, SKRect? area = null)
     {
         _canvas.Flush();
         _canvas = before;
         using var picture = _effectSurfaces[--_effectDepth].Snapshot();
+        if (Effects.Native.Contains(effect))
+        {
+            DrawNativeEffect(picture, effect, strength, blend);
+            return;
+        }
         var compiled = Effects.Compile(effect);
         using var content = picture.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
         using var uniforms = new SKRuntimeEffectUniforms(compiled);
@@ -461,7 +678,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         using var children = new SKRuntimeEffectChildren(compiled);
         children[Effects.Content] = content;
         using var shader = compiled.ToShader(uniforms, children);
-        DrawShaderFrame(shader, blend);
+        DrawShaderFrame(shader, blend, area);
     }
 
     private static SKBlendMode BlendMode(string name) => name switch

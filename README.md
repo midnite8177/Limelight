@@ -576,11 +576,11 @@ scene("old film", { effect: "grain" }, s => { /* ... */ });
 - The effect of a group is for all its nodes as one picture. The effect of a scene is for its nodes and the background.
 - An effect can be the shader code of the script. The shader reads the picture as `uniform shader content`, and it can read `iResolution`, `iTime` and `iValue` (the strength): `effect: "uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }"`.
 - A node with an effect and a blend mode mixes the result of the effect with the picture below it.
-- Each effect runs a shader for each pixel of the frame, thus a scene with some effects takes more time to draw. The live player and the preview draw an effect at half of the size in each direction, which is four times faster and a little less sharp. Two effects on a full frame can still be too slow for the live player: run `limelight bench` before a live presentation. The MP4 has no such limit.
+- Skia draws `glow` and `gray` with its own functions, which are fast. `chromatic`, `glitch`, `grain` and the shader code of a script run a shader for each pixel, but only in the area around the node. The live player and the preview draw such a shader at half of the size in each direction, which is four times faster and a little less sharp. A shader effect on a full scene can still be too slow for the live player: run `limelight bench` before a live presentation. The MP4 has no such limit.
 
 ## More transitions, and a transition from a shader
 
-Eight more transitions come from shaders: `slideUp`, `slideDown` and `slideRight` (the new scene pushes the old scene out), `iris` (a circle opens from the center), `blur` (the two scenes go out of focus), `pixelate` (the picture becomes large blocks), `glitch` (rows of the picture jump to the side) and `fadeBlack` (through black).
+There are eight more transitions: `slideUp`, `slideDown` and `slideRight` (the new scene pushes the old scene out), `iris` (a circle opens from the center), `blur` (the two scenes go out of focus), `pixelate` (the picture becomes large blocks), `glitch` (rows of the picture jump to the side) and `fadeBlack` (through black).
 
 A transition can also be the code of a shader of the script. The shader reads the picture of the two scenes and the part of the transition that is complete:
 
@@ -601,7 +601,7 @@ scene("one", { transition: melt, transitionTime: 1 }, s => { /* ... */ });
 
 - `from.eval(p)` and `to.eval(p)` give the color of a scene at a pixel. `progress` goes from 0 to 1, and `iResolution` is the size of the frame.
 - Code that is not correct is an error when the script runs, with the message of the shader compiler.
-- A shader transition draws the two scenes and then runs the shader for each pixel, thus it takes more time than the first four transitions. The live player and the preview draw it at half of the size in each direction. Run `limelight bench` before a live presentation.
+- Skia draws the eight transitions with its own functions, which are fast. A transition from the shader code of a script draws the two scenes and then runs the shader for each pixel, thus it takes more time. The live player and the preview draw it at half of the size in each direction. Run `limelight bench` before a live presentation.
 
 ## Notes and the presenter view
 
