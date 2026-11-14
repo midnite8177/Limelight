@@ -345,7 +345,7 @@ s.text("A **bold** word, `s.play()` as code, and a [green](#b7f04a) word.", { si
 - A backslash before a mark makes it a normal character: `\*\*not bold\*\*`. In a JavaScript text, write each backslash two times. A mark with no end stays in the text.
 - `rich: false` shows the marks as they are. A text in the code typeface (`mono: true`), a code node and a text with the `spans` option do not read the marks.
 - The list, the card and the table of the library of parts use text nodes, thus they read the marks also. An outline in Markdown gives bold words and code words to its scenes.
-- A rich text does not show the value of a state variable.
+- A rich text shows the value of a state variable, as each text does: `s.text("Score: **{score}**")`.
 
 ## A clip and blend modes
 

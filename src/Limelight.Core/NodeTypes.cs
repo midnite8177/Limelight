@@ -15,6 +15,9 @@ public interface IDrawHost
     /// <summary>The text of a text node, with the value of each state variable at the place of its name in braces.</summary>
     string Text(Node node);
 
+    /// <summary>The text of a text node with the values of the state, and its spans at their places in that text.</summary>
+    (string Text, IReadOnlyList<TextSpan> Spans) Spans(Node node);
+
     /// <summary>The frames of a video node.</summary>
     IFrameSource Video(Node node);
 
@@ -422,7 +425,7 @@ public sealed class TextType : NodeType
         var (canvas, node, time, paint) = (host.Canvas, shape.Node, shape.Time, shape.Paint);
         if (node.Spans.Count > 0)
         {
-            DrawSpans(canvas, node, time, paint);
+            DrawSpans(host, canvas, node, time, paint);
             return;
         }
         using (var font = Fonts.For(node))
@@ -462,8 +465,9 @@ public sealed class TextType : NodeType
     /// Draws a text that has spans. Each line is a sequence of runs, and a run is a part of the line with one color
     /// and one weight. The runs of a line go from its left edge, one after the other.
     /// </summary>
-    private static void DrawSpans(SKCanvas canvas, Node node, double time, SKPaint paint)
+    private static void DrawSpans(IDrawHost host, SKCanvas canvas, Node node, double time, SKPaint paint)
     {
+        var (text, spans) = host.Spans(node);
         using var regular = Fonts.For(node, bold: false);
         using var bold = Fonts.For(node, bold: true);
         using var code = Fonts.For(node, bold: false, mono: true);
@@ -476,16 +480,16 @@ public sealed class TextType : NodeType
             (true, false) => bold,
             _ => regular,
         };
-        var block = TextLayout.Of(node, own);
+        var block = TextLayout.Of(text, own, (float)node.Width, (float)(node.Size * node.LineHeight));
         var metrics = own.Metrics;
         var total = block.Lines.Sum(line => line.Length);
         var reveal = Math.Clamp(node.Value(Node.Reveal, time), 0, 1);
         var shown = reveal >= 1 ? total : (int)Math.Round(reveal * total);
 
         // The style of each character of the text: the span that holds it, or null.
-        var styles = new TextSpan?[node.Text.Length];
-        foreach (var span in node.Spans)
-            for (var i = Math.Max(0, span.Start); i < Math.Min(node.Text.Length, span.End); i++) styles[i] = span;
+        var styles = new TextSpan?[text.Length];
+        foreach (var span in spans)
+            for (var i = Math.Max(0, span.Start); i < Math.Min(text.Length, span.End); i++) styles[i] = span;
 
         // A place after the end of the text has no style.
         TextSpan? StyleAt(int index) => index < styles.Length ? styles[index] : null;

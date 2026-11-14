@@ -52,6 +52,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 
     string IDrawHost.Text(Node node) => Timeline.StateText(node.Text, State ?? _timeline.State);
 
+    (string Text, IReadOnlyList<TextSpan> Spans) IDrawHost.Spans(Node node) => Timeline.StateText(node.Text, node.Spans, State ?? _timeline.State);
+
     /// <summary>True to draw the caption of the frame time at the bottom of each frame.</summary>
     public bool ShowCaptions { get; set; }
 

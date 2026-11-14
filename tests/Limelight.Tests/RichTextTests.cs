@@ -116,4 +116,39 @@ public class RichTextTests : IDisposable
         Assert.Equal(timeline.Scenes[0].Nodes[0].Spans, read.Scenes[0].Nodes[0].Spans);
         Assert.Equal(first.Render(0.5).ToArray(), second.Render(0.5).ToArray());
     }
+
+    [Fact]
+    public void The_spans_of_a_text_move_with_the_length_of_each_state_value()
+    {
+        var spans = (TextSpan[])[new(0, 5, null, true), new(7, 14, "#ff0000"), new(19, 23, null, false, true)];
+        var state = new Dictionary<string, double> { ["score"] = 12, ["n"] = 5 };
+
+        var (text, moved) = Timeline.StateText("Score: {score} of {n} here", spans, state);
+
+        // The span around the name is around the value. The last span starts in the second name, thus it starts at
+        // that value, and its end moves with the shorter text.
+        Assert.Equal("Score: 12 of 5 here", text);
+        Assert.Equal([new TextSpan(0, 5, null, true), new TextSpan(7, 9, "#ff0000"), new TextSpan(13, 16, null, false, true)], moved);
+        // A name that is not a variable stays in the text.
+        Assert.Equal("no {name} here", Timeline.StateText("no {name} here", [], state).Text);
+    }
+
+    [Fact]
+    public void A_rich_text_shows_the_value_of_a_state_variable_in_the_color_of_its_mark()
+    {
+        var timeline = ScriptHost.Record("""
+            presentation({ width: 800, height: 400, fps: 10, background: "#000000", state: { score: 0 } });
+            scene("a", s => { s.text("Score: [{score}](#ff0000) **points**", { x: 400, y: 200, size: 80, fill: "#ffffff" }); s.wait(1); });
+            """);
+        int Red(Dictionary<string, double>? state)
+        {
+            using var frames = new FrameRenderer(timeline) { State = state };
+            var pixels = frames.Render(0.5).ToArray();
+            return Enumerable.Range(0, 800 * 400).Count(i => pixels[i * 4] > 200 && pixels[i * 4 + 1] < 60 && pixels[i * 4 + 2] < 60);
+        }
+
+        // The value is in red. A value with more digits has more red pixels.
+        Assert.True(Red(null) > 100);
+        Assert.True(Red(new() { ["score"] = 88888 }) > Red(null) * 3);
+    }
 }

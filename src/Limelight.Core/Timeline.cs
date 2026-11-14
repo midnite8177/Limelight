@@ -483,6 +483,37 @@ public sealed record Timeline(
         return text;
     }
 
+    /// <summary>
+    /// A text with the value of each variable at the place of its name in braces, and the spans of the text at
+    /// their new places. A value has a different length than its name, thus each span after it moves, and a span
+    /// around the name is around the value.
+    /// </summary>
+    public static (string Text, IReadOnlyList<TextSpan> Spans) StateText(string text, IReadOnlyList<TextSpan> spans, IReadOnlyDictionary<string, double> state)
+    {
+        if (state.Count == 0 || !text.Contains('{')) return (text, spans);
+        var result = new System.Text.StringBuilder();
+        // For each position in the text, its position in the result.
+        var places = new int[text.Length + 1];
+        for (var i = 0; i < text.Length;)
+        {
+            places[i] = result.Length;
+            var close = text[i] == '{' ? text.IndexOf('}', i) : -1;
+            if (close > 0 && state.TryGetValue(text[(i + 1)..close], out var value))
+            {
+                for (var inside = i; inside <= close; inside++) places[inside] = result.Length;
+                result.Append(value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                i = close + 1;
+            }
+            else
+            {
+                result.Append(text[i]);
+                i++;
+            }
+        }
+        places[text.Length] = result.Length;
+        return (result.ToString(), [.. spans.Select(span => span with { Start = places[Math.Clamp(span.Start, 0, text.Length)], End = places[Math.Clamp(span.End, 0, text.Length)] }).Where(span => span.End > span.Start)]);
+    }
+
     /// <summary>The language of the timeline, such as "de", or an empty text if the presentation has no languages.</summary>
     public string Language { get; init; } = "";
 
