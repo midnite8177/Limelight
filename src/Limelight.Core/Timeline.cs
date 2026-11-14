@@ -3,7 +3,7 @@ namespace Limelight.Core;
 /// <summary>The shape that cuts the content of a group: a rectangle with a corner radius, or an ellipse.</summary>
 public sealed record ClipShape(double Radius, bool Ellipse);
 
-public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader, Lottie, Particles }
+public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader, Lottie, Particles, Embed }
 
 /// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
 public enum NodeOnly { Both, Live, Video }
@@ -229,6 +229,9 @@ public sealed class Node
     /// <summary>The names of the blend modes.</summary>
     public static readonly IReadOnlyList<string> Blends = ["add", "screen", "multiply", "overlay", "lighten", "darken"];
 
+    /// <summary>The timeline of the scene that an embed node plays, with that one scene. Null for each other node.</summary>
+    public Timeline? Inner { get; init; }
+
     /// <summary>
     /// The effect that a shader draws from the picture of the node: a name, shader code, or an empty text. The
     /// "effect" track of the node holds its strength.
@@ -387,6 +390,9 @@ public sealed record Timeline(
     /// </summary>
     public double MotionBlur { get; init; }
 
+    /// <summary>True for a timeline with no background: its frames are clear where no node draws. The scene of an embed node has it.</summary>
+    public bool Clear { get; init; }
+
     /// <summary>The thumbnail of the presentation, or null if the script made none.</summary>
     public Thumbnail? Thumbnail { get; init; }
 
@@ -482,7 +488,7 @@ public sealed record Timeline(
         {
             foreach (var segment in node.Tracks.Values.SelectMany(track => track.Segments).Where(s => s.Start < mark.Time)) Changes(segment.End);
             // A video that plays its part one time shows its last frame after the part. A video in a loop always changes.
-            if (node.Kind is NodeKind.Video or NodeKind.Lottie or NodeKind.Particles && !node.Ambient && node.Start < mark.Time)
+            if (node.Kind is NodeKind.Video or NodeKind.Lottie or NodeKind.Particles or NodeKind.Embed && !node.Ambient && node.Start < mark.Time)
                 Changes(node.Loop ? mark.Time : node.Start + node.SourceEnd - node.SourceStart);
         }
         foreach (var caption in Captions.Where(c => c.Start < mark.Time && c.End > scene.Start))

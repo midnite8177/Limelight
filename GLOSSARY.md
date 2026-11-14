@@ -9,6 +9,7 @@
 - **Camera.** The view of a scene. It looks at a point of the scene with a zoom and a rotation. Each scene has one. Avoid: viewport.
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container.
 - **Part of a text.** One letter, one word or one line of a text that the script divided with split(). Each part is a text node in one group. Avoid: character animator, glyph.
+- **Embedded scene.** A scene that plays in a rectangle of a different scene, with its own time. An embed node shows it. Avoid: precomp, nested composition, picture in picture.
 - **Particles.** A node of many small parts that leave one place or one area, such as confetti, sparks and snow. Avoid: emitter, particle system.
 - **Effect.** A shader that draws from the picture of a node, a group or a scene, such as glow and grain. Avoid: filter, post-processing.
 - **Shader transition.** A transition that a shader draws from the pictures of two scenes.

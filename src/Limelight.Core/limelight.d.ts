@@ -317,6 +317,12 @@ interface ParticleOptions extends NodeOptions {
   loop?: boolean;
 }
 
+/** The options of an embed node: the size options of an image, the time options of a video, and a background. */
+interface EmbedOptions extends VideoOptions {
+  /** The hex color behind the nodes of the embedded scene. With no background, the scene is clear where no node draws. */
+  background?: string;
+}
+
 interface AudioOptions {
   /** 1 is the volume of the file. */
   volume?: number;
@@ -483,6 +489,8 @@ interface Group extends SceneNode {
   formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
+  /** Adds an embedded scene in this group. See the embed function of a scene. */
+  embed(body: (inner: Scene) => void, options?: EmbedOptions): SceneNode;
   /** Adds particles in this group. See the particles function of a scene. */
   particles(options?: ParticleOptions): SceneNode;
   /** Adds an animation from a Lottie file in this group. See the lottie function of a scene. */
@@ -542,6 +550,8 @@ interface Scene {
   height: number;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
+  /** Adds a scene that plays in a rectangle of this scene, as a video does: a picture in a picture, and a part that a script uses again. The body adds the nodes of the embedded scene, which has the size of the frame and its own time from zero: s.embed(inner => { inner.text("Hello", { x: 960, y: 540 }); inner.wait(2); }, { x: 1400, y: 300, width: 640, radius: 20 }). The node starts at the cursor and does not move it. It has the options of a video: start, end, loop and ambient. With no size, the node has the size of the frame. A wait for an input and an audio clip in the body have no effect. */
+  embed(body: (inner: Scene) => void, options?: EmbedOptions): SceneNode;
   /** Adds particles at the cursor: many small parts that leave the position of the node. s.particles({ x: 960, y: 700 }) is confetti that flies up from that place. The place of each part is a function of the time, thus each render gives the same picture. The parts continue to move while the live presentation waits. */
   particles(options?: ParticleOptions): SceneNode;
   /** Adds an animation from a Lottie file, which After Effects and other programs export as JSON. The animation starts at the cursor. With no size, the node has the size of the animation. It draws as shapes, thus it is sharp at each size. The path is relative to the script. */

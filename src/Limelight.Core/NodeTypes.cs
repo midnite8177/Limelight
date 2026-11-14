@@ -18,6 +18,9 @@ public interface IDrawHost
     /// <summary>The frames of a video node.</summary>
     IFrameSource Video(Node node);
 
+    /// <summary>The picture of the scene of an embed node at a time of that scene. The next call overwrites the picture.</summary>
+    SKImage Embed(Node node, double time);
+
     /// <summary>The animation of a Lottie node. Each renderer has its own, because a seek changes its state.</summary>
     SkiaSharp.Skottie.Animation Lottie(Node node);
 
@@ -40,7 +43,7 @@ public abstract class NodeType
 {
     private static readonly Dictionary<NodeKind, NodeType> Types = new NodeType[]
     {
-        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(), new LottieType(), new ParticlesType(),
+        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(), new LottieType(), new ParticlesType(), new EmbedType(),
     }.ToDictionary(type => type.Kind);
 
     /// <summary>The properties that each node has.</summary>
@@ -270,6 +273,25 @@ public sealed class LottieType : NodeType
         surface.Canvas.Clear(SKColors.Transparent);
         animation.Render(surface.Canvas, new SKRect(0, 0, info.Width, info.Height));
         using var picture = surface.Snapshot();
+        host.Picture(picture, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
+    }
+}
+
+/// <summary>A scene that plays in a rectangle of a different scene, with its own time. The node holds the timeline of that scene.</summary>
+public sealed class EmbedType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Embed;
+
+    public override bool HasSize => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var node = shape.Node;
+        // An ambient scene follows the elapsed clock, as an ambient video does.
+        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        using var picture = host.Embed(node, node.SourceStart + (double)node.SourceFrame(time, host.Timeline.Fps) / host.Timeline.Fps);
         host.Picture(picture, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
     }
 }

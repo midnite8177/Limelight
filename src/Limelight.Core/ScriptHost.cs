@@ -478,6 +478,29 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     private (int Marks, int Audio) _beforeThumbnail;
 
     /// <summary>
+    /// Records the body of an embed node as a scene of its own, with its own time from zero, and returns a timeline
+    /// with that one scene. A mark and an audio clip of the body do not go into the presentation.
+    /// </summary>
+    public Timeline RecordInner(Jint.Native.Function.Function body, int line, string background)
+    {
+        var before = (Marks: _marks.Count, Audio: _audio.Count);
+        var camera = new Node { Kind = NodeKind.Group, Width = _width, Height = _height };
+        camera.Tracks[Node.X] = new Track(_width / 2.0);
+        camera.Tracks[Node.Y] = new Track(_height / 2.0);
+        var scene = new SceneRecorder(this, "embed", 0, camera) { ScriptLine = line, MoveTime = _moveTime };
+        Engine.Invoke(body, scene);
+        scene.FinishBackground();
+        _marks.RemoveRange(before.Marks, _marks.Count - before.Marks);
+        _audio.RemoveRange(before.Audio, _audio.Count - before.Audio);
+        // A scene with no duration has one frame.
+        var end = Math.Max(scene.Cursor, 1.0 / _fps);
+        return new Timeline(_width, _height, _fps, background.Length > 0 ? background : "#000000", [new Scene("embed", 0, end, scene.Nodes) { Camera = scene.CameraNode, Line = line }], [])
+        {
+            Perspective = _perspective, Clear = background.Length == 0, State = new Dictionary<string, double>(State),
+        };
+    }
+
+    /// <summary>
     /// Starts the record of the thumbnail. The thumbnail has the functions of a scene, but it has its own time,
     /// which starts at zero, and it is not a scene of the presentation.
     /// </summary>
@@ -1090,6 +1113,22 @@ public sealed class SceneRecorder
     public NodeHandle Video(string path, JsValue? options = null) => Video(null, path, options);
 
     /// <summary>
+    /// Adds a scene that plays in a rectangle of this scene. The body adds the nodes of that scene, which has the
+    /// size of the frame and its own time. The node starts at the cursor and has the time options of a video.
+    /// </summary>
+    public NodeHandle Embed(JsValue body, JsValue? options = null) => Embed(null, body, options);
+
+    internal NodeHandle Embed(Node? parent, JsValue body, JsValue? options)
+    {
+        if (body is not Jint.Native.Function.Function function)
+            throw new ScriptException("embed() needs a body, for example s.embed(inner => { inner.text(\"Hello\", { x: 960, y: 540 }); }, { width: 640 }).");
+        var background = ScriptHost.Text(options, "background", "");
+        if (background.Length > 0) Color(background);
+        var inner = _recorder.RecordInner(function, _recorder.Location().Line, background);
+        return Add(NodeKind.Embed, "", options, media: new MediaInfo(inner.Width, inner.Height, inner.Duration), parent: parent, inner: inner);
+    }
+
+    /// <summary>
     /// Adds particles: many small parts that leave the position of the node. They start at the cursor. The kind
     /// gives the settings, and each option of the script replaces one of them.
     /// </summary>
@@ -1478,7 +1517,7 @@ public sealed class SceneRecorder
     }
 
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null,
-        (string Language, Dictionary<string, string> Theme)? code = null, IReadOnlyList<TextSpan>? spans = null)
+        (string Language, Dictionary<string, string> Theme)? code = null, IReadOnlyList<TextSpan>? spans = null, Timeline? inner = null)
     {
         // A text reads the marks of a rich text. A code node, a text in the code typeface and a text with its own spans do not.
         var marked = false;
@@ -1576,6 +1615,7 @@ public sealed class SceneRecorder
                 var other => throw new ScriptException($"The blend \"{other}\" does not exist. Use normal, {string.Join(", ", Node.Blends)}."),
             },
             Effect = Effects.Read(ScriptHost.Text(options, "effect", "")),
+            Inner = inner,
             Clip = clip is null ? null : new ClipShape(ScriptHost.Number(clip, "radius", 0), ScriptHost.Flag(clip, "ellipse", false)),
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
@@ -2046,6 +2086,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Lottie(string path, JsValue? options = null) => _scene.Lottie(Node, path, options);
 
     public NodeHandle Particles(JsValue? options = null) => _scene.Particles(Node, options);
+
+    public NodeHandle Embed(JsValue body, JsValue? options = null) => _scene.Embed(Node, body, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 

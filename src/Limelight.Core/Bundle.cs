@@ -32,7 +32,8 @@ public static class Bundle
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
         NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
         string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, List<TextSpan>? Spans,
-        Dictionary<string, TrackData> Tracks, string? Blend = null, ClipShape? Clip = null, string? Effect = null);
+        Dictionary<string, TrackData> Tracks, string? Blend = null, ClipShape? Clip = null, string? Effect = null,
+        SceneData? Inner = null, string? InnerBackground = null);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes,
         string? Transition = null, double TransitionTime = 0, string? Title = null, double Target = 0, string? Effect = null);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut,
@@ -167,8 +168,13 @@ public static class Bundle
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,
                 node.Parent is null && node.Camera is null,
                 node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur,
-                node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node), node.Blend.Length > 0 ? node.Blend : null, node.Clip, node.Effect.Length > 0 ? node.Effect : null);
+                node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node), node.Blend.Length > 0 ? node.Blend : null, node.Clip, node.Effect.Length > 0 ? node.Effect : null,
+                node.Inner is { } inner ? Scene(inner.Scenes[0]) : null, node.Inner is { Clear: false } filled ? filled.Background : null);
         }
+
+        // The scene of an embed node goes through this function also, thus its nodes and its files go into the bundle.
+        SceneData Scene(Scene s) => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))],
+            s.Transition.Length > 0 ? s.Transition : null, s.TransitionTime, s.Title.Length > 0 ? s.Title : null, s.Target, s.Effect.Length > 0 ? s.Effect : null);
 
         static Dictionary<string, TrackData> Tracks(Node node) => node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
             p.Value.Segments.Count == 0 ? null : [.. p.Value.Segments.Select(s => new SegmentData(s.Start, s.End, s.From, s.To, s.Easing))]));
@@ -193,7 +199,7 @@ public static class Bundle
 
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
             timeline.BackgroundGradient.Count > 0 ? [.. timeline.BackgroundGradient] : null, timeline.BackgroundAngle, timeline.Perspective,
-            [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))], s.Transition.Length > 0 ? s.Transition : null, s.TransitionTime, s.Title.Length > 0 ? s.Title : null, s.Target, s.Effect.Length > 0 ? s.Effect : null))],
+            [.. timeline.Scenes.Select(Scene)],
             [.. timeline.Marks],
             [.. timeline.Audio.Select(Clip)],
             [.. timeline.Captions],
@@ -258,6 +264,10 @@ public static class Bundle
                 BackdropBlur = node.BackdropBlur,
                 Blend = node.Blend ?? "",
                 Effect = node.Effect ?? "",
+                Inner = node.Inner is null ? null : new Timeline(data.Width, data.Height, data.Fps, node.InnerBackground ?? "#000000", [ReadScene(node.Inner)], [])
+                {
+                    Perspective = data.Perspective, Clear = node.InnerBackground is null,
+                },
                 Clip = node.Clip,
                 Spans = node.Spans ?? [],
                 Parent = node.Parent is { } parent ? earlier[parent] : null,
@@ -290,13 +300,15 @@ public static class Bundle
             return result;
         }
 
+        Scene ReadScene(SceneData s)
+        {
+            var nodes = new List<Node>();
+            var camera = Camera(s);
+            return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes, camera))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut, Camera = camera, Transition = s.Transition ?? "", TransitionTime = s.TransitionTime, Title = s.Title ?? "", Target = s.Target, Effect = s.Effect ?? "" };
+        }
+
         return new Timeline(data.Width, data.Height, data.Fps, data.Background,
-            [.. data.Scenes.Select(s =>
-            {
-                var nodes = new List<Node>();
-                var camera = Camera(s);
-                return new Scene(s.Name, s.Start, s.End, [.. s.Nodes.Select(n => Node(n, nodes, camera))]) { FadeIn = s.FadeIn, FadeOut = s.FadeOut, Camera = camera, Transition = s.Transition ?? "", TransitionTime = s.TransitionTime, Title = s.Title ?? "", Target = s.Target, Effect = s.Effect ?? "" };
-            })],
+            [.. data.Scenes.Select(ReadScene)],
             data.Marks ?? [])
         {
             Captions = data.Captions ?? [],

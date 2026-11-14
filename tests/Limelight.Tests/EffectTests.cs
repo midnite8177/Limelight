@@ -133,4 +133,19 @@ public class EffectTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [Fact]
+    public void The_window_of_the_live_player_draws_an_effect_at_half_of_the_size_with_the_same_colors()
+    {
+        var timeline = Boxed(", effect: 'gray'");
+        using var full = new FrameRenderer(timeline);
+        using var fast = new FrameRenderer(timeline) { FastVideo = true, Live = true };
+        var (first, second) = (full.Render(0).ToArray(), fast.Render(0).ToArray());
+
+        // The center of the box and the background are the same. Only the pixels at an edge are different.
+        var center = (100 * 400 + 200) * 4;
+        Assert.Equal((first[center], first[center + 1], first[center + 2]), (second[center], second[center + 1], second[center + 2]));
+        Assert.Equal((first[0], first[1], first[2]), (second[0], second[1], second[2]));
+        Assert.True(Enumerable.Range(0, first.Length).Count(i => Math.Abs(first[i] - second[i]) > 8) < first.Length / 50);
+    }
 }

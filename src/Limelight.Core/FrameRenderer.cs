@@ -18,6 +18,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     private readonly Dictionary<Node, IReadOnlyList<Node>> _children = [];
     private readonly Dictionary<Node, IFrameSource> _videos = [];
     private readonly Dictionary<Node, SkiaSharp.Skottie.Animation> _lotties = [];
+    private readonly Dictionary<Node, FrameRenderer> _embeds = [];
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     public FrameRenderer(Timeline timeline)
@@ -156,8 +157,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 
     private void DrawBackground()
     {
-        _canvas.Clear(Color(_timeline.Background));
-        if (_timeline.BackgroundGradient.Count <= 1) return;
+        _canvas.Clear(_timeline.Clear ? SKColors.Transparent : Color(_timeline.Background));
+        if (_timeline.Clear || _timeline.BackgroundGradient.Count <= 1) return;
         var full = new SKRect(0, 0, _timeline.Width, _timeline.Height);
         using var back = new SKPaint { Shader = Gradient(_timeline.BackgroundGradient, _timeline.BackgroundAngle, radial: false, full) };
         _canvas.DrawRect(full, back);
@@ -188,11 +189,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         children[ShaderTransitions.From] = from;
         children[ShaderTransitions.To] = to;
         using var shader = effect.ToShader(uniforms, children);
-        using var fill = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Src };
-        _canvas.Save();
-        _canvas.ResetMatrix();
-        _canvas.DrawRect(0, 0, _timeline.Width, _timeline.Height, fill);
-        _canvas.Restore();
+        DrawShaderFrame(shader, SKBlendMode.Src);
     }
 
     /// <summary>The matrix of the canvas at the start of the scene that draws now. A transition moves or scales a scene with it.</summary>
@@ -373,6 +370,40 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         }
     }
 
+    private SKSurface? _smallSurface;
+
+    /// <summary>
+    /// Draws a shader over the full frame. A shader runs on the processor for each pixel. The live player and the
+    /// preview thus draw it at half of the size in each direction, which is four times faster and a little less sharp.
+    /// </summary>
+    private void DrawShaderFrame(SKShader shader, SKBlendMode blend)
+    {
+        var frame = new SKRect(0, 0, _timeline.Width, _timeline.Height);
+        _canvas.Save();
+        _canvas.ResetMatrix();
+        // The window of the live player and of the preview sets FastVideo. The MP4 of a talk does not, thus it keeps the full size.
+        if (!FastVideo)
+        {
+            using var fill = new SKPaint { Shader = shader, BlendMode = blend };
+            _canvas.DrawRect(frame, fill);
+        }
+        else
+        {
+            _smallSurface ??= SKSurface.Create(new SKImageInfo((_timeline.Width + 1) / 2, (_timeline.Height + 1) / 2, SKColorType.Rgba8888, SKAlphaType.Premul));
+            var small = _smallSurface.Canvas;
+            small.RestoreToCount(1);
+            small.Save();
+            small.Scale(0.5f);
+            using (var fill = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Src })
+                small.DrawRect(frame, fill);
+            small.Restore();
+            using var picture = _smallSurface.Snapshot();
+            using var paint = new SKPaint { BlendMode = blend };
+            _canvas.DrawImage(picture, frame, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), paint);
+        }
+        _canvas.Restore();
+    }
+
     /// <summary>
     /// Starts an effect: the nodes that draw after this call draw into a clear picture and not into the frame.
     /// Returns the canvas that the nodes did draw on before.
@@ -405,11 +436,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         using var children = new SKRuntimeEffectChildren(compiled);
         children[Effects.Content] = content;
         using var shader = compiled.ToShader(uniforms, children);
-        using var fill = new SKPaint { Shader = shader, BlendMode = blend };
-        _canvas.Save();
-        _canvas.ResetMatrix();
-        _canvas.DrawRect(0, 0, _timeline.Width, _timeline.Height, fill);
-        _canvas.Restore();
+        DrawShaderFrame(shader, blend);
     }
 
     private static SKBlendMode BlendMode(string name) => name switch
@@ -606,6 +633,14 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 
     IFrameSource IDrawHost.Video(Node node) => Video(node);
 
+    SKImage IDrawHost.Embed(Node node, double time)
+    {
+        // The scene of an embed node has its own renderer, which draws its frame as the renderer of a presentation does.
+        if (!_embeds.TryGetValue(node, out var inner)) _embeds[node] = inner = new FrameRenderer(node.Inner!) { Live = Live, FastVideo = FastVideo };
+        inner.Draw(time);
+        return SKImage.FromPixelCopy(inner._bitmap.Info, inner._bitmap.GetPixels(), inner._bitmap.RowBytes);
+    }
+
     SkiaSharp.Skottie.Animation IDrawHost.Lottie(Node node)
     {
         if (_lotties.TryGetValue(node, out var animation)) return animation;
@@ -646,7 +681,9 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         foreach (var image in _images.Values) image.Dispose();
         foreach (var video in _videos.Values) video.Dispose();
         foreach (var animation in _lotties.Values) animation.Dispose();
+        foreach (var inner in _embeds.Values) inner.Dispose();
         foreach (var surface in _effectSurfaces) surface.Dispose();
+        _smallSurface?.Dispose();
         _frame.Dispose();
         _bitmap.Dispose();
     }

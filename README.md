@@ -427,6 +427,30 @@ scene("points", s => {
 - A node with an `id` moves only if the script makes it at the start of its scene. The move looks best between two scenes with no transition and no fade.
 - `examples/moves.js` shows a shared title and the four transitions.
 
+## A scene in a scene
+
+`s.embed(body, options)` plays a scene in a rectangle of a different scene, as a video does. Use it for a picture in a picture, and for a part that a script uses in more than one place.
+
+```js
+const demo = inner => {
+  const box = inner.rect({ x: 300, y: 540, width: 300, height: 300, fill: "#b7f04a" });
+  inner.play(box.to({ x: 1600, rotation: 180 }, 2));
+};
+
+scene("two views", s => {
+  s.embed(demo, { x: 520, y: 540, width: 800, radius: 24, stroke: "#3fa7d6", background: "#0a0f1c" });
+  s.embed(demo, { x: 1400, y: 540, width: 800, rotationY: -35, loop: true });
+  s.wait(4);
+});
+```
+
+- The body adds the nodes of the embedded scene. That scene has the size of the frame and its own time, which starts at zero.
+- The embed node starts at the cursor and does not move it. It has the options of a video: `start`, `end`, `loop` and `ambient`. With no loop, its last frame stays.
+- With no size, the node has the size of the frame. A `width` keeps the shape. The node has the options and the animations of an image: a radius, an outline, a shadow, an opacity, a rotation in 3D, an effect.
+- With no `background`, the embedded scene is clear where no node draws.
+- A wait for an input and an audio clip in the body have no effect. An embedded scene can hold an embedded scene.
+- The check does not examine the text of an embedded scene.
+
 ## Particles
 
 `s.particles(options)` adds many small parts that leave the position of the node. They start at the cursor.
@@ -460,7 +484,7 @@ scene("old film", { effect: "grain" }, s => { /* ... */ });
 - The effect of a group is for all its nodes as one picture. The effect of a scene is for its nodes and the background.
 - An effect can be the shader code of the script. The shader reads the picture as `uniform shader content`, and it can read `iResolution`, `iTime` and `iValue` (the strength): `effect: "uniform shader content; half4 main(float2 p) { return content.eval(p).bgra; }"`.
 - A node with an effect and a blend mode mixes the result of the effect with the picture below it.
-- Each effect runs a shader for each pixel of the frame, thus a scene with some effects takes more time to draw. Run `limelight bench` before a live presentation.
+- Each effect runs a shader for each pixel of the frame, thus a scene with some effects takes more time to draw. The live player and the preview draw an effect at half of the size in each direction, which is four times faster and a little less sharp. Two effects on a full frame can still be too slow for the live player: run `limelight bench` before a live presentation. The MP4 has no such limit.
 
 ## More transitions, and a transition from a shader
 
@@ -485,7 +509,7 @@ scene("one", { transition: melt, transitionTime: 1 }, s => { /* ... */ });
 
 - `from.eval(p)` and `to.eval(p)` give the color of a scene at a pixel. `progress` goes from 0 to 1, and `iResolution` is the size of the frame.
 - Code that is not correct is an error when the script runs, with the message of the shader compiler.
-- A shader transition draws the two scenes and then runs the shader for each pixel, thus it takes more time than the first four transitions. Run `limelight bench` before a live presentation.
+- A shader transition draws the two scenes and then runs the shader for each pixel, thus it takes more time than the first four transitions. The live player and the preview draw it at half of the size in each direction. Run `limelight bench` before a live presentation.
 
 ## Notes and the presenter view
 
