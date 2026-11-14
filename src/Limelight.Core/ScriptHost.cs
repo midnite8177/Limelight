@@ -511,6 +511,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
 
     public void EndScene(SceneRecorder scene)
     {
+        scene.FinishBackground();
         // The fade out adds its duration to the scene, thus it does not cover the last part of the content. A jump
         // mark at the end of the content moves to the end of the fade, thus the fade shows before the jump.
         var end = Math.Round(scene.Cursor + scene.FadeOut, 6);
@@ -584,6 +585,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     }
 
     public void AddMark(Mark mark) => _marks.Add(mark);
+
+    /// <summary>The number of marks that the script made until now.</summary>
+    public int MarkCount => _marks.Count;
 
     /// <summary>True if the script made a hold mark or a choice mark at a time.</summary>
     public bool WaitsAt(double time) => _marks.Any(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time == time);
@@ -826,7 +830,9 @@ public sealed class SceneRecorder
     /// terminal is a group with a panel and one text node for each line, thus the text is sharp at each size. The
     /// call moves the cursor to the end of the session.
     /// </summary>
-    public GroupHandle Terminal(JsValue session, JsValue? options = null)
+    public GroupHandle Terminal(JsValue session, JsValue? options = null) => Terminal(null, session, options);
+
+    internal GroupHandle Terminal(Node? parent, JsValue session, JsValue? options)
     {
         int columns = (int)ScriptHost.Number(options, "columns", 80), rows = (int)ScriptHost.Number(options, "rows", 14);
         double size = ScriptHost.Number(options, "size", 28), speed = ScriptHost.Number(options, "speed", 1), typeSpeed = ScriptHost.Number(options, "typeSpeed", 18);
@@ -848,10 +854,11 @@ public sealed class SceneRecorder
             return result;
         }
 
-        var place = Options(("x", Width / 2.0), ("y", Height / 2.0));
+        // A terminal of a scene is at the center of the frame, and a terminal in a group is at the center of the group.
+        var place = parent is null ? Options(("x", Width / 2.0), ("y", Height / 2.0)) : Options();
         if (options is not null && options.IsObject())
             foreach (var (key, value) in options.AsObject().GetOwnProperties()) place.Set(key, value.Value);
-        var group = Group(null, place);
+        var group = Group(parent, place);
         var shadow = Options(("y", 18), ("blur", 50));
         Add(NodeKind.Rect, "", Options(("width", width), ("height", height), ("radius", 18), ("fill", ScriptHost.Text(options, "fill", "#0d1117")), ("stroke", "#30363d"), ("strokeWidth", 2), ("shadow", shadow)), parent: group.Node);
         // The three dots and the title are the top bar of a terminal window.
@@ -1065,6 +1072,31 @@ public sealed class SceneRecorder
             longest = Math.Max(longest, i * seconds + animation.Duration);
         }
         Advance(longest);
+    }
+
+    /// <summary>
+    /// Runs a body and then puts the cursor back to the time before the body. The things of the body thus run
+    /// while the script continues: a terminal types while a group turns, or while the voice speaks. A scene does
+    /// not end before the end of its background bodies.
+    /// </summary>
+    public void Background(JsValue body)
+    {
+        if (body is not Jint.Native.Function.Function function)
+            throw new ScriptException("background() needs a body, for example s.background(() => s.play(box.to({ rotation: 360 }, 4))).");
+        var (start, marks) = (Cursor, _recorder.MarkCount);
+        _recorder.Engine.Invoke(function);
+        if (_recorder.MarkCount != marks)
+            throw new ScriptException("A background body cannot have a wait for an input, a choice, a jump or a change of the state. The playback has one position, thus a mark belongs to the main sequence of the scene.");
+        _backgroundEnd = Math.Max(_backgroundEnd, Cursor);
+        Cursor = start;
+    }
+
+    private double _backgroundEnd;
+
+    /// <summary>Moves the cursor to the end of the background bodies, if they end after it.</summary>
+    internal void FinishBackground()
+    {
+        if (_backgroundEnd > Cursor) Cursor = _backgroundEnd;
     }
 
     public void Wait(double seconds)
@@ -1762,6 +1794,8 @@ public sealed class GroupHandle : NodeHandle
     public NodeHandle Shader(string code, JsValue? options = null) => _scene.Shader(Node, code, options);
 
     public NodeHandle Formula(string tex, JsValue? options = null) => _scene.Formula(Node, tex, options);
+
+    public GroupHandle Terminal(JsValue session, JsValue? options = null) => _scene.Terminal(Node, session, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 

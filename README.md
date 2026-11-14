@@ -114,6 +114,7 @@ scene("intro", s => {
 - `s.stagger(seconds, ...animations)` starts the animations one after the other, with that time between two starts.
 - `scene("name", { fadeIn: 0.4, fadeOut: 0.4 }, s => { ... })` fades a scene in from the background color and out to it. The fade out comes after the last call of the body. `presentation({ fadeIn, fadeOut })` sets the two for all scenes.
 - `s.wait(seconds)` moves the cursor.
+- `s.background(() => { ... })` runs its body and then puts the cursor back, thus the things of the body run while the script continues. `s.background(() => s.play(frame.to({ rotationY: 360 }, 6)))` before `frame.terminal(steps)` turns a group while its terminal types. A sentence in a background body sounds during a long animation. A scene does not end before the end of its background bodies. A body cannot have a wait for an input, a choice or a jump.
 - `s.waitForInput()` sets a hold mark at the cursor. The playback stops there until the presenter gives an input.
 - A script puts a wait before a hold mark or a choice mark, thus a viewer of the MP4 has the time to read. The live player and the preview do not play that wait: they go to the mark as soon as the picture is still. The picture is not still while an animation runs, while a scene fades in, while a sentence sounds, and while a video plays.
 - `s.loopUntilInput(() => { ... })` records its body as a loop. The playback does the loop again and again. After the input, the playback completes the loop and continues. Make the end of the body equal to its start, thus the loop has no visible seam.
@@ -270,6 +271,7 @@ s.terminal([
 ], { title: "talk", columns: 70, rows: 10, size: 32 });
 ```
 
+- A group has the terminal function also: `g.terminal(session, options)` adds a terminal at the center of the group, thus a terminal can be a part of a larger node that moves and turns.
 - `s.terminal(session, options)` adds a terminal that plays a session, and moves the cursor to the end of the session. The terminal is a panel with one text node for each line, thus the text is sharp at each size, and a bundle needs no new data.
 - A step is a text or an object. A text that starts with `$ ` is a command that the terminal types, one character after the other. Each other text is output. `{ type }`, `{ print, color }`, `{ wait }` and `{ clear }` are the same steps with options.
 - A full terminal moves its lines up. A line that is longer than the terminal is wide continues on the next line.

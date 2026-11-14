@@ -350,6 +350,8 @@ interface Group extends SceneNode {
   formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
+  /** Adds a terminal in this group, with its center at the center of the group. See the terminal function of a scene. */
+  terminal(session: TerminalStep[] | string, options?: TerminalOptions): Group;
   line(options?: LineOptions): SceneNode;
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
@@ -413,6 +415,8 @@ interface Scene {
   all(...animations: Animation[]): Animation;
   /** Makes one animation that runs the given animations one after the other. It does not start them: give the result to play() or stagger(). */
   sequence(...animations: Animation[]): Animation;
+  /** Runs the body, then puts the cursor back to the time before the body. The things of the body thus run while the script continues: s.background(() => s.play(group.to({ rotationY: 360 }, 6))); s.terminal(steps); turns the group while the terminal types. Use it also for a sentence that sounds during a long animation. A scene does not end before the end of the body. A body cannot have a wait for an input, a choice, a jump or a change of the state. */
+  background(body: () => void): void;
   /** Moves the cursor. */
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */

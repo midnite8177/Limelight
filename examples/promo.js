@@ -533,21 +533,24 @@ scene("model", { title: "A tool for a language model" }, s => {
 
   s.wait(0.4);
   s.say("Limelight is also a tool for a language model.", () => s.play(pop(s, robot)));
-  s.terminal([
-    "$ limelight review deck.js",
-    "3. \"pricing\" (line 42): 6.2 s, 58 words.",
-    { print: "[overflow] line 47: The text \"Enterprise\" is wider than its box.", color: "#ff7b72" },
-    { print: "[contrast] line 51: The text has a contrast of 2.1 to 1.", color: "#ff7b72" },
-    { wait: 1.2 },
-    "$ limelight diff deck.js -o diff.png",
-    "1 scene changed: \"pricing\".",
-    { print: "The check found no fault.", color: "#3fb950" },
-  ], { x: 760, y: 560, title: "deck", rows: 9, columns: 66, size: 30, typeSpeed: 30 });
+  // The terminal types in the background, thus the voice speaks while it types.
+  s.background(() => {
+    s.terminal([
+      "$ limelight review deck.js",
+      "3. \"pricing\" (line 42): 6.2 s, 58 words.",
+      { print: "[overflow] line 47: The text \"Enterprise\" is wider than its box.", color: "#ff7b72" },
+      { print: "[contrast] line 51: The text has a contrast of 2.1 to 1.", color: "#ff7b72" },
+      { wait: 1.2 },
+      "$ limelight diff deck.js -o diff.png",
+      "1 scene changed: \"pricing\".",
+      { print: "The check found no fault.", color: "#3fb950" },
+    ], { x: 760, y: 560, title: "deck", rows: 9, columns: 66, size: 30, typeSpeed: 30 });
+  });
   s.say("The review gives each scene, each fault, and the line that made it.");
   s.say("A model writes the script, reads the review, and corrects the line. An MCP server gives it each command as a {tool}.", {
     tool: () => s.stagger(0.15, ...tools.map(tool => show(tool, 0.3))),
   });
-  s.wait(2.5);
+  s.wait(6);
   s.waitForInput();
 });
 
@@ -609,6 +612,6 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
     s.play(line.to({ opacity: 1 }, 0.6));
   });
   s.play(show(credit, 0.6));
-  s.wait(4);
+  s.wait(5);
   s.waitForInput();
 });
