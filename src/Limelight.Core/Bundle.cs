@@ -32,7 +32,7 @@ public static class Bundle
         string? Source, double SourceEnd, bool Loop, bool Ambient, string? Font, bool Bold, bool Mono, TextAlign Align, double LineHeight,
         NodeOnly Only, double Radius, string? Stroke, double StrokeWidth, double[]? Points, int AnchorX, int AnchorY, bool Arrow, bool Fixed,
         string[]? Gradient, double GradientAngle, bool Radial, Shadow? Shadow, double BackdropBlur, List<TextSpan>? Spans,
-        Dictionary<string, TrackData> Tracks);
+        Dictionary<string, TrackData> Tracks, string? Blend = null, ClipShape? Clip = null);
     private sealed record SceneData(string Name, double Start, double End, double FadeIn, double FadeOut, Dictionary<string, TrackData>? Camera, List<NodeData> Nodes,
         string? Transition = null, double TransitionTime = 0, string? Title = null, double Target = 0);
     private sealed record ClipData(string Source, double Time, double SourceEnd, double Duration, bool Loop, double Volume, double FadeIn, double FadeOut,
@@ -167,7 +167,7 @@ public static class Bundle
                 node.Kind == NodeKind.Line ? [.. node.Points.SelectMany(point => (double[])[point.X, point.Y])] : null, node.AnchorX, node.AnchorY, node.Arrow,
                 node.Parent is null && node.Camera is null,
                 node.Gradient.Count > 0 ? [.. node.Gradient] : null, node.GradientAngle, node.Radial, node.Shadow, node.BackdropBlur,
-                node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node));
+                node.Spans.Count > 0 ? [.. node.Spans] : null, Tracks(node), node.Blend.Length > 0 ? node.Blend : null, node.Clip);
         }
 
         static Dictionary<string, TrackData> Tracks(Node node) => node.Tracks.ToDictionary(p => p.Key, p => new TrackData(p.Value.Initial,
@@ -256,6 +256,8 @@ public static class Bundle
                 Radial = node.Radial,
                 Shadow = node.Shadow,
                 BackdropBlur = node.BackdropBlur,
+                Blend = node.Blend ?? "",
+                Clip = node.Clip,
                 Spans = node.Spans ?? [],
                 Parent = node.Parent is { } parent ? earlier[parent] : null,
                 Text = node.Text ?? "",

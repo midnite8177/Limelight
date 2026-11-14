@@ -116,6 +116,12 @@ interface Animated {
   progress?: number;
   /** The blur of the node in pixels. An animation from 20 to 0 brings a node into focus. */
   blur?: number;
+  /** For a group with a clip: the center of the shape that cuts its nodes, as a distance from the position of the group. */
+  clipX?: number;
+  clipY?: number;
+  /** For a group with a clip: the size of the shape that cuts its nodes. An animation from 0 to the full width shows the content from its center. */
+  clipWidth?: number;
+  clipHeight?: number;
   /** The part of the characters of a text node that shows, from 0 (nothing) to 1 (the full text). An animation from 0 to 1 with the linear easing types the text on the screen. */
   reveal?: number;
 }
@@ -136,6 +142,8 @@ interface NodeOptions extends Animated {
   only?: "live" | "video";
   /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
   fixed?: boolean;
+  /** The way the colors of the node mix with the picture below it. "add" and "screen" make the picture brighter, for light and glow. "multiply" makes it darker. The default is "normal": the node covers the picture. */
+  blend?: "normal" | "add" | "screen" | "multiply" | "overlay" | "lighten" | "darken";
   /** A shadow below the node. Each value has a default: { x: 0, y: 12, blur: 30, color: "#000000", opacity: 0.5 }. A group has no shadow. */
   shadow?: { x?: number; y?: number; blur?: number; color?: string; opacity?: number };
 }
@@ -380,6 +388,25 @@ interface TerminalOptions extends NodeOptions {
   color?: string;
 }
 
+/** The shape that cuts the nodes of a group. */
+interface ClipOptions {
+  /** The center of the shape, as a distance from the position of the group. The default is 0. */
+  x?: number;
+  y?: number;
+  width: number;
+  height: number;
+  /** The radius of the corners of the rectangle. */
+  radius?: number;
+  /** True for an ellipse. */
+  ellipse?: boolean;
+}
+
+/** The options of a group. */
+interface GroupOptions extends NodeOptions {
+  /** A shape that cuts the nodes of the group: only the parts of the nodes inside the shape show. The shape moves and turns with the group. An animation changes it: s.play(group.to({ clipWidth: 800 }, 0.6)) makes the shape wider, thus the content comes out from behind an edge. The properties are clipX, clipY, clipWidth and clipHeight. */
+  clip?: ClipOptions;
+}
+
 /** A group draws nothing. The position and the rotation of its nodes are relative to the group. If one of its nodes has a z, a rotationX or a rotationY, the group draws its nodes from the farthest to the nearest, thus six nodes can make a cube. If not, the nodes keep the sequence of the script. */
 interface Group extends SceneNode {
   text(text: string, options?: TextOptions): TextNode;
@@ -402,7 +429,7 @@ interface Group extends SceneNode {
   line(options?: LineOptions): SceneNode;
   image(path: string, options?: ImageOptions): SceneNode;
   video(path: string, options?: VideoOptions): SceneNode;
-  group(options?: NodeOptions): Group;
+  group(options?: GroupOptions): Group;
   /** Adds a row in this group. */
   row(options: ContainerOptions, body: (row: Group) => void): Group;
   /** Adds a column in this group. */
@@ -439,7 +466,7 @@ interface Scene {
   /** Adds a line. With arrow: true, the line has an arrow head at its end. */
   line(options?: LineOptions): SceneNode;
   /** Adds a group of nodes that move and turn as one. */
-  group(options?: NodeOptions): Group;
+  group(options?: GroupOptions): Group;
   /** Adds a row: a group that puts its nodes side by side. The body adds the nodes, and a node needs no x and no y. When the body ends, each node gets its position. An animation cannot change the x or the y of a node in a container. */
   row(options: ContainerOptions, body: (row: Group) => void): Group;
   /** Adds a column: a group that puts its nodes one below the other. */

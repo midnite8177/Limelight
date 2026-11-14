@@ -1,5 +1,8 @@
 namespace Limelight.Core;
 
+/// <summary>The shape that cuts the content of a group: a rectangle with a corner radius, or an ellipse.</summary>
+public sealed record ClipShape(double Radius, bool Ellipse);
+
 public enum NodeKind { Text, Rect, Ellipse, Image, Video, Group, Line, Shader, Lottie }
 
 /// <summary>The output that a node shows in: the two outputs, only the live presentation, or only the linear MP4.</summary>
@@ -216,6 +219,23 @@ public sealed class Node
 
     /// <summary>True if a text node with no font file uses the monospace typeface, for code.</summary>
     public bool Mono { get; init; }
+
+    /// <summary>
+    /// The way the colors of the node mix with the picture below it: add, screen, multiply, overlay, lighten or
+    /// darken. An empty text is the usual way, in which the node covers the picture.
+    /// </summary>
+    public string Blend { get; init; } = "";
+
+    /// <summary>The names of the blend modes.</summary>
+    public static readonly IReadOnlyList<string> Blends = ["add", "screen", "multiply", "overlay", "lighten", "darken"];
+
+    /// <summary>
+    /// The shape that cuts the content of a group, or null. The shape is a rectangle around the clipX and the clipY
+    /// of the group with its clipWidth and its clipHeight, which are tracks of the group.
+    /// </summary>
+    public ClipShape? Clip { get; init; }
+
+    public const string ClipX = "clipX", ClipY = "clipY", ClipWidth = "clipWidth", ClipHeight = "clipHeight";
 
     /// <summary>
     /// True for a text node that is one letter, one word or one line of a text that the script divided into parts.

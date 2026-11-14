@@ -326,6 +326,24 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
+## A clip and blend modes
+
+A group can cut its nodes at the edge of a shape, and each node can mix its colors with the picture below it.
+
+```js
+const card = s.group({ x: 960, y: 540, clip: { width: 0, height: 400, radius: 40 } });
+card.image("assets/photo.png", { width: 900 });
+s.play(card.to({ clipWidth: 900 }, 0.8));          // the picture comes out from its center
+
+s.ellipse({ x: 960, y: 540, width: 600, height: 600, fill: "#3fa7d6", blend: "add" });   // light
+```
+
+- `clip: { width, height }` on a group shows only the parts of its nodes that are in the shape. The shape is a rectangle around the position of the group. `radius` gives it round corners, `ellipse: true` makes it an ellipse, and `x` and `y` move its center.
+- The shape moves and turns with the group, in 3D also.
+- An animation changes the shape with the properties `clipX`, `clipY`, `clipWidth` and `clipHeight`. An animation of `clipWidth` from 0 shows the content from its center. An animation of `clipX` together with `clipWidth` shows it from one side.
+- Only a group has a clip. To cut one node, put it into a group.
+- `blend` on each node sets the way its colors mix with the picture below it: `add` and `screen` make the picture brighter, for light and glow, and `multiply` makes it darker. The others are `overlay`, `lighten` and `darken`. A group with a blend mode mixes all its nodes as one picture.
+
 ## Lottie animations
 
 A Lottie file is an animation of shapes that After Effects and other design programs export as JSON. `s.lottie(path, options)` plays one as a node.

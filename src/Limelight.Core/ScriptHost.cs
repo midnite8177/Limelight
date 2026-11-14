@@ -1427,6 +1427,10 @@ public sealed class SceneRecorder
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null,
         (string Language, Dictionary<string, string> Theme)? code = null, IReadOnlyList<TextSpan>? spans = null)
     {
+        // Only a group has a clip: it cuts the nodes of the group.
+        var clip = options is not null && options.IsObject() && options.AsObject().Get("clip") is { } cut && cut.IsObject() ? cut : null;
+        if (clip is not null && kind != NodeKind.Group)
+            throw new ScriptException("Only a group has a clip. Put the node into a group: s.group({ clip: { width: 600, height: 300 } }).");
         double width = ScriptHost.Number(options, "width", double.NaN), height = ScriptHost.Number(options, "height", double.NaN);
         if (media is not null)
         {
@@ -1502,6 +1506,13 @@ public sealed class SceneRecorder
             Radial = ScriptHost.Flag(options, "radial", false),
             Shadow = Shadow(options),
             BackdropBlur = ScriptHost.Number(options, "backdropBlur", 0),
+            Blend = ScriptHost.Text(options, "blend", "normal") switch
+            {
+                "normal" => "",
+                var mode when Node.Blends.Contains(mode) => mode,
+                var other => throw new ScriptException($"The blend \"{other}\" does not exist. Use normal, {string.Join(", ", Node.Blends)}."),
+            },
+            Clip = clip is null ? null : new ClipShape(ScriptHost.Number(clip, "radius", 0), ScriptHost.Flag(clip, "ellipse", false)),
             Radius = ScriptHost.Number(options, "radius", 0),
             Stroke = stroke,
             StrokeWidth = ScriptHost.Number(options, kind == NodeKind.Line ? "thickness" : "strokeWidth", kind == NodeKind.Line || stroke.Length > 0 ? 4 : 0),
@@ -1524,6 +1535,16 @@ public sealed class SceneRecorder
         };
         foreach (var property in node.Tracks.Keys.ToArray())
             node.Tracks[property] = new Track(ScriptHost.Number(options, property, node.Tracks[property].Initial));
+        // The shape that cuts a group has its own tracks, thus an animation changes its place and its size.
+        if (clip is not null)
+        {
+            double clipWidth = ScriptHost.Number(clip, "width", 0), clipHeight = ScriptHost.Number(clip, "height", 0);
+            if (clipWidth < 0 || clipHeight < 0) throw new ScriptException("The clip of a group needs a width and a height of zero or more.");
+            node.Tracks[Node.ClipX] = new Track(ScriptHost.Number(clip, "x", 0));
+            node.Tracks[Node.ClipY] = new Track(ScriptHost.Number(clip, "y", 0));
+            node.Tracks[Node.ClipWidth] = new Track(clipWidth);
+            node.Tracks[Node.ClipHeight] = new Track(clipHeight);
+        }
         // The size and the color are options with their own rules, and their tracks start at those values.
         var type = NodeType.For(kind);
         if (type.HasSize)

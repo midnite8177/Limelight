@@ -68,12 +68,18 @@ public class DeclarationTests
     {
         var body = Regex.Match(ScriptHost.Declarations(), @"interface Animated \{(.*?)\n\}", RegexOptions.Singleline).Groups[1].Value;
         var names = Regex.Matches(body, @"^\s+(\w+)\?:", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
-        Assert.Equal(14, names.Length);
+        Assert.Equal(18, names.Length);
 
-        // The progress is a property of a line, and the reveal of a text. A rectangle has all the others.
+        // The progress is a property of a line, the reveal of a text, and the clip of a group with a clip. A rectangle has all the others.
         foreach (var name in names)
         {
-            var node = name switch { "progress" => "s.line()", "reveal" => "s.text('x')", _ => "s.rect()" };
+            var node = name switch
+            {
+                "progress" => "s.line()",
+                "reveal" => "s.text('x')",
+                _ when name.StartsWith("clip", StringComparison.Ordinal) => "s.group({ clip: { width: 10, height: 10 } })",
+                _ => "s.rect()",
+            };
             ScriptHost.Record($"scene('one', s => {{ s.play({node}.to({{ {name}: 1 }}, 1)); }});");
         }
     }

@@ -277,8 +277,13 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             var opacity = parentOpacity * Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
             if (opacity <= 0) continue;
             if (node.Only == (Live ? NodeOnly.Video : NodeOnly.Live)) continue;
+            // A node with a blend mode draws into a layer, and the layer mixes with the picture below it.
+            using var blend = node.Blend.Length > 0 ? new SKPaint { BlendMode = BlendMode(node.Blend) } : null;
+            if (blend is not null) _canvas.SaveLayer(blend);
             if (node.Kind == NodeKind.Group)
             {
+                // A group with a clip cuts its nodes at the edge of a shape. The shape turns and moves with the group.
+                var clipped = node.Clip is not null && Clip(node, time, world);
                 // Nodes that are all flat in the plane of their group have no depth sequence, thus they keep the
                 // sequence of the script. A sort is necessary only if a node has a depth or a turn out of that plane.
                 var children = Children(node);
@@ -297,10 +302,45 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
                     DrawNodes(children, time, drift, world, parentOpacity, sort: deep);
                     _canvas.Restore();
                 }
+                if (clipped) _canvas.Restore();
             }
             else
                 DrawNode(node, time, drift, world, opacity);
+            if (blend is not null) _canvas.Restore();
         }
+    }
+
+    private static SKBlendMode BlendMode(string name) => name switch
+    {
+        "add" => SKBlendMode.Plus,
+        "screen" => SKBlendMode.Screen,
+        "multiply" => SKBlendMode.Multiply,
+        "overlay" => SKBlendMode.Overlay,
+        "lighten" => SKBlendMode.Lighten,
+        "darken" => SKBlendMode.Darken,
+        _ => SKBlendMode.SrcOver,
+    };
+
+    /// <summary>
+    /// Sets the clip of a group on the canvas and returns true. The caller restores the canvas after it draws the
+    /// nodes of the group. Returns false, with no change, if the group has no projection into the frame.
+    /// </summary>
+    private bool Clip(Node group, double time, Matrix4x4 world)
+    {
+        if (Geometry.Projection(_timeline, world) is not { } projection) return false;
+        float width = (float)group.Value(Node.ClipWidth, time), height = (float)group.Value(Node.ClipHeight, time);
+        float x = (float)group.Value(Node.ClipX, time), y = (float)group.Value(Node.ClipY, time);
+        var box = new SKRect(x - width / 2, y - height / 2, x + width / 2, y + height / 2);
+        var before = _canvas.TotalMatrix;
+        _canvas.Save();
+        _canvas.SetMatrix(_sceneMatrix);
+        _canvas.Concat(projection);
+        // An ellipse is a rectangle whose corners have half of its width and half of its height as their radius.
+        using var shape = group.Clip!.Ellipse ? new SKRoundRect(box, width / 2, height / 2) : new SKRoundRect(box, (float)group.Clip.Radius);
+        _canvas.ClipRoundRect(shape, antialias: true);
+        // The clip stays on the canvas. The matrix goes back, because each node sets its own matrix.
+        _canvas.SetMatrix(before);
+        return true;
     }
 
     private IReadOnlyList<Node> Children(Node group)
