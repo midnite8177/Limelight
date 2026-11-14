@@ -240,6 +240,7 @@ public class CheckTests(MediaFolder media) : IClassFixture<MediaFolder>, IDispos
     [InlineData("moves.js")]
     [InlineData("layers.js")]
     [InlineData("avatar.js")]
+    [InlineData("character.js")]
     [InlineData("typed.ts")]
     [InlineData("shader.js")]
     [InlineData("terminal.js")]

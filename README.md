@@ -56,6 +56,7 @@ limelight preview examples/parts.js            # six scenes from the library of 
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
 limelight render examples/promo.js             # the video about Limelight, with a Kokoro voice and music
 limelight preview examples/avatar.js           # a mascot whose mouth follows the voice
+limelight preview examples/character.js        # a character as a package: she walks, points and changes her costume
 limelight preview examples/layers.js           # a card that comes to the front, and a moon that goes behind a planet
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands
@@ -502,6 +503,7 @@ s.play(bot.costume("winter"));                   // a verb is an event with a fi
 - **The tick.** Limelight runs the tick for each frame at the end of the scene, in sequence, after the events of that time. The character keeps its values in `c.state`, thus it has behavior that no line of the script asked for. The tick writes values with `node.set(properties, time)`.
 - **The context** `c` has the scene `s`, the `group`, the `parts`, the `state`, `random()`, `loudness(time)`, `speaking(time)` and `place(target, time)`, which gives the place of a node or of a point of the frame in the space of the character.
 - **Assets.** A path in a file that the script imports is relative to that file, thus a package finds its own pictures.
+- `examples/characters/mina` is a full package: a person from shapes with long hair that swings, arms with elbows that reach for a thing, and legs that walk when her group moves. `examples/character.js` uses her.
 - The result of the tick is normal values in the timeline. Thus each render gives the same picture, and a bundle and the live player need no change.
 
 A character uses functions that each script can use:
