@@ -15,7 +15,7 @@ import { barChart } from "limelight/parts";
 
 presentation({
   width: 1920, height: 1080, fps: 30, background: "#080c18", perspective: 1400,
-  speech: "kokoro", voice: "bm_fable", transition: "dissolve", duck: 0.3, loudness: -16,
+  speech: "kokoro", voice: "bm_fable", motionBlur: true, transition: "dissolve", duck: 0.3, loudness: -16,
 });
 
 const C = {

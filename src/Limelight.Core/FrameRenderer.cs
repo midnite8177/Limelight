@@ -70,7 +70,71 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         canvas.DrawImage(image, destination, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
     }
 
+    /// <summary>The largest number of pictures that one frame with motion blur is the average of.</summary>
+    private const int MostBlurSamples = 16;
+
+    /// <summary>The distance in pixels between two pictures of one frame with motion blur. A smaller distance gives a smooth blur.</summary>
+    private const double BlurStep = 2;
+
+    private int[]? _sum;
+
+    /// <summary>
+    /// Draws the frame. With motion blur, a frame in which a node moves is the average of some pictures from the
+    /// time that the shutter of a camera is open: the start of the frame, and a part of the time to the next frame.
+    /// The MP4 has the motion blur. The live player and the preview do not, because they must keep the frame rate.
+    /// </summary>
     private void Draw(double time, double drift = 0)
+    {
+        var open = _timeline.MotionBlur / _timeline.Fps;
+        var scene = open > 0 && !Live && !FastVideo ? _timeline.SceneAt(time) : null;
+        var distance = scene is null ? 0 : Distance(scene, time, Math.Min(time + open, scene.End - 1e-6));
+        // A move of less than one pixel gives no blur that a person sees.
+        if (scene is null || distance < 1)
+        {
+            DrawOnce(time, drift);
+            return;
+        }
+        var samples = (int)Math.Clamp(Math.Ceiling(distance / BlurStep), 2, MostBlurSamples);
+
+        var pixels = _bitmap.GetPixelSpan();
+        _sum ??= new int[pixels.Length];
+        Array.Clear(_sum);
+        for (var sample = 0; sample < samples; sample++)
+        {
+            DrawOnce(Math.Min(time + open * sample / samples, scene.End - 1e-6), drift);
+            for (var i = 0; i < pixels.Length; i++) _sum[i] += pixels[i];
+        }
+        var result = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(ref System.Runtime.InteropServices.MemoryMarshal.GetReference(pixels), pixels.Length);
+        for (var i = 0; i < result.Length; i++) result[i] = (byte)((_sum[i] + samples / 2) / samples);
+    }
+
+    /// <summary>
+    /// An estimate of the largest distance in pixels that a point of a node of the scene moves between two times.
+    /// Zero if no node and no camera moves. The estimate uses a radius of 300 pixels for a turn and a change of size.
+    /// </summary>
+    private static double Distance(Scene scene, double from, double to)
+    {
+        const double radius = 300;
+        static double Change(Node node, string track, double from, double to) =>
+            node.Tracks.TryGetValue(track, out var values) && values.Segments.Count > 0 ? Math.Abs(node.Value(track, from) - node.Value(track, to)) : 0;
+        static double Of(Node node, double from, double to) =>
+            Math.Sqrt(Math.Pow(Change(node, Node.X, from, to), 2) + Math.Pow(Change(node, Node.Y, from, to), 2))
+            + Change(node, Node.Z, from, to)
+            + (Change(node, Node.Rotation, from, to) + Change(node, Node.RotationX, from, to) + Change(node, Node.RotationY, from, to)) * Math.PI / 180 * radius
+            + Change(node, Node.Scale, from, to) * radius
+            + (Change(node, Node.WidthTrack, from, to) + Change(node, Node.HeightTrack, from, to)) / 2
+            + Change(node, Node.Progress, from, to) * radius;
+        var most = scene.Nodes.Count == 0 ? 0 : scene.Nodes.Max(node => Of(node, from, to));
+        if (scene.Camera is { } camera)
+        {
+            // A zoom makes each move of the camera larger in the picture. A turn and a change of the zoom move the
+            // nodes at the edge of the frame much more than the radius of one node, thus the estimate is three times larger.
+            most = Math.Max(most, Of(camera, from, to) * Math.Max(1, camera.Value(Node.Scale, from)) * 3);
+        }
+        return most;
+    }
+
+    private void DrawOnce(double time, double drift)
     {
         _canvas.Clear(Color(_timeline.Background));
         if (_timeline.BackgroundGradient.Count > 1)

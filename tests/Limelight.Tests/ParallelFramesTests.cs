@@ -35,12 +35,12 @@ public class ParallelFramesTests
     }
 
     [Fact]
-    public void A_timeline_with_a_video_has_one_renderer_and_a_short_timeline_has_few()
+    public void A_timeline_with_a_video_has_four_renderers_at_most_and_a_short_timeline_has_few()
     {
         var video = ScriptHost.Record(File.ReadAllText(Path.Combine(Examples, "media.js")), Examples);
         var plain = ScriptHost.Record("presentation({ width: 400, height: 200, fps: 10 }); scene('one', s => { s.rect(); s.wait(60); });");
 
-        Assert.Equal(1, ParallelFrames.Workers(video, 1000));
+        Assert.InRange(ParallelFrames.Workers(video, 1000), 1, 4);
         Assert.Equal(1, ParallelFrames.Workers(plain, 10));
         Assert.InRange(ParallelFrames.Workers(plain, 600), 1, 8);
     }

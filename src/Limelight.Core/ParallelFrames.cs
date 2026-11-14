@@ -10,14 +10,15 @@ namespace Limelight.Core;
 public static class ParallelFrames
 {
     /// <summary>
-    /// The number of renderers for a timeline. A timeline with a video node has one renderer, because a video
-    /// decodes its frames in sequence, and a renderer that jumps over frames starts the decode again.
+    /// The number of renderers for a timeline. A timeline with a video node has four renderers at most, because
+    /// each renderer has its own decoder for each video. A decoder that goes forward by a small number of frames
+    /// reads those frames and does not start again, thus a renderer can draw each fourth frame.
     /// </summary>
     public static int Workers(Timeline timeline, int frames)
     {
-        if (timeline.Scenes.SelectMany(s => s.Nodes).Any(n => n.Kind == NodeKind.Video)) return 1;
+        var most = timeline.Scenes.SelectMany(s => s.Nodes).Any(n => n.Kind == NodeKind.Video) ? 4 : 8;
         // Two cores stay free for the encoder, which is a different process.
-        return Math.Clamp(Math.Min(Environment.ProcessorCount - 2, frames / 16), 1, 8);
+        return Math.Clamp(Math.Min(Environment.ProcessorCount - 2, frames / 16), 1, most);
     }
 
     /// <summary>Draws each frame and calls the write function with its pixels, in the sequence of the frames.</summary>

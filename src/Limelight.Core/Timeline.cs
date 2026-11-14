@@ -352,6 +352,12 @@ public sealed record Timeline(
     /// </summary>
     public double Perspective { get; init; }
 
+    /// <summary>
+    /// The part of the time of one frame in which the shutter is open, from 0 (no motion blur) to 1. A node that
+    /// moves in that time shows as a blur along its move in the MP4.
+    /// </summary>
+    public double MotionBlur { get; init; }
+
     /// <summary>The thumbnail of the presentation, or null if the script made none.</summary>
     public Thumbnail? Thumbnail { get; init; }
 

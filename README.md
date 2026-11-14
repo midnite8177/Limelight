@@ -326,6 +326,16 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
+## Motion blur
+
+`presentation({ motionBlur: true })` gives the MP4 a motion blur. A node that moves fast then shows as a blur along its move, as a film camera gives, and a fast move looks smooth.
+
+- The value `true` is the shutter of a film camera, which is open for half of the time of a frame. A number from 0 to 1 sets that part: `motionBlur: 1` gives a long blur.
+- A frame with motion blur is the average of some pictures. A long move uses more pictures, 16 at most, thus the blur has no steps that a person sees in a video.
+- Only a frame in which a node or the camera moves has the blur. A change of the opacity or of a color is not a move.
+- Such a frame takes longer to draw, thus a render with motion blur takes more time.
+- The live player and the preview show no motion blur, because they must keep the frame rate.
+
 ## The letters and the words of a text
 
 `s.split(text, options)` adds a text as a group of parts: one text node for each letter, each word or each line. The picture is the picture of `s.text()` with the same options, and each part has its own animation.

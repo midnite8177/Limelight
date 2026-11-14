@@ -308,7 +308,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     private readonly List<Caption> _captions = [];
     private readonly List<Note> _notes = [];
     private int _width = size?.Width ?? 1920, _height = size?.Height ?? 1080, _fps = 30;
-    private double _perspective, _fadeIn, _fadeOut;
+    private double _perspective, _fadeIn, _fadeOut, _motionBlur;
     /// <summary>The volume of an audio clip while a sentence of a say call sounds, as a part of its volume.</summary>
     public double Duck { get; private set; } = 0.35;
 
@@ -359,6 +359,10 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         ScriptHost.Color(_background);
         _backgroundAngle = ScriptHost.Number(options, "backgroundAngle", 90);
         _perspective = ScriptHost.Number(options, "perspective", _perspective);
+        // The value true is the shutter of a film camera, which is open for half of the time of a frame.
+        if (options.IsObject() && options.AsObject().Get("motionBlur") is { } blur && !blur.IsUndefined())
+            _motionBlur = blur.IsBoolean() ? (blur.AsBoolean() ? 0.5 : 0) : TypeConverter.ToNumber(blur);
+        if (_motionBlur is < 0 or > 1 || double.IsNaN(_motionBlur)) throw new ScriptException("The motionBlur of a presentation is true, false, or a number from 0 to 1.");
         // A speech engine from the command line replaces the speech engine of the script.
         Speech = new SpeechSettings(
             speech ?? ScriptHost.Text(options, "speech", Speech.Engine),
@@ -624,6 +628,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
+        MotionBlur = _motionBlur,
         Thumbnail = Thumbnail(),
         Loudness = Loudness,
         State = new Dictionary<string, double>(State),
