@@ -13,9 +13,10 @@ public static class Chapters
     public static string ToText(Timeline timeline)
     {
         var hours = timeline.Duration >= 3600;
-        return string.Concat(timeline.Scenes.Select(scene =>
+        // The first chapter starts at zero, thus it includes a thumbnail at the start of the MP4.
+        return string.Concat(timeline.Scenes.Select((scene, index) =>
         {
-            var seconds = (int)Math.Floor(scene.Start);
+            var seconds = index == 0 ? 0 : (int)Math.Floor(scene.Start);
             var time = hours ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}" : $"{seconds / 60}:{seconds % 60:00}";
             return $"{time} {scene.Label}\n";
         }));
@@ -27,8 +28,9 @@ public static class Chapters
         var text = new StringBuilder(";FFMETADATA1\n");
         foreach (var scene in timeline.Scenes)
         {
+            var start = ReferenceEquals(scene, timeline.Scenes[0]) ? 0 : scene.Start;
             text.Append("[CHAPTER]\nTIMEBASE=1/1000\n")
-                .Append(CultureInfo.InvariantCulture, $"START={(long)Math.Round(scene.Start * 1000)}\n")
+                .Append(CultureInfo.InvariantCulture, $"START={(long)Math.Round(start * 1000)}\n")
                 .Append(CultureInfo.InvariantCulture, $"END={(long)Math.Round(scene.End * 1000)}\n")
                 .Append("title=").Append(Escape(scene.Label)).Append('\n');
         }

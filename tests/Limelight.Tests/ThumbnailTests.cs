@@ -288,4 +288,110 @@ public class ThumbnailTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_folder, "deck.png")));
         Assert.DoesNotContain("png", Probe($"-v error -show_entries stream=codec_name -of csv=p=0 \"{Path.Combine(_folder, "deck.mp4")}\""));
     }
+
+    /// <summary>The color of the center of the frame of an MP4 at a time.</summary>
+    private static (int, int, int) VideoCenter(string video, double seconds)
+    {
+        var at = seconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var start = new ProcessStartInfo("ffmpeg", $"-v error -ss {at} -i \"{video}\" -frames:v 1 -f rawvideo -pix_fmt rgb24 -") { RedirectStandardOutput = true, UseShellExecute = false };
+        using var process = Process.Start(start)!;
+        using var data = new MemoryStream();
+        process.StandardOutput.BaseStream.CopyTo(data);
+        process.WaitForExit();
+        var pixels = data.ToArray();
+        var i = (100 * 400 + 200) * 3;
+        return (pixels[i], pixels[i + 1], pixels[i + 2]);
+    }
+
+    private const string RedLead = """thumbnail(s => { s.rect({ x: 200, y: 100, width: 400, height: 200, fill: "#ff0000" }); }, { video: 1 });""";
+
+    [Fact]
+    public void The_video_option_does_not_change_the_times_of_the_presentation()
+    {
+        var timeline = Record(RedLead);
+
+        Assert.Equal(1, timeline.Thumbnail!.Video);
+        Assert.Equal(10, timeline.LeadFrames);
+        Assert.Equal(0, timeline.Scenes[0].Start);
+        var plain = Record(Red);
+        Assert.Equal(plain.Duration, timeline.Duration);
+        Assert.Same(plain, plain.ForVideo());
+    }
+
+    [Fact]
+    public void The_times_of_the_mp4_are_later_by_the_time_of_the_thumbnail()
+    {
+        var timeline = ScriptHost.Record(Deck(RedLead).Replace("s.waitForInput();", "s.caption('Blue'); s.wait(1); s.waitForInput();"));
+        var video = timeline.ForVideo();
+
+        Assert.Equal(timeline.Duration + 1, video.Duration);
+        Assert.Equal(timeline.Scenes[1].Start + 1, video.Scenes[1].Start);
+        Assert.Equal(timeline.Marks[0].Time + 1, video.Marks[0].Time);
+        Assert.Equal(timeline.Captions[0].Start + 1, video.Captions[0].Start);
+        Assert.StartsWith("0:00 one", Chapters.ToText(video));
+        Assert.Contains("START=0\n", Chapters.ToFfmetadata(video));
+    }
+
+    [Fact]
+    public void A_thumbnail_from_a_scene_and_a_thumbnail_from_a_picture_accept_the_video_option()
+    {
+        Assert.Equal(2, Record("""thumbnail({ scene: "two", at: 1, video: 2 });""").Thumbnail!.Video);
+        Assert.Contains("video", Assert.Throws<ScriptException>(() => Record("thumbnail(s => {}, { video: -1 });")).Message);
+        Assert.Contains("thumbnail()", Assert.Throws<ScriptException>(() => Record("thumbnail(s => {}, 2);")).Message);
+    }
+
+    [Fact]
+    public void Render_starts_the_mp4_with_the_thumbnail_for_the_time_of_the_video_option()
+    {
+        var timeline = Record(RedLead);
+        var video = Path.Combine(_folder, "lead.mp4");
+
+        VideoEncoder.Encode(timeline, video);
+
+        var duration = double.Parse(Probe($"-v error -show_entries format=duration -of csv=p=0 \"{video}\"").Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(duration, timeline.Duration + 0.95, timeline.Duration + 1.1);
+        var lead = VideoCenter(video, 0.5);
+        Assert.True(lead.Item1 > 200 && lead.Item3 < 60, $"{lead}");
+        var first = VideoCenter(video, 1.5);
+        Assert.True(first.Item3 > 200 && first.Item1 < 60, $"{first}");
+    }
+
+    [Fact]
+    public void The_record_of_a_talk_shows_the_thumbnail_until_the_presenter_continues()
+    {
+        var timeline = Record(Red);
+        var recording = new TalkRecording { Duration = 2, Events = [new(0, "continue"), new(0, "thumbnail"), new(1, "continue")] };
+
+        var posters = Talk.Posters(timeline, recording);
+        var frames = Talk.Frames(timeline, recording);
+
+        Assert.Equal(20, posters.Count);
+        Assert.All(posters.Take(10), Assert.True);
+        Assert.All(posters.Skip(10), Assert.False);
+        Assert.Equal(0, frames[9].Time);
+        Assert.True(frames[19].Time > 0.5);
+    }
+
+    [Fact]
+    public void The_handout_has_the_thumbnail_as_its_cover_page()
+    {
+        var plain = Handout.Write(Record(""), Path.Combine(_folder, "plain.pdf"));
+        var cover = Handout.Write(Record(Red), Path.Combine(_folder, "cover.pdf"));
+
+        Assert.Equal(plain + 1, cover);
+    }
+
+    [Fact]
+    public void The_sheet_of_the_review_has_the_thumbnail_as_its_first_picture()
+    {
+        var timeline = Record(Red);
+        var sheet = Path.Combine(_folder, "sheet.png");
+
+        ContactSheet.Write(timeline, [0.0], sheet, cellWidth: 200, thumbnail: true);
+
+        using var picture = SkiaSharp.SKBitmap.Decode(sheet);
+        // The first cell is the red thumbnail, and the cell at its right is the blue first scene.
+        Assert.Equal(new SkiaSharp.SKColor(255, 0, 0), picture.GetPixel(108, 58));
+        Assert.Equal(new SkiaSharp.SKColor(0, 0, 255), picture.GetPixel(316, 58));
+    }
 }

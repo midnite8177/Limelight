@@ -103,9 +103,8 @@ public static unsafe class PreviewWindow
         }
 
         if (present) Act("continue");
-        // The thumbnail shows before the first scene, until the presenter continues. The record of a talk starts
-        // with the first scene, thus it has no thumbnail.
-        if (present && thumbnail && record is null) session.ShowThumbnail();
+        // The thumbnail shows before the first scene, until the presenter continues.
+        if (present && thumbnail) Act("thumbnail");
         byte[]? poster = null;
         Timeline? posterOf = null;
         // A stop signal, such as Control+C in the terminal, closes the window, thus the record goes to its file.
@@ -323,7 +322,10 @@ public static unsafe class PreviewWindow
                         case SDL_Scancode.SDL_SCANCODE_UP: session.StepScene(-1); break;
                         case SDL_Scancode.SDL_SCANCODE_DOWN: session.StepScene(1); break;
                         case SDL_Scancode.SDL_SCANCODE_HOME: session.Seek(0); break;
-                        case SDL_Scancode.SDL_SCANCODE_N when !e.key.repeat: session.ToggleThumbnail(); break;
+                        case SDL_Scancode.SDL_SCANCODE_N when !e.key.repeat:
+                            if (present) Act("thumbnail");
+                            else session.ToggleThumbnail();
+                            break;
                         case SDL_Scancode.SDL_SCANCODE_R when !e.key.repeat:
                             session.Reload();
                             Report(session, log);

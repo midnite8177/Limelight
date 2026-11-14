@@ -425,7 +425,8 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
 /// <param name="At">The time of the picture: in the timeline of the thumbnail, or in the presentation if the thumbnail is a frame of a scene.</param>
 /// <param name="Picture">The path of a picture file with the thumbnail, for a presentation from a bundle.</param>
 /// <param name="Line">The line of the script that made the thumbnail, or zero.</param>
-public sealed record Thumbnail(Timeline? Own, double At, string Picture = "", int Line = 0);
+/// <param name="Video">The seconds for which the MP4 shows the thumbnail before the first scene, or zero.</param>
+public sealed record Thumbnail(Timeline? Own, double At, string Picture = "", int Line = 0, double Video = 0);
 
 public sealed record Timeline(
     int Width,
@@ -547,6 +548,28 @@ public sealed record Timeline(
         : Notes.FirstOrDefault(n => n.Start <= time && time < n.End) ?? (waiting ? Notes.FirstOrDefault(n => n.Start < time && n.End == time) : null);
 
     public double Duration => Scenes.Count == 0 ? 0 : Scenes[^1].End;
+
+    /// <summary>The number of frames at the start of the MP4 that show the thumbnail.</summary>
+    public int LeadFrames => (int)Math.Round((Thumbnail?.Video ?? 0) * Fps);
+
+    /// <summary>
+    /// The timeline with the times of the MP4. An MP4 that starts with the thumbnail has each scene, mark, caption,
+    /// note and audio clip later by the time of the thumbnail. The nodes keep their times, thus this timeline is
+    /// for the data about the MP4 and not for its frames.
+    /// </summary>
+    public Timeline ForVideo()
+    {
+        if (LeadFrames == 0) return this;
+        var lead = (double)LeadFrames / Fps;
+        return this with
+        {
+            Scenes = [.. Scenes.Select(s => s with { Start = s.Start + lead, End = s.End + lead })],
+            Marks = [.. Marks.Select(m => m with { Time = m.Time + lead, LoopStart = m.LoopStart + lead })],
+            Captions = [.. Captions.Select(c => c with { Start = c.Start + lead, End = c.End + lead })],
+            Notes = [.. Notes.Select(n => n with { Start = n.Start + lead, End = n.End + lead })],
+            Audio = [.. Audio.Select(a => a with { Time = a.Time + lead })],
+        };
+    }
 
     /// <summary>
     /// The number of frames. A duration that is not at a frame border gets one more frame, thus the video is never

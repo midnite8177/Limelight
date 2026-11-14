@@ -23,19 +23,22 @@ public static class VideoEncoder
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        // The audio, the captions, the chapters and the manifest have the times of the MP4, which are later than
+        // the times of the timeline if the MP4 starts with the thumbnail.
+        var video = timeline.ForVideo();
         // ffmpeg reads the frames from its standard input, thus the audio mix goes through a file.
-        var pcm = AudioMix.Pcm(timeline);
+        var pcm = AudioMix.Pcm(video);
         var audioPath = pcm.Length > 0 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.pcm") : null;
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
         var captionPath = timeline.Captions.Count > 0 && !burnCaptions ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.srt") : null;
-        if (captionPath is not null) File.WriteAllText(captionPath, Captions.ToSrt(timeline));
+        if (captionPath is not null) File.WriteAllText(captionPath, Captions.ToSrt(video));
         // A video player shows the chapters as a list, and each chapter is one scene.
         var chapterPath = timeline.Scenes.Count > 1 ? Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.txt") : null;
-        if (chapterPath is not null) File.WriteAllText(chapterPath, Chapters.ToFfmetadata(timeline));
+        if (chapterPath is not null) File.WriteAllText(chapterPath, Chapters.ToFfmetadata(video));
         try
         {
-            Run(start, timeline, outputPath, audioPath, captionPath, chapterPath, burnCaptions);
-            if (Thumbnails.Png(timeline) is { } cover) AddCover(timeline, outputPath, cover);
+            Run(start, timeline, outputPath, audioPath, captionPath, chapterPath, burnCaptions, video: video);
+            if (Thumbnails.Png(timeline) is { } cover) AddCover(video, outputPath, cover);
         }
         finally
         {
@@ -91,7 +94,7 @@ public static class VideoEncoder
         if (audioPath is not null) File.WriteAllBytes(audioPath, pcm);
         try
         {
-            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath, Talk.States(timeline, recording));
+            Run(start, timeline, outputPath, audioPath, null, null, false, frames, microphonePath, Talk.States(timeline, recording), Talk.Posters(timeline, recording));
         }
         finally
         {
@@ -100,10 +103,13 @@ public static class VideoEncoder
     }
 
     /// <param name="frames">The time and the drift of each frame for the record of a talk, or null for the frames of the timeline.</param>
+    /// <param name="posters">For the record of a talk, true for each frame that shows the thumbnail.</param>
+    /// <param name="video">The timeline with the times of the MP4, or null if they are the times of the timeline.</param>
     private static void Run(ProcessStartInfo start, Timeline timeline, string outputPath, string? audioPath, string? captionPath, string? chapterPath, bool burnCaptions,
-        IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null, IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null)
+        IReadOnlyList<(double Time, double Drift)>? frames = null, string? microphonePath = null, IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null,
+        IReadOnlyList<bool>? posters = null, Timeline? video = null)
     {
-        foreach (var argument in Arguments(timeline, outputPath, audioPath, captionPath, chapterPath, microphonePath, talkSeconds: (frames?.Count ?? 0) / (double)timeline.Fps)) start.ArgumentList.Add(argument);
+        foreach (var argument in Arguments(video ?? timeline, outputPath, audioPath, captionPath, chapterPath, microphonePath, talkSeconds: (frames?.Count ?? 0) / (double)timeline.Fps)) start.ArgumentList.Add(argument);
 
         Process process;
         try
@@ -122,9 +128,15 @@ public static class VideoEncoder
             {
                 // The record of a talk shows what the audience of the live presentation saw.
                 var live = frames is not null;
-                frames ??= [.. Enumerable.Range(0, timeline.FrameCount + TailFrames(timeline)).Select(frame => ((double)Math.Min(frame, timeline.FrameCount - 1) / timeline.Fps, 0.0))];
+                if (frames is null)
+                {
+                    // The MP4 of a timeline can start with frames that show the thumbnail.
+                    var lead = timeline.LeadFrames;
+                    frames = [.. Enumerable.Range(-lead, lead + timeline.FrameCount + TailFrames(timeline)).Select(frame => ((double)Math.Clamp(frame, 0, timeline.FrameCount - 1) / timeline.Fps, 0.0))];
+                    if (lead > 0) posters = [.. frames.Select((_, index) => index < lead)];
+                }
                 using var input = process.StandardInput.BaseStream;
-                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states);
+                ParallelFrames.Draw(timeline, frames, burnCaptions, live, pixels => input.Write(pixels), states: states, posters: posters);
             }
             catch (IOException)
             {

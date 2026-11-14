@@ -35,7 +35,7 @@ public static class Cli
               presenter view: the notes, the scene that follows, the time and the state of the playback. With two
               displays, the presenter view is on the primary display. The preview command also accepts --presenter.
               A presentation with a thumbnail shows it first, and Space starts the first scene. With
-              --no-thumbnail, or with --record, the presentation starts with the first scene.
+              --no-thumbnail, the presentation starts with the first scene.
               With --remote, a phone on the same network is the remote: the window shows a code, and the page
               of that code shows the frame, the notes and the buttons of the presenter.
               With --record, write the record of the talk: each action of the presenter with its time, and the
@@ -298,7 +298,7 @@ public static class Cli
                     return 0;
                 case "captions":
                     var vtt = Option(args, "-o") is { } name && name.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase);
-                    var captionText = vtt ? Captions.ToVtt(timeline) : Captions.ToSrt(timeline);
+                    var captionText = vtt ? Captions.ToVtt(timeline.ForVideo()) : Captions.ToSrt(timeline.ForVideo());
                     if (Option(args, "-o") is { } captionFile)
                     {
                         File.WriteAllText(captionFile, captionText);
@@ -312,12 +312,12 @@ public static class Cli
                 case "chapters":
                     if (Option(args, "-o") is { } chapterFile)
                     {
-                        File.WriteAllText(chapterFile, Chapters.ToText(timeline));
+                        File.WriteAllText(chapterFile, Chapters.ToText(timeline.ForVideo()));
                         output.WriteLine($"Wrote {chapterFile}: {timeline.Scenes.Count} chapters.");
                     }
                     else
                     {
-                        output.Write(Chapters.ToText(timeline));
+                        output.Write(Chapters.ToText(timeline.ForVideo()));
                     }
                     return 0;
                 case "handout":
@@ -379,7 +379,7 @@ public static class Cli
                     var reviewTimes = Review.SheetTimes(timeline);
                     if (reviewTimes.Count > 0)
                     {
-                        ContactSheet.Write(timeline, reviewTimes, reviewSheet, 4, showCaptions, 480, args.Contains("--live"));
+                        ContactSheet.Write(timeline, reviewTimes, reviewSheet, 4, showCaptions, 480, args.Contains("--live"), thumbnail: true);
                         output.WriteLine();
                         output.WriteLine($"Wrote {reviewSheet}: {reviewTimes.Count} frames, one for each scene and each wait. Look at it.");
                     }

@@ -673,10 +673,12 @@ thumbnail(s => {
 - The body gets the same object as the body of a scene. The picture is the state at the end of the body.
 - `thumbnail({ scene: "intro", at: 2 })` makes one frame of a scene the thumbnail. `thumbnail("cover.png")` uses a picture file, which covers the frame.
 - The thumbnail is not a scene. It adds no time to the MP4, and it has no chapter.
+- `thumbnail(s => { ... }, { video: 2 })` starts the MP4 with the thumbnail for 2 seconds. The scenes, the captions, the chapters and the audio start after it. A thumbnail from a scene has the option in its one argument: `thumbnail({ scene: "intro", video: 2 })`.
 - `limelight render talk.js` puts the thumbnail into the MP4 as its cover, which a file manager and a media program show. It also writes `talk.png` beside the MP4, because a video service does not read the cover: upload that file as the thumbnail of the video.
 - `limelight thumbnail talk.js` writes only the PNG. The PNG of a wide frame is 1280 pixels wide.
-- `limelight present talk.js` and the player show the thumbnail first. Space, a click or the remote starts the first scene. `--no-thumbnail` starts with the first scene. A presentation with `--record` also starts with the first scene.
+- `limelight present talk.js` and the player show the thumbnail first. Space, a click or the remote starts the first scene. `--no-thumbnail` starts with the first scene. The record of a talk keeps the thumbnail: its MP4 shows the thumbnail for the time that the audience saw it.
 - In the preview, the N key shows or hides the thumbnail.
+- The handout has the thumbnail as its cover page, and the review sheet has it as its first picture.
 - The check examines the text of the thumbnail. A viewer sees a thumbnail at a small size, thus the smallest text is 48 pixels at 1080 pixels of height, which is two times the limit of a scene.
 - An MP4 with a cover holds its manifest in the comment tag. An MP4 with no cover holds it in the tag with the name `limelight`.
 - `examples/promo.js` has a thumbnail.

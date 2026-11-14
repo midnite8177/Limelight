@@ -26,8 +26,11 @@ public static class ParallelFrames
     /// <param name="workers">The number of renderers. Zero selects the number for the timeline.</param>
     /// <param name="states">The values of the state variables for each frame, or null for the start values.</param>
     public static void Draw(Timeline timeline, IReadOnlyList<(double Time, double Drift)> frames, bool captions, bool live, Action<ReadOnlySpan<byte>> write, int workers = 0,
-        IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null)
+        IReadOnlyList<IReadOnlyDictionary<string, double>>? states = null, IReadOnlyList<bool>? posters = null)
     {
+        // A frame that shows the thumbnail is the same picture each time.
+        var poster = posters is not null && posters.Contains(true) ? Thumbnails.Pixels(timeline) : null;
+        bool Poster(int index) => poster is not null && posters![index];
         if (workers <= 0) workers = Workers(timeline, frames.Count);
         if (workers == 1)
         {
@@ -35,7 +38,7 @@ public static class ParallelFrames
             for (var i = 0; i < frames.Count; i++)
             {
                 renderer.State = states?[i];
-                write(renderer.Render(frames[i].Time, frames[i].Drift));
+                write(Poster(i) ? poster : renderer.Render(frames[i].Time, frames[i].Drift));
             }
             return;
         }
@@ -64,7 +67,8 @@ public static class ParallelFrames
                     }
                     var pixels = ArrayPool<byte>.Shared.Rent(size);
                     renderer.State = states?[index];
-                    renderer.Render(frames[index].Time, frames[index].Drift).CopyTo(pixels);
+                    if (Poster(index)) poster!.CopyTo(pixels, 0);
+                    else renderer.Render(frames[index].Time, frames[index].Drift).CopyTo(pixels);
                     lock (gate)
                     {
                         ready[index] = pixels;

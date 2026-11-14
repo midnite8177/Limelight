@@ -41,9 +41,22 @@ public static class Handout
         // The picture has the shape of the frame, and it leaves space below it for the title and the note.
         var pictureHeight = Math.Min(width * timeline.Height / timeline.Width, half - 96);
         var pictureWidth = pictureHeight * timeline.Width / timeline.Height;
-        var pages = (times.Count + 1) / 2;
+        // The thumbnail is the cover page: one picture with the full width of the text area.
+        var cover = Thumbnails.Pixels(timeline);
+        var first = cover is null ? 0 : 1;
+        var pages = (times.Count + 1) / 2 + first;
+        if (cover is not null)
+        {
+            var canvas = document.BeginPage(size.Width, size.Height);
+            var coverHeight = width * timeline.Height / timeline.Width;
+            var box = SKRect.Create(Margin, (size.Height - coverHeight) / 2, width, coverHeight);
+            using (var image = Jpeg(cover, timeline)) canvas.DrawImage(image, box, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            canvas.DrawRect(box, edge);
+            canvas.DrawText($"1 of {pages}", size.Width / 2, size.Height - 22, SKTextAlign.Center, small, dim);
+            document.EndPage();
+        }
 
-        for (var page = 0; page < pages; page++)
+        for (var page = 0; page < pages - first; page++)
         {
             var canvas = document.BeginPage(size.Width, size.Height);
             for (var slot = 0; slot < 2 && page * 2 + slot < times.Count; slot++)
@@ -69,7 +82,7 @@ public static class Handout
                 for (var i = 0; i < lines.Count && note.Length > 0 && y <= last; i++, y += 14)
                     canvas.DrawText(y + 14 > last && i < lines.Count - 1 ? lines[i] + " …" : lines[i], Margin, y, SKTextAlign.Left, plain, ink);
             }
-            canvas.DrawText($"{page + 1} of {pages}", size.Width / 2, size.Height - 22, SKTextAlign.Center, small, dim);
+            canvas.DrawText($"{page + 1 + first} of {pages}", size.Width / 2, size.Height - 22, SKTextAlign.Center, small, dim);
             document.EndPage();
         }
         document.Close();
@@ -77,10 +90,12 @@ public static class Handout
     }
 
     /// <summary>A frame as a JPEG picture, thus the PDF is small.</summary>
-    private static SKImage Picture(FrameRenderer frames, Timeline timeline, double time)
+    private static SKImage Picture(FrameRenderer frames, Timeline timeline, double time) => Jpeg(frames.Render(time), timeline);
+
+    private static SKImage Jpeg(ReadOnlySpan<byte> pixels, Timeline timeline)
     {
         using var full = new SKBitmap(new SKImageInfo(timeline.Width, timeline.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        frames.Render(time).CopyTo(full.GetPixelSpan());
+        pixels.CopyTo(full.GetPixelSpan());
         var width = Math.Min(timeline.Width, 1280);
         using var scaled = full.Resize(new SKImageInfo(width, width * timeline.Height / timeline.Width), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         using var data = scaled.Encode(SKEncodedImageFormat.Jpeg, 85);

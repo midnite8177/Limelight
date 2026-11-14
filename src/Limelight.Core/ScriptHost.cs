@@ -99,13 +99,18 @@ public static partial class ScriptHost
         engine.SetValue("thumbnail", new ClrFunction(engine, "thumbnail", (_, arguments) =>
         {
             var line = recorder.Location().Line;
-            if (arguments.Length == 1 && arguments[0] is Jint.Native.Function.Function body)
+            // The options are the last argument. A thumbnail from a scene has them in its one argument.
+            var options = arguments.Length > 0 && arguments[^1].IsObject() && arguments[^1] is not Jint.Native.Function.Function ? arguments[^1] : JsValue.Undefined;
+            var video = options.IsObject() ? Number(options, "video", 0) : 0;
+            if (video < 0) throw new ScriptException("The time of the thumbnail in the MP4 (video) must be zero or more seconds.");
+            if (arguments.Length is 0 or > 2 || arguments.Length == 2 && !options.IsObject()) throw new ScriptException(ThumbnailForms);
+            if (arguments[0] is Jint.Native.Function.Function body)
             {
                 var scene = recorder.StartThumbnail(line);
                 engine.Invoke(body, scene);
                 recorder.EndThumbnail(scene);
             }
-            else if (arguments.Length == 1 && arguments[0].IsString())
+            else if (arguments[0].IsString())
             {
                 var scene = recorder.StartThumbnail(line);
                 scene.Cover(arguments[0].AsString());
@@ -114,7 +119,8 @@ public static partial class ScriptHost
             else if (arguments.Length == 1 && arguments[0].IsObject() && Text(arguments[0], "scene", "") is { Length: > 0 } name)
                 recorder.ThumbnailOf(name, Number(arguments[0], "at", 0), line);
             else
-                throw new ScriptException("thumbnail() needs a body, the path of a picture, or a scene: thumbnail(s => { ... }), thumbnail(\"cover.png\") or thumbnail({ scene: \"intro\", at: 2 }).");
+                throw new ScriptException(ThumbnailForms);
+            recorder.ThumbnailVideo = video;
             return JsValue.Undefined;
         }));
 
@@ -211,6 +217,8 @@ public static partial class ScriptHost
         foreach (var color in colors) Color(color);
         return colors;
     }
+
+    private const string ThumbnailForms = "thumbnail() needs a body, the path of a picture, or a scene: thumbnail(s => { ... }), thumbnail(\"cover.png\") or thumbnail({ scene: \"intro\", at: 2 }). The options can follow a body or a path: thumbnail(s => { ... }, { video: 2 }).";
 
     internal static double Number(JsValue? options, string name, double fallback)
     {
@@ -511,6 +519,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     private string _thumbnailScene = "";
     private (int Marks, int Audio) _beforeThumbnail;
 
+    /// <summary>The seconds for which the MP4 shows the thumbnail before the first scene.</summary>
+    public double ThumbnailVideo { get; set; }
+
     /// <summary>
     /// Records the body of an embed node as a scene of its own, with its own time from zero, and returns a timeline
     /// with that one scene. A mark and an audio clip of the body do not go into the presentation.
@@ -571,12 +582,12 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
             return new Thumbnail(new Timeline(_width, _height, _fps, _background, [_thumbnail], [])
             {
                 BackgroundGradient = _backgroundGradient, BackgroundAngle = _backgroundAngle, Perspective = _perspective, State = new Dictionary<string, double>(State),
-            }, _thumbnailAt, Line: _thumbnailLine);
+            }, _thumbnailAt, Line: _thumbnailLine, Video: ThumbnailVideo);
         if (_thumbnailScene.Length == 0) return null;
         var scene = _scenes.FirstOrDefault(s => s.Name == _thumbnailScene)
             ?? throw new ScriptException($"The scene \"{_thumbnailScene}\" of the thumbnail does not exist. The scenes are {string.Join(", ", _scenes.Select(s => s.Name))}.");
         // The last frame of the scene is the limit, thus the picture is always a frame of that scene.
-        return new Thumbnail(null, Math.Min(scene.Start + _thumbnailAt, Math.Max(scene.Start, scene.End - 1.0 / _fps)), Line: _thumbnailLine);
+        return new Thumbnail(null, Math.Min(scene.Start + _thumbnailAt, Math.Max(scene.Start, scene.End - 1.0 / _fps)), Line: _thumbnailLine, Video: ThumbnailVideo);
     }
 
     public void EndScene(SceneRecorder scene)

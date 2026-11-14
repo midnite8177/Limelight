@@ -29,11 +29,14 @@ public static class ContactSheet
     /// <param name="captions">True to draw the captions into the frames.</param>
     /// <param name="cellWidth">The width of each frame on the sheet, in pixels.</param>
     /// <param name="live">True to draw the frames as the live player shows them. If false, the frames are as in the MP4.</param>
-    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4, bool captions = false, int cellWidth = 480, bool live = false)
+    /// <param name="thumbnail">True to show the thumbnail of the presentation as the first picture, if the presentation has one.</param>
+    public static void Write(Timeline timeline, IReadOnlyList<double> times, string path, int columns = 4, bool captions = false, int cellWidth = 480, bool live = false, bool thumbnail = false)
     {
         if (times.Count == 0) throw new ScriptException("The sheet has no frames. Add a scene that has a duration.");
-        columns = Math.Min(columns, times.Count);
-        var rows = (times.Count + columns - 1) / columns;
+        var poster = thumbnail ? Thumbnails.Pixels(timeline) : null;
+        var first = poster is null ? 0 : 1;
+        columns = Math.Min(columns, times.Count + first);
+        var rows = (times.Count + first + columns - 1) / columns;
         var cellHeight = cellWidth * timeline.Height / timeline.Width;
         var width = Gap + columns * (cellWidth + Gap);
         var height = Gap + rows * (cellHeight + LabelHeight + Gap);
@@ -46,11 +49,20 @@ public static class ContactSheet
         using var hold = new SKPaint { IsAntialias = true, Color = new SKColor(255, 176, 0) };
         canvas.Clear(new SKColor(32, 32, 32));
 
+        if (poster is not null)
+        {
+            using var full = new SKBitmap(new SKImageInfo(timeline.Width, timeline.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            poster.CopyTo(full.GetPixelSpan());
+            using var image = SKImage.FromBitmap(full);
+            canvas.DrawImage(image, new SKRect(Gap, Gap, Gap + cellWidth, Gap + cellHeight), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            canvas.DrawText("thumbnail", Gap, Gap + cellHeight + 20, SKTextAlign.Left, font, text);
+        }
+
         for (var i = 0; i < times.Count; i++)
         {
             var time = times[i];
-            float x = Gap + i % columns * (cellWidth + Gap);
-            float y = Gap + i / columns * (cellHeight + LabelHeight + Gap);
+            float x = Gap + (i + first) % columns * (cellWidth + Gap);
+            float y = Gap + (i + first) / columns * (cellHeight + LabelHeight + Gap);
             renderer.DrawTo(canvas, time, new SKRect(x, y, x + cellWidth, y + cellHeight));
 
             // The frame of a mark is the frame that contains the time of the mark.
