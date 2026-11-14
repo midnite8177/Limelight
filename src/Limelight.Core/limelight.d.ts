@@ -56,6 +56,13 @@ declare const language: string;
 /** Gives the text of the language of this run: s.say(tr({ en: "Hello.", de: "Hallo." })). If the object has no text in that language, the result is the text of the first language, and the review command tells about it. */
 declare function tr(texts: Record<string, string>): string;
 
+/** Makes the thumbnail of the presentation: one picture that stands for it. The body adds nodes as the body of a scene does, and the picture is the state at the end of the body. The thumbnail is not a scene and adds no time. The render command puts it into the MP4 as its cover and writes it as a PNG beside the MP4, the thumbnail command writes only the PNG, and the live presentation shows it until the presenter continues. A viewer sees a thumbnail at a small size: use five words or less, in a large size. */
+declare function thumbnail(body: (s: Scene) => void): void;
+/** Makes a picture file the thumbnail. The path is relative to the script. The picture covers the frame. */
+declare function thumbnail(path: string): void;
+/** Makes one frame of a scene the thumbnail. The time is in seconds from the start of the scene, and its default is 0. */
+declare function thumbnail(frame: { scene: string; at?: number }): void;
+
 /** Adds a scene. Scenes follow each other in the sequence of the calls. A node shows only in its scene. */
 declare function scene(name: string, body: (s: Scene) => void): void;
 /** Adds a scene with options. */

@@ -39,7 +39,9 @@ public static class Bundle
         bool Speech = false, double Duck = 1);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
-        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null, double Loudness = 0, Dictionary<string, double>? State = null);
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null, double Loudness = 0, Dictionary<string, double>? State = null, string? Thumbnail = null);
+
+    private const string ThumbnailFile = "thumbnail.png";
 
     /// <summary>The extension of a bundle file.</summary>
     public const string Extension = ".limelight";
@@ -181,6 +183,14 @@ public static class Bundle
             return new ClipData(source, clip.Time, clip.SourceEnd - clip.SourceStart, clip.Duration, clip.Loop, clip.Volume, clip.FadeIn, clip.FadeOut, clip.Speech, clip.Duck);
         }
 
+        // The thumbnail is one picture, thus the bundle holds it as a picture file and not as nodes.
+        string? thumbnail = null;
+        if (Thumbnails.Png(timeline, Math.Max(timeline.Width, timeline.Height)) is { } png)
+        {
+            thumbnail = ThumbnailFile;
+            File.WriteAllBytes(Path.Combine(folder, thumbnail), png);
+        }
+
         var data = new TimelineData(1, timeline.Width, timeline.Height, timeline.Fps, timeline.Background,
             timeline.BackgroundGradient.Count > 0 ? [.. timeline.BackgroundGradient] : null, timeline.BackgroundAngle, timeline.Perspective,
             [.. timeline.Scenes.Select(s => new SceneData(s.Name, s.Start, s.End, s.FadeIn, s.FadeOut, s.Camera is null ? null : Tracks(s.Camera), [.. s.Nodes.Select(n => Node(n, s.Nodes))], s.Transition.Length > 0 ? s.Transition : null, s.TransitionTime, s.Title.Length > 0 ? s.Title : null, s.Target))],
@@ -189,7 +199,8 @@ public static class Bundle
             [.. timeline.Captions],
             timeline.Notes.Count > 0 ? [.. timeline.Notes] : null,
             timeline.Loudness,
-            timeline.State.Count > 0 ? new Dictionary<string, double>(timeline.State) : null);
+            timeline.State.Count > 0 ? new Dictionary<string, double>(timeline.State) : null,
+            thumbnail);
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
@@ -288,6 +299,7 @@ public static class Bundle
             Captions = data.Captions ?? [],
             Notes = data.Notes ?? [],
             Perspective = data.Perspective,
+            Thumbnail = data.Thumbnail is null ? null : new Thumbnail(null, 0, Source(data.Thumbnail)),
             Loudness = data.Loudness,
             State = data.State ?? [],
             BackgroundGradient = data.BackgroundGradient ?? [],

@@ -31,6 +31,12 @@ public static class Review
         text.AppendLine($"{Count(timeline.Scenes.Count, "scene")}, {Count(timeline.Marks.Count, "mark")}, {Count(timeline.Captions.Count, "caption")}, {Count(timeline.Notes.Count, "note")}, {Count(timeline.Audio.Count, "audio clip")}.");
         if (timeline.Languages.Count > 0)
             text.AppendLine($"Language {timeline.Language}, of {string.Join(", ", timeline.Languages)}.");
+        if (timeline.Thumbnail is { } thumbnail)
+            text.AppendLine(thumbnail.Own is { } own
+                ? $"Thumbnail{(thumbnail.Line > 0 ? $" (line {thumbnail.Line})" : "")}: {Count(own.Scenes[0].Nodes.Count, "node")}. The thumbnail command writes its picture."
+                : F($"Thumbnail{(thumbnail.Line > 0 ? $" (line {thumbnail.Line})" : "")}: the frame at {thumbnail.At:0.##} s. The thumbnail command writes its picture."));
+        else
+            text.AppendLine("No thumbnail. thumbnail() in the script makes one.");
         text.AppendLine();
         text.AppendLine("Scenes:");
 

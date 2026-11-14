@@ -25,6 +25,7 @@
 - **Transition.** The change from one scene to the scene that follows, in which the two scenes show at the same time: dissolve, push, wipe or zoom. Avoid: effect, animation between scenes.
 - **Shared node.** A node with an id that a node of the scene before also has. It moves from the place of that other node. Avoid: magic move, morph.
 - **Note.** A text for the presenter, from a note call. Only the presenter view shows it. Avoid: speaker note, comment.
+- **Thumbnail.** One picture that stands for a presentation. The script makes it with thumbnail(). It is the cover of the MP4, a PNG beside the MP4, and the picture that the live presentation shows before the first scene. It is not a scene. Avoid: poster, cover image, title card.
 - **Presenter view.** A second window of the live player for the presenter: the current frame, the note, the scene that follows, the time and the state of the playback. Avoid: presenter mode, notes window.
 - **Language.** One of the languages of a presentation. One run of the script gives the timeline of one language. Avoid: locale, translation.
 - **Recording.** A WAV file with the voice of the author for one sentence of a say call, from the record command. Avoid: take, voice-over.

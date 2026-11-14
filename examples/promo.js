@@ -73,6 +73,38 @@ const chip = (parent, text, color, options = {}) => parent.row(
   row => row.text(text, { size: 30, mono: options.mono ?? false, bold: !(options.mono ?? false), fill: color }));
 
 // ---------------------------------------------------------------------------------------------------------------
+// The thumbnail. The render command puts it into the MP4 as its cover and writes it as promo.png. The live
+// presentation shows it until the presenter presses Space.
+const glow = `
+uniform float2 iResolution;
+
+half4 main(float2 position) {
+  float2 uv = position / iResolution;
+  float lightRight = smoothstep(0.75, 0.0, distance(uv, float2(0.78, 0.45)));
+  float lightLeft = smoothstep(0.6, 0.0, distance(uv, float2(0.05, 1.0)));
+  float3 color = float3(0.02, 0.04, 0.09) + float3(0.10, 0.36, 0.52) * lightRight + float3(0.30, 0.42, 0.08) * lightLeft;
+  return half4(half3(color), 1.0);
+}`;
+
+thumbnail(s => {
+  s.shader(glow);
+
+  // The code, on a panel that is not level.
+  const code = s.group({ x: 1478, y: 518, rotation: -5 });
+  code.rect({ width: 795, height: 600, radius: 42, gradient: ["#1c2a48", "#0d1424"], stroke: C.lime, strokeWidth: 8, shadow: { y: 39, blur: 105, opacity: 0.7 } });
+  ["#ff5f57", "#febc2e", "#28c840"].forEach((fill, i) => code.ellipse({ x: -342 + i * 45, y: -248, width: 27, height: 27, fill }));
+  code.code('scene("hook", s => {\n  s.say("This video\n    is a script.");\n  s.play(title.to(\n    { scale: 1 }, 0.7));\n});', { x: -348, y: 38, size: 50, lineHeight: 1.5, fill: C.code });
+
+  // The words, with a dark shadow that keeps them clear on the bright area.
+  const shadow = { y: 9, blur: 36, opacity: 0.8 };
+  s.text("THIS VIDEO", { x: 84, y: 255, size: 159, bold: true, align: "left", fill: C.text, shadow });
+  s.text("IS A SCRIPT", { x: 84, y: 435, size: 159, bold: true, align: "left", gradient: [C.lime, "#e6ff8a"], gradientAngle: 0, shadow });
+  s.row({ x: 84, y: 645, anchor: "left", padding: 30, background: { fill: C.lime, radius: 24 } },
+    row => row.text("no editor. one file.", { size: 66, bold: true, fill: C.dark }));
+  s.text("Limelight", { x: 84, y: 930, size: 144, bold: true, align: "left", fill: C.lime, shadow });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 scene("hook", { title: "This video is a script" }, s => {
   s.shader(waves);
   s.audio(assets + "music.m4a", { loop: true, volume: 0.5, fadeIn: 1.5, fadeOut: 3 });

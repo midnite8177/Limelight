@@ -35,12 +35,43 @@ public static class VideoEncoder
         try
         {
             Run(start, timeline, outputPath, audioPath, captionPath, chapterPath, burnCaptions);
+            if (Thumbnails.Png(timeline) is { } cover) AddCover(timeline, outputPath, cover);
         }
         finally
         {
             if (audioPath is not null) File.Delete(audioPath);
             if (captionPath is not null) File.Delete(captionPath);
             if (chapterPath is not null) File.Delete(chapterPath);
+        }
+    }
+
+    /// <summary>
+    /// Puts a picture into an MP4 as its cover, which a file manager and a media program show for the file. The
+    /// streams of the MP4 do not change. An MP4 holds a cover only with the usual tags, and those tags have no
+    /// place for a tag with the name of Limelight. Thus the manifest of an MP4 with a cover is in its comment tag.
+    /// </summary>
+    private static void AddCover(Timeline timeline, string videoPath, byte[] cover)
+    {
+        var coverPath = Path.Combine(Path.GetTempPath(), $"limelight-{Guid.NewGuid():N}.png");
+        var partial = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(videoPath))!, $".{Guid.NewGuid():N}.mp4");
+        File.WriteAllBytes(coverPath, cover);
+        try
+        {
+            Tools.RunFfmpeg(
+            [
+                "-i", videoPath, "-i", coverPath,
+                "-map", "0:v", "-map", "0:a?", "-map", "0:s?", "-map", "1:v",
+                "-c", "copy", "-c:v:1", "png", "-disposition:v:1", "attached_pic",
+                "-map_metadata", "0", "-map_chapters", "0",
+                "-metadata", $"comment={Manifest.ToJson(timeline)}",
+                "-movflags", "+faststart", partial,
+            ]);
+            File.Move(partial, videoPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(coverPath);
+            if (File.Exists(partial)) File.Delete(partial);
         }
     }
 

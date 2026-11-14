@@ -69,6 +69,29 @@ public sealed class PreviewSession
 
     public bool Playing { get; private set; }
 
+    /// <summary>
+    /// True while the thumbnail shows in place of the frame. The time does not move then. The input that continues
+    /// the presentation removes the thumbnail and starts the playback.
+    /// </summary>
+    public bool Poster => _poster && Timeline.Thumbnail is not null;
+
+    private bool _poster;
+
+    /// <summary>Shows the thumbnail before the first scene. A presentation with no thumbnail does not change.</summary>
+    public void ShowThumbnail()
+    {
+        if (Timeline.Thumbnail is null) return;
+        _poster = true;
+        Playing = false;
+    }
+
+    /// <summary>Shows the thumbnail, or removes it. The time position stays, and the playback stops.</summary>
+    public void ToggleThumbnail()
+    {
+        if (Poster) _poster = false;
+        else ShowThumbnail();
+    }
+
     /// <summary>True when the time position is on a hold mark and the playback does not move.</summary>
     public bool Holding => !Playing && Timeline.Marks.Any(m => m.Kind == MarkKind.Hold && m.Time == Time);
 
@@ -144,6 +167,7 @@ public sealed class PreviewSession
     /// </summary>
     public void Advance(double seconds)
     {
+        if (Poster) return;
         if (!Playing)
         {
             if (Holding || Choice is not null) Drift += seconds;
@@ -217,6 +241,7 @@ public sealed class PreviewSession
     /// </summary>
     public void TogglePlay()
     {
+        _poster = false;
         if (Looping)
         {
             _released = Loop;
@@ -238,6 +263,7 @@ public sealed class PreviewSession
     /// </summary>
     public void Continue()
     {
+        _poster = false;
         if (Looping) _released = Loop;
         else if (!Playing && Choice is null && Time < Timeline.Duration) Playing = true;
     }
@@ -291,6 +317,8 @@ public sealed class PreviewSession
     /// <summary>Goes back to the nearest earlier place where a presenter can wait: a mark, a loop start or a scene start.</summary>
     public void Back()
     {
+        // Nothing is before the thumbnail.
+        if (Poster) return;
         var places = Timeline.Marks
             .Select(m => m.Kind switch
             {
@@ -325,6 +353,7 @@ public sealed class PreviewSession
 
     public void Seek(double time)
     {
+        _poster = false;
         Playing = false;
         _released = null;
         Time = Math.Clamp(time, 0, Timeline.Duration);

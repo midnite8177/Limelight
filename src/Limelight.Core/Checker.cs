@@ -36,6 +36,12 @@ public static class Checker
     /// <summary>The opacity below which a node does not count as visible.</summary>
     private const double Visible = 0.3;
 
+    /// <summary>The scene name of a finding in the thumbnail. A scene of a script cannot have this name by accident.</summary>
+    public const string ThumbnailScene = "(thumbnail)";
+
+    /// <summary>How many times larger the smallest text of a thumbnail is than the smallest text of a scene.</summary>
+    public const double ThumbnailTextScale = 2;
+
     public static IReadOnlyList<Finding> Check(Timeline timeline, CheckOptions? options = null)
     {
         options ??= new CheckOptions();
@@ -65,6 +71,14 @@ public static class Checker
                 CheckFrame(timeline, scene, time, options, Report);
 
         foreach (var key in spans.Keys.ToArray()) Close(key);
+
+        // A viewer sees a thumbnail at a small size, thus its text has a larger limit than the text of a scene.
+        if (timeline.Thumbnail is { Own: { } own } thumbnail)
+            CheckFrame(own, own.Scenes[0], thumbnail.At, options with { MinTextSize = options.MinTextSize * ThumbnailTextScale }, (kind, scene, _, node, message, _) =>
+            {
+                var made = node >= 0 ? scene.Nodes[node] : null;
+                findings.Add(new Finding(kind, ThumbnailScene, 0, 0, message, node, made?.Line ?? thumbnail.Line, made?.Origin ?? ""));
+            });
 
         foreach (var caption in timeline.Captions)
         {
@@ -211,7 +225,7 @@ public static class Checker
     {
         if (findings.Count == 0) return "The check found no fault.";
         var lines = findings.Select(f => string.Create(CultureInfo.InvariantCulture,
-            $"[{f.Kind}] scene \"{f.Scene}\", {f.Start:0.00} to {f.End:0.00} s{(f.Node >= 0 ? $", node {f.Node}" : "")}{(f.Line > 0 ? $", line {f.Line}" : "")}{(f.Origin.Length > 0 ? $" (in {f.Origin})" : "")}: {f.Message}"));
+            $"[{f.Kind}] {(f.Scene == ThumbnailScene ? "the thumbnail" : $"scene \"{f.Scene}\", {f.Start:0.00} to {f.End:0.00} s")}{(f.Node >= 0 ? $", node {f.Node}" : "")}{(f.Line > 0 ? $", line {f.Line}" : "")}{(f.Origin.Length > 0 ? $" (in {f.Origin})" : "")}: {f.Message}"));
         return string.Join("\n", lines) + $"\nThe check found {findings.Count} {(findings.Count == 1 ? "fault" : "faults")}.";
     }
 }

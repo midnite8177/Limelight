@@ -320,6 +320,15 @@ public sealed record Scene(string Name, double Start, double End, IReadOnlyList<
 }
 
 /// <summary>The full record of a presentation. A frame is a function of the timeline and a time.</summary>
+/// <summary>
+/// The thumbnail of a presentation: one picture that stands for it. It is not a scene, and it adds no time.
+/// </summary>
+/// <param name="Own">A timeline with one scene that the script made for the thumbnail, or null.</param>
+/// <param name="At">The time of the picture: in the timeline of the thumbnail, or in the presentation if the thumbnail is a frame of a scene.</param>
+/// <param name="Picture">The path of a picture file with the thumbnail, for a presentation from a bundle.</param>
+/// <param name="Line">The line of the script that made the thumbnail, or zero.</param>
+public sealed record Thumbnail(Timeline? Own, double At, string Picture = "", int Line = 0);
+
 public sealed record Timeline(
     int Width,
     int Height,
@@ -333,6 +342,9 @@ public sealed record Timeline(
     /// perspective. Zero selects two times the height of the frame.
     /// </summary>
     public double Perspective { get; init; }
+
+    /// <summary>The thumbnail of the presentation, or null if the script made none.</summary>
+    public Thumbnail? Thumbnail { get; init; }
 
     /// <summary>The colors of a gradient background, or an empty list for the one background color.</summary>
     public IReadOnlyList<string> BackgroundGradient { get; init; } = [];

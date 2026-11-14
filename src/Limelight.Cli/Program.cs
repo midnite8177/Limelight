@@ -30,10 +30,12 @@ public static class Cli
               Write a folder with a player program and the presentation, for a computer that has no Limelight.
               The computer needs no ffmpeg and no .NET. If the presentation has video, the player downloads the
               video decoder from Cisco on its first start. With --include-decoder, the folder holds the decoder.
-          limelight present <source> [--presenter] [--remote] [--record [<file.talk.json>]] [--no-microphone]
+          limelight present <source> [--presenter] [--remote] [--record [<file.talk.json>]] [--no-microphone] [--no-thumbnail]
               Show the presentation in a full-screen live player. With --presenter, a second window shows the
               presenter view: the notes, the scene that follows, the time and the state of the playback. With two
               displays, the presenter view is on the primary display. The preview command also accepts --presenter.
+              A presentation with a thumbnail shows it first, and Space starts the first scene. With
+              --no-thumbnail, or with --record, the presentation starts with the first scene.
               With --remote, a phone on the same network is the remote: the window shows a code, and the page
               of that code shows the frame, the notes and the buttons of the presenter.
               With --record, write the record of the talk: each action of the presenter with its time, and the
@@ -67,6 +69,9 @@ public static class Cli
               Record the voice of the author for the sentences of the say() calls. A window shows each sentence
               that has no recording, and the microphone records it. With --all, record each sentence again.
               presentation({ speech: "recorded" }) uses the recordings in place of a speech program.
+          limelight thumbnail <source> [-o <output.png>]
+              Write the thumbnail of the presentation to a PNG. The script makes the thumbnail with thumbnail().
+              The render command also writes it beside the MP4 and puts it into the MP4 as its cover.
           limelight voices [<text>]
               Print the Piper voices that say() can use, or only the voices that have the text in their names.
               presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
@@ -160,7 +165,7 @@ public static class Cli
                 output.WriteLine(PreviewWindow.PresentKeys);
                 PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions, presenter: args.Contains("--presenter"), remote: args.Contains("--remote"),
                     record: args.Contains("--record") ? Option(args, "--record") is { } named && !named.StartsWith("--", StringComparison.Ordinal) && named != scriptPath ? named : Path.ChangeExtension(scriptPath, ".talk.json") : null,
-                    microphone: !args.Contains("--no-microphone"));
+                    microphone: !args.Contains("--no-microphone"), thumbnail: !args.Contains("--no-thumbnail"));
                 return 0;
             }
 
@@ -180,6 +185,13 @@ public static class Cli
                         return 0;
                     }
                     // A render with a different frame size or with a language does not replace the usual MP4 of the script.
+                    // A video site does not read the cover of an MP4, thus the thumbnail is also a file beside the MP4.
+                    void WriteThumbnail(Timeline rendered, string path)
+                    {
+                        if (Thumbnails.Png(rendered) is not { } png) return;
+                        File.WriteAllBytes(Path.ChangeExtension(path, ".png"), png);
+                        output.WriteLine($"Wrote {Path.ChangeExtension(path, ".png")}: the thumbnail. The MP4 has it as its cover.");
+                    }
                     string Video(string? code) => Path.ChangeExtension(scriptPath, null)
                         + (code is not null ? $"-{code}" : "") + (size is { } other ? $"-{other.Width}x{other.Height}" : "") + ".mp4";
                     if (allLanguages)
@@ -193,15 +205,26 @@ public static class Cli
                             var translated = Load();
                             VideoEncoder.Encode(translated, Video(code), burnCaptions: showCaptions);
                             output.WriteLine($"Wrote {Video(code)}: {translated.FrameCount} frames, {translated.Duration:0.##} seconds, the language {code}.");
+                            WriteThumbnail(translated, Video(code));
                         }
                         return 0;
                     }
                     var video = Option(args, "-o") ?? Video(language);
                     VideoEncoder.Encode(timeline, video, burnCaptions: showCaptions);
                     output.WriteLine($"Wrote {video}: {timeline.FrameCount + VideoEncoder.TailFrames(timeline)} frames, {timeline.Duration:0.##} seconds, {timeline.Marks.Count} marks.");
+                    WriteThumbnail(timeline, video);
                     if (Encoders.H264.Count == 0)
                         output.WriteLine("The ffmpeg on this computer has no H.264 encoder, thus the MP4 has MPEG-4 video. Some video services do not accept that.");
                     return 0;
+                case "thumbnail":
+                {
+                    var png = Thumbnails.Png(timeline)
+                        ?? throw new ScriptException("The presentation has no thumbnail. Add one to the script: thumbnail(s => { ... }), thumbnail(\"cover.png\") or thumbnail({ scene: \"intro\", at: 2 }).");
+                    var picture = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, null) + (size is { } shape ? $"-{shape.Width}x{shape.Height}" : "") + ".png";
+                    File.WriteAllBytes(picture, png);
+                    output.WriteLine($"Wrote {picture}: the thumbnail.");
+                    return 0;
+                }
                 case "frame":
                     var image = Option(args, "-o") ?? Path.ChangeExtension(scriptPath, ".png");
                     if (args.Contains("--overview"))

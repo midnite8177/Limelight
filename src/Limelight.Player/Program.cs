@@ -20,7 +20,7 @@ public static class Player
             var session = new PreviewSession(() => Bundle.Read(bundle));
             if (session.Error is not null) throw new ScriptException(session.Error);
             PreviewWindow.Run(session, bundle, TextWriter.Null, present: true, presenter: args.Contains("--presenter"), remote: args.Contains("--remote"),
-                record: args.Contains("--record") ? Path.ChangeExtension(bundle, ".talk.json") : null, microphone: !args.Contains("--no-microphone"));
+                record: args.Contains("--record") ? Path.ChangeExtension(bundle, ".talk.json") : null, microphone: !args.Contains("--no-microphone"), thumbnail: !args.Contains("--no-thumbnail"));
             return 0;
         }
         catch (Exception e) when (e is ScriptException or InvalidOperationException or IOException)

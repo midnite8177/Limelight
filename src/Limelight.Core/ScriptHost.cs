@@ -93,6 +93,29 @@ public static partial class ScriptHost
             return JsValue.Undefined;
         }));
 
+        // The thumbnail function accepts a body, a picture file, or the name of a scene with a time.
+        engine.SetValue("thumbnail", new ClrFunction(engine, "thumbnail", (_, arguments) =>
+        {
+            var line = recorder.Location().Line;
+            if (arguments.Length == 1 && arguments[0] is Jint.Native.Function.Function body)
+            {
+                var scene = recorder.StartThumbnail(line);
+                engine.Invoke(body, scene);
+                recorder.EndThumbnail(scene);
+            }
+            else if (arguments.Length == 1 && arguments[0].IsString())
+            {
+                var scene = recorder.StartThumbnail(line);
+                scene.Cover(arguments[0].AsString());
+                recorder.EndThumbnail(scene);
+            }
+            else if (arguments.Length == 1 && arguments[0].IsObject() && Text(arguments[0], "scene", "") is { Length: > 0 } name)
+                recorder.ThumbnailOf(name, Number(arguments[0], "at", 0), line);
+            else
+                throw new ScriptException("thumbnail() needs a body, the path of a picture, or a scene: thumbnail(s => { ... }), thumbnail(\"cover.png\") or thumbnail({ scene: \"intro\", at: 2 }).");
+            return JsValue.Undefined;
+        }));
+
         try
         {
             // The script runs as a module, thus it can import functions from other files.
@@ -435,6 +458,57 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         };
     }
 
+    private Scene? _thumbnail;
+    private double _thumbnailAt;
+    private int _thumbnailLine;
+    private string _thumbnailScene = "";
+    private (int Marks, int Audio) _beforeThumbnail;
+
+    /// <summary>
+    /// Starts the record of the thumbnail. The thumbnail has the functions of a scene, but it has its own time,
+    /// which starts at zero, and it is not a scene of the presentation.
+    /// </summary>
+    public SceneRecorder StartThumbnail(int line)
+    {
+        _beforeThumbnail = (_marks.Count, _audio.Count);
+        var camera = new Node { Kind = NodeKind.Group, Width = _width, Height = _height };
+        camera.Tracks[Node.X] = new Track(_width / 2.0);
+        camera.Tracks[Node.Y] = new Track(_height / 2.0);
+        return new SceneRecorder(this, "thumbnail", 0, camera) { ScriptLine = line, MoveTime = _moveTime };
+    }
+
+    /// <summary>Keeps the thumbnail. Its picture is the state at the end of its body.</summary>
+    public void EndThumbnail(SceneRecorder scene)
+    {
+        // A mark and an audio clip have no effect in one picture, thus the presentation does not get them.
+        _marks.RemoveRange(_beforeThumbnail.Marks, _marks.Count - _beforeThumbnail.Marks);
+        _audio.RemoveRange(_beforeThumbnail.Audio, _audio.Count - _beforeThumbnail.Audio);
+        // The scene continues after the time of the picture, thus that time is in the scene.
+        _thumbnail = new Scene(scene.Name, 0, scene.Cursor + 1, scene.Nodes) { Camera = scene.CameraNode, Line = scene.ScriptLine };
+        (_thumbnailAt, _thumbnailLine, _thumbnailScene) = (scene.Cursor, scene.ScriptLine, "");
+    }
+
+    /// <summary>Makes a frame of a scene the thumbnail. The script can make the scene after this call.</summary>
+    public void ThumbnailOf(string scene, double at, int line)
+    {
+        if (at < 0) throw new ScriptException("The time of a thumbnail in its scene must be zero or more seconds.");
+        (_thumbnail, _thumbnailScene, _thumbnailAt, _thumbnailLine) = (null, scene, at, line);
+    }
+
+    private Thumbnail? Thumbnail()
+    {
+        if (_thumbnail is not null)
+            return new Thumbnail(new Timeline(_width, _height, _fps, _background, [_thumbnail], [])
+            {
+                BackgroundGradient = _backgroundGradient, BackgroundAngle = _backgroundAngle, Perspective = _perspective, State = new Dictionary<string, double>(State),
+            }, _thumbnailAt, Line: _thumbnailLine);
+        if (_thumbnailScene.Length == 0) return null;
+        var scene = _scenes.FirstOrDefault(s => s.Name == _thumbnailScene)
+            ?? throw new ScriptException($"The scene \"{_thumbnailScene}\" of the thumbnail does not exist. The scenes are {string.Join(", ", _scenes.Select(s => s.Name))}.");
+        // The last frame of the scene is the limit, thus the picture is always a frame of that scene.
+        return new Thumbnail(null, Math.Min(scene.Start + _thumbnailAt, Math.Max(scene.Start, scene.End - 1.0 / _fps)), Line: _thumbnailLine);
+    }
+
     public void EndScene(SceneRecorder scene)
     {
         // The fade out adds its duration to the scene, thus it does not cover the last part of the content. A jump
@@ -546,6 +620,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
+        Thumbnail = Thumbnail(),
         Loudness = Loudness,
         State = new Dictionary<string, double>(State),
         Sentences = [.. Sentences],
@@ -614,6 +689,18 @@ public sealed class SceneRecorder
     public NodeHandle Text(string text, JsValue? options = null) => Text(null, text, options);
 
     public NodeHandle Rect(JsValue? options = null) => Rect(null, options);
+
+    /// <summary>Adds a picture that covers the frame: it has the width or the height of the frame, and its other side is larger.</summary>
+    internal void Cover(string path)
+    {
+        var options = new JsObject(_recorder.Engine);
+        options.Set("x", Width / 2.0);
+        options.Set("y", Height / 2.0);
+        var node = Image(path, options).Node;
+        var scale = Math.Max(Width / node.Width, Height / node.Height);
+        node.Tracks[Limelight.Core.Node.WidthTrack] = new Track(node.Width * scale);
+        node.Tracks[Limelight.Core.Node.HeightTrack] = new Track(node.Height * scale);
+    }
 
     /// <summary>
     /// Adds a group. A group draws nothing. Its nodes have a position and a rotation relative to the group, and the

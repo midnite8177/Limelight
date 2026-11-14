@@ -66,6 +66,7 @@ limelight compile examples/space.js -o out/space.limelight
 limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight bench out/space.limelight             # the draw time of each frame
+limelight thumbnail examples/promo.js           # the thumbnail of the video, as a PNG
 limelight voices en_US                          # the Piper voices for say()
 limelight voices kokoro                         # the voices of the Kokoro model
 limelight outline examples/outline.md           # a first script from a Markdown outline
@@ -398,6 +399,28 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
 - The MP4 from `render` holds one chapter for each scene, thus a video player shows a list of the scenes.
 - `limelight chapters talk.js` prints one line for each scene with its start time and its title, such as `1:05 Why a script`. Put these lines into the description of a video on a video service.
 - `scene("why", { title: "Why a script" }, ...)` gives a scene a title for a person. The scene functions of the library of parts give their title to the scene. With no title, the chapters and the handout show the name of the scene.
+
+## A thumbnail
+
+A thumbnail is one picture that stands for the presentation. The script makes it, thus it has the colors, the fonts and the functions of the scenes.
+
+```js
+thumbnail(s => {
+  s.text("THIS VIDEO", { x: 84, y: 255, size: 159, bold: true, align: "left" });
+  s.text("IS A SCRIPT", { x: 84, y: 435, size: 159, bold: true, align: "left", fill: "#b7f04a" });
+});
+```
+
+- The body gets the same object as the body of a scene. The picture is the state at the end of the body.
+- `thumbnail({ scene: "intro", at: 2 })` makes one frame of a scene the thumbnail. `thumbnail("cover.png")` uses a picture file, which covers the frame.
+- The thumbnail is not a scene. It adds no time to the MP4, and it has no chapter.
+- `limelight render talk.js` puts the thumbnail into the MP4 as its cover, which a file manager and a media program show. It also writes `talk.png` beside the MP4, because a video service does not read the cover: upload that file as the thumbnail of the video.
+- `limelight thumbnail talk.js` writes only the PNG. The PNG of a wide frame is 1280 pixels wide.
+- `limelight present talk.js` and the player show the thumbnail first. Space, a click or the remote starts the first scene. `--no-thumbnail` starts with the first scene. A presentation with `--record` also starts with the first scene.
+- In the preview, the N key shows or hides the thumbnail.
+- The check examines the text of the thumbnail. A viewer sees a thumbnail at a small size, thus the smallest text is 48 pixels at 1080 pixels of height, which is two times the limit of a scene.
+- An MP4 with a cover holds its manifest in the comment tag. An MP4 with no cover holds it in the tag with the name `limelight`.
+- `examples/promo.js` has a thumbnail.
 
 ## A phone as the remote
 

@@ -18,6 +18,7 @@ public static unsafe class PreviewWindow
         Home         Move to the start.
         R            Run the script again.
         C            Show or hide the captions.
+        N            Show or hide the thumbnail.
         Click        Print the node at that place and the line of the script that made it.
         P            Open or close the presenter view, which shows the notes.
         Tab          Show all scenes. The arrow keys select a scene, and Enter or a click goes to it.
@@ -28,7 +29,7 @@ public static unsafe class PreviewWindow
         """;
 
     public const string PresentKeys = """
-        Space, Right, Enter, click   Continue from a hold mark or from a loop.
+        Space, Right, Enter, click   Continue from the thumbnail, from a hold mark or from a loop.
         Letter or digit              Select a scene at a choice mark.
         C                            Show or hide the captions.
         P                            Open or close the presenter view, which shows the notes.
@@ -59,7 +60,7 @@ public static unsafe class PreviewWindow
     /// <param name="record">The file for the record of the talk, or null. The record has the actions of the presenter and, in a file beside it, the microphone.</param>
     /// <param name="microphone">False for a record with no microphone.</param>
     public static void Run(PreviewSession session, string sourcePath, TextWriter log, bool present, bool captions = false, bool presenter = false, bool remote = false,
-        string? record = null, bool microphone = true)
+        string? record = null, bool microphone = true, bool thumbnail = true)
     {
         // A presenter and an author do not wait for the time that a script gives a viewer of the MP4 to read.
         session.SkipStill = true;
@@ -102,6 +103,11 @@ public static unsafe class PreviewWindow
         }
 
         if (present) Act("continue");
+        // The thumbnail shows before the first scene, until the presenter continues. The record of a talk starts
+        // with the first scene, thus it has no thumbnail.
+        if (present && thumbnail && record is null) session.ShowThumbnail();
+        byte[]? poster = null;
+        Timeline? posterOf = null;
         // A stop signal, such as Control+C in the terminal, closes the window, thus the record goes to its file.
         var stop = false;
         using var interrupt = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGINT, context => { context.Cancel = true; stop = true; });
@@ -317,6 +323,7 @@ public static unsafe class PreviewWindow
                         case SDL_Scancode.SDL_SCANCODE_UP: session.StepScene(-1); break;
                         case SDL_Scancode.SDL_SCANCODE_DOWN: session.StepScene(1); break;
                         case SDL_Scancode.SDL_SCANCODE_HOME: session.Seek(0); break;
+                        case SDL_Scancode.SDL_SCANCODE_N when !e.key.repeat: session.ToggleThumbnail(); break;
                         case SDL_Scancode.SDL_SCANCODE_R when !e.key.repeat:
                             session.Reload();
                             Report(session, log);
@@ -407,7 +414,10 @@ public static unsafe class PreviewWindow
                 try
                 {
                     frames!.State = session.State;
-                    var frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene()) : frames.Render(frameTime, session.Drift);
+                    if (session.Poster && !ReferenceEquals(posterOf, timeline)) (poster, posterOf) = (Thumbnails.Pixels(timeline), timeline);
+                    ReadOnlySpan<byte> frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene())
+                        : session.Poster && poster is not null ? poster
+                        : frames.Render(frameTime, session.Drift);
                     fixed (byte* pixels = frame)
                         SDL_UpdateTexture(texture, null, (nint)pixels, timeline.Width * 4);
                     if (server is not null)
@@ -424,7 +434,7 @@ public static unsafe class PreviewWindow
                     drawError = error.Message;
                 }
 
-                if (overview is null) audio.Update();
+                if (overview is null && !session.Poster) audio.Update();
                 else audio.Pause();
                 voice?.Update();
 
