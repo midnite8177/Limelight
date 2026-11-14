@@ -263,6 +263,12 @@ public sealed class Node
 
     public const string Frame = "frame";
 
+    /// <summary>
+    /// The condition on the state of a live presentation for the node, or null. The node shows only if each test
+    /// passes. A group with a condition shows or hides all its nodes.
+    /// </summary>
+    public IReadOnlyList<StateTest>? When { get; init; }
+
     /// <summary>The timeline of the scene that an embed node plays, with that one scene. Null for each other node.</summary>
     public Timeline? Inner { get; init; }
 

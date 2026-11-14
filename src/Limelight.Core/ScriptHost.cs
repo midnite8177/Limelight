@@ -1139,6 +1139,31 @@ public sealed class SceneRecorder
     public NodeHandle Video(string path, JsValue? options = null) => Video(null, path, options);
 
     /// <summary>
+    /// Reads the tests of a condition on the state: for each variable, a number, or an object with one test or
+    /// more, such as { atLeast: 3 }. A jump and a node use a condition.
+    /// </summary>
+    private List<StateTest> StateTests(JsValue tests, string function)
+    {
+        var condition = new List<StateTest>();
+        foreach (var (key, value) in tests.AsObject().GetOwnProperties())
+        {
+            _recorder.Declared(key.ToString(), function);
+            // A number is a test for that value. An object has one test or more, such as { atLeast: 3 }.
+            if (value.Value.IsNumber())
+            {
+                condition.Add(new StateTest(key.ToString(), "is", value.Value.AsNumber()));
+                continue;
+            }
+            if (!value.Value.IsObject()) throw new ScriptException($"The condition of {function} needs a number or a test for \"{key}\", for example {{ {key}: {{ atLeast: 3 }} }}.");
+            foreach (var (test, limit) in value.Value.AsObject().GetOwnProperties())
+                condition.Add(StateTest.Tests.Contains(test.ToString()) && limit.Value.IsNumber()
+                    ? new StateTest(key.ToString(), test.ToString(), limit.Value.AsNumber())
+                    : throw new ScriptException($"The test \"{test}\" of {function} is not valid. Use {string.Join(", ", StateTest.Tests)} with a number."));
+        }
+        return condition;
+    }
+
+    /// <summary>
     /// Adds a scene that plays in a rectangle of this scene. The body adds the nodes of that scene, which has the
     /// size of the frame and its own time. The node starts at the cursor and has the time options of a video.
     /// </summary>
@@ -1710,24 +1735,7 @@ public sealed class SceneRecorder
     {
         List<StateTest>? condition = null;
         if (options is not null && options.IsObject() && options.AsObject().Get("if") is { } tests && tests.IsObject())
-        {
-            condition = [];
-            foreach (var (key, value) in tests.AsObject().GetOwnProperties())
-            {
-                _recorder.Declared(key.ToString(), "goTo()");
-                // A number is a test for that value. An object has one test or more, such as { atLeast: 3 }.
-                if (value.Value.IsNumber())
-                {
-                    condition.Add(new StateTest(key.ToString(), "is", value.Value.AsNumber()));
-                    continue;
-                }
-                if (!value.Value.IsObject()) throw new ScriptException($"The condition of goTo() needs a number or a test for \"{key}\", for example {{ {key}: {{ atLeast: 3 }} }}.");
-                foreach (var (test, limit) in value.Value.AsObject().GetOwnProperties())
-                    condition.Add(StateTest.Tests.Contains(test.ToString()) && limit.Value.IsNumber()
-                        ? new StateTest(key.ToString(), test.ToString(), limit.Value.AsNumber())
-                        : throw new ScriptException($"The test \"{test}\" of goTo() is not valid. Use {string.Join(", ", StateTest.Tests)} with a number."));
-            }
-        }
+            condition = StateTests(tests, "goTo()");
         _recorder.AddMark(new Mark(MarkKind.Jump, Cursor, Target: scene, Condition: condition));
     }
 
@@ -1881,6 +1889,7 @@ public sealed class SceneRecorder
                 var other => throw new ScriptException($"The blend \"{other}\" does not exist. Use normal, {string.Join(", ", Node.Blends)}."),
             },
             Effect = Effects.Read(ScriptHost.Text(options, "effect", "")),
+            When = options is not null && options.IsObject() && options.AsObject().Get("when") is { } when && when.IsObject() ? StateTests(when, "the when option") : null,
             Inner = inner,
             Clip = clip is null ? null : new ClipShape(ScriptHost.Number(clip, "radius", 0), ScriptHost.Flag(clip, "ellipse", false)),
             Radius = ScriptHost.Number(options, "radius", 0),

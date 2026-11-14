@@ -233,4 +233,68 @@ public class StateTests : IDisposable
 
         Assert.Equal((2.0, "perfect"), (session.State["score"], session.Scene?.Name));
     }
+
+    private static (byte, byte, byte) Center(Timeline timeline, Dictionary<string, double>? state)
+    {
+        using var frames = new FrameRenderer(timeline) { State = state };
+        var pixels = frames.Render(0.5);
+        var i = (100 * timeline.Width + 200) * 4;
+        return (pixels[i], pixels[i + 1], pixels[i + 2]);
+    }
+
+    private const string Crown = """
+        presentation({ width: 400, height: 200, fps: 10, background: "#000000", state: { score: 0 } });
+        scene("a", s => {
+          NODE
+          s.wait(1);
+        });
+        """;
+
+    [Fact]
+    public void A_node_with_a_condition_shows_only_for_a_state_that_passes_it()
+    {
+        var timeline = ScriptHost.Record(Crown.Replace("NODE", "s.rect({ x: 200, y: 100, width: 100, height: 100, fill: '#ff0000', when: { score: { atLeast: 3 } } });"));
+
+        Assert.Equal((0, 0, 0), Center(timeline, null));
+        Assert.Equal((0, 0, 0), Center(timeline, new() { ["score"] = 2 }));
+        Assert.Equal((255, 0, 0), Center(timeline, new() { ["score"] = 3 }));
+    }
+
+    [Fact]
+    public void A_group_with_a_condition_hides_all_its_nodes_and_a_number_is_a_test_for_that_value()
+    {
+        var timeline = ScriptHost.Record(Crown.Replace("NODE", "const g = s.group({ x: 200, y: 100, when: { score: 1 } }); g.rect({ width: 100, height: 100, fill: '#00ff00' });"));
+
+        Assert.Equal((0, 0, 0), Center(timeline, new() { ["score"] = 0 }));
+        Assert.Equal((0, 255, 0), Center(timeline, new() { ["score"] = 1 }));
+        Assert.Equal((0, 0, 0), Center(timeline, new() { ["score"] = 2 }));
+    }
+
+    [Fact]
+    public void A_condition_with_a_variable_that_the_presentation_does_not_have_is_an_error()
+    {
+        var error = Assert.Throws<ScriptException>(() => ScriptHost.Record(Crown.Replace("NODE", "s.rect({ when: { lives: 1 } });")));
+
+        Assert.Contains("the when option uses the state variable \"lives\", which the presentation does not have.", error.Message);
+    }
+
+    [Fact]
+    public void A_bundle_keeps_the_condition_of_a_node()
+    {
+        var timeline = ScriptHost.Record(Crown.Replace("NODE", "s.rect({ x: 200, y: 100, width: 100, height: 100, fill: '#ff0000', when: { score: { atLeast: 3 } } });"));
+        var folder = Directory.CreateTempSubdirectory("limelight-when").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "deck" + Bundle.Extension);
+            Bundle.WriteFile(timeline, file);
+            var read = Bundle.Read(file);
+
+            Assert.Equal((0, 0, 0), Center(read, new() { ["score"] = 2 }));
+            Assert.Equal((255, 0, 0), Center(read, new() { ["score"] = 5 }));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

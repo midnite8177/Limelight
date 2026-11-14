@@ -261,6 +261,8 @@ scene("result", s => {
 - The MP4 has no state: it shows the start values, and a `goTo` with a condition does not go. The MP4 of a recorded talk has the state of that talk.
 - `examples/quiz.js` is a quiz with a score.
 
+- **A node for a state.** `s.text("Well done!", { when: { score: { atLeast: 3 } } })` shows the node only if the condition passes. The tests are those of a jump. A group with a condition shows or hides all its nodes, thus a character has a crown when the score is high. An event of a character is a part of the recorded timeline, thus a character cannot start an animation for an answer. For that, put the reaction into the scene that the answer goes to.
+
 ## A terminal
 
 ```js

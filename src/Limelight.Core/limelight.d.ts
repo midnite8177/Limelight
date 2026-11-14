@@ -160,6 +160,8 @@ interface NodeOptions extends Animated {
   only?: "live" | "video";
   /** True for a node that keeps its place in the frame while the camera of the scene moves, for example a heading. A node in a group follows its group. */
   fixed?: boolean;
+  /** A condition on the state of a live presentation. The node shows only if each test passes: s.text("Well done!", { when: { score: { atLeast: 3 } } }). A number is a test for that value. A group with a condition shows or hides all its nodes. The MP4 has the start values of the state. */
+  when?: Record<string, number | { is?: number; not?: number; atLeast?: number; atMost?: number; moreThan?: number; lessThan?: number }>;
   /** An effect that a shader draws from the picture of the node, or of the nodes of a group. "glow" adds light around the bright parts, "gray" removes the color, "chromatic" moves the red part and the blue part away from each other, "glitch" makes rows jump to the side, and "grain" adds the grain of film. The effect can also be the code of a shader, which reads the picture: "uniform shader content; uniform float2 iResolution; uniform float iTime; uniform float iValue; half4 main(float2 p) { return content.eval(p).bgra; }". The strength is the effect property, which an animation changes: node.to({ effect: 0 }, 1). */
   effect?: "none" | "glow" | "gray" | "chromatic" | "glitch" | "grain" | (string & { shader?: true });
   /** The strength of the effect at the start, from 0 (no effect) to 1. The default is 1. */

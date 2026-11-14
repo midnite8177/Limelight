@@ -336,6 +336,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             var opacity = parentOpacity * Math.Clamp(node.Value(Node.Opacity, time), 0, 1);
             if (opacity <= 0) continue;
             if (node.Only == (Live ? NodeOnly.Video : NodeOnly.Live)) continue;
+            // A node with a condition shows only for a state that passes it. The MP4 has the start values of the state.
+            if (node.When is { } tests && !tests.All(test => test.Passes((State ?? _timeline.State).GetValueOrDefault(test.Name)))) continue;
             // A node with an effect draws into a picture of its own, then a shader draws the frame from that picture.
             var effect = node.Effect.Length > 0 ? BeginEffect() : null;
             // A node with a blend mode draws into a layer, and the layer mixes with the picture below it.
@@ -643,6 +645,8 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         // The scene of an embed node has its own renderer, which draws its frame as the renderer of a presentation does.
         if (!_embeds.TryGetValue(node, out var inner)) _embeds[node] = inner = new FrameRenderer(node.Inner!) { Live = Live, FastVideo = FastVideo };
+        // The embedded scene shows the state that this renderer shows.
+        inner.State = State;
         inner.Draw(time);
         return SKImage.FromPixelCopy(inner._bitmap.Info, inner._bitmap.GetPixels(), inner._bitmap.RowBytes);
     }
