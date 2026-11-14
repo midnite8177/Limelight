@@ -8,7 +8,7 @@
 //   earth-wide.mp4, earth.mp4    "Spinning Earth with clouds, atmosphere, and night lights", NASA's Scientific
 //                                Visualization Studio, svs.gsfc.nasa.gov/5570, as parts with a smaller size
 //   launch-wide.mp4, launch.mp4, "Artemis I Isolated Launch Views", NASA, images.nasa.gov, the video
-//   flame-wide.mp4, flame.mp4    KSC-20221116-MH-AJN01-0001-Artemis_I_Isolated_Launch_Views-3314595, as parts
+//   flame.mp4                    KSC-20221116-MH-AJN01-0001-Artemis_I_Isolated_Launch_Views-3314595, as parts
 //   presenter.png, overview.png  limelight frame examples/hello.js --at 2 --presenter
 //                                limelight frame examples/parts.js --overview  (each scaled to a width of 1120)
 import { barChart } from "limelight/parts";
@@ -123,25 +123,22 @@ scene("hook", { title: "This video is a script" }, s => {
     '});',
   ].join("\n");
   // A panel of glass: the rectangle makes the picture behind it not sharp.
-  const back = s.rect({ x: 960, y: 520, width: 1500, height: 420, radius: 24, fill: "#0b1326", stroke: C.blue, strokeWidth: 2, backdropBlur: 26, shadow: { y: 18, blur: 44 }, opacity: 0, layer: 1 });
-  const code = s.code(source, { x: 280, y: 520, size: 36, fill: C.code, reveal: 0, layer: 1 });
+  const back = s.rect({ x: 960, y: 520, width: 1500, height: 420, radius: 24, fill: "#0b1326", stroke: C.blue, strokeWidth: 2, backdropBlur: 26, shadow: { y: 18, blur: 44 }, opacity: 0 });
+  const code = s.code(source, { x: 280, y: 520, size: 36, fill: C.code, reveal: 0 });
   const glow = { y: 8, blur: 40, opacity: 0.9 };
-  const title = s.text("Limelight", { id: "logo", x: 960, y: 300, size: 240, bold: true, fill: C.lime, opacity: 0, scale: 0, shadow: glow, layer: 1 });
-  const line = s.text("Presentations and videos from a script.", { x: 960, y: 480, size: 60, bold: true, fill: C.text, opacity: 0, shadow: glow, layer: 1 });
+  const title = s.text("Limelight", { id: "logo", x: 960, y: 450, size: 240, bold: true, fill: C.lime, opacity: 0, scale: 0, shadow: glow });
+  const line = s.text("Presentations and videos from a script.", { x: 960, y: 660, size: 60, bold: true, fill: C.text, opacity: 0, shadow: glow });
 
   s.wait(0.8);
   s.play(back.to({ opacity: 0.72 }, 0.5));
   s.say("This video is a script.", () => s.play(code.to({ reveal: 1 }, 2.6, "linear")));
   s.say("No editor made it, and no slide program. One file of JavaScript made each frame that you see.");
   s.say("Its name is Limelight.", () => {
-    // The rocket is a video that starts here. Its engines start a moment after the voice does.
-    const launch = s.video(assets + "launch-wide.mp4", { x: 960, y: 540, width: 1920, start: 1.6, opacity: 0 });
-    s.play(hide(back, 0.3), hide(code, 0.3), launch.to({ opacity: 1 }, 0.5));
     sound(s, "whoosh");
-    s.play(title.to({ opacity: 1, scale: 1 }, 0.7, "spring"));
+    s.play(hide(back, 0.3), hide(code, 0.3), earth.to({ opacity: 0.55 }, 0.7), title.to({ opacity: 1, scale: 1 }, 0.7, "spring"));
     s.play(show(line, 0.5));
   });
-  s.wait(4.5);
+  s.wait(1.2);
   s.waitForInput();
 });
 
@@ -597,28 +594,21 @@ scene("engine", { title: "Under the hood" }, s => {
 
 // ---------------------------------------------------------------------------------------------------------------
 scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
-  // The rocket in flight, from a camera that follows it.
-  s.rect({ x: 960, y: 540, width: 1920, height: 1080, fill: "#000000" });
-  // The video is lower than the frame, thus the rocket flies up to the name.
-  const sky = s.video(assets + "flame-wide.mp4", { x: 960, y: 900, width: 1920, opacity: 0 });
-  // The sky of the video is not fully black. Black strips with less and less opacity hide its top edge.
-  for (let i = 0; i < 12; i++) s.rect({ x: 960, y: 365 + i * 10, width: 1920, height: 10, fill: "#000000", opacity: 1 - i / 12 });
-  const glow = { y: 8, blur: 40, opacity: 0.95 };
-  s.text("Limelight", { id: "logo", x: 960, y: 270, size: 240, bold: true, fill: C.lime, shadow: glow });
-  const line = s.text("Write the script. Get the show.", { x: 960, y: 450, size: 68, bold: true, fill: C.text, opacity: 0, shadow: glow });
-  // A dark band keeps the credits clear.
-  const band = s.rect({ x: 960, y: 985, width: 1920, height: 190, fill: "#000000", opacity: 0 });
+  s.shader(waves);
+  s.text("Limelight", { id: "logo", x: 960, y: 230, size: 220, bold: true, fill: C.lime });
+  const line = s.text("Write the script. Get the show.", { x: 960, y: 400, size: 68, bold: true, fill: C.text, opacity: 0 });
+  // A launch in a small frame. The engines start a moment after the scene does.
+  const launch = s.video(assets + "launch-wide.mp4", { x: 960, y: 690, width: 640, height: 360, radius: 24, stroke: C.lime, strokeWidth: 4, shadow: { y: 18, blur: 44 }, opacity: 0, scale: 0.85 });
   const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and of the launch: NASA. Icons: Lucide. Voice: Kokoro.',
-    { x: 960, y: 960, size: 26, lineHeight: 1.5, fill: C.dim, opacity: 0 });
-  s.play(sky.to({ opacity: 0.85 }, 1, "easeOutCubic"));
+    { x: 960, y: 975, size: 26, lineHeight: 1.5, fill: C.dim, opacity: 0 });
 
-  s.wait(0.8);
+  s.play(launch.to({ opacity: 1, scale: 1 }, 0.8, "easeOutCubic"));
   s.say("Limelight. Write the script. Get the show.", () => {
     s.wait(0.7);
     sound(s, "whoosh");
     s.play(line.to({ opacity: 1 }, 0.6));
   });
-  s.play(band.to({ opacity: 0.6 }, 0.6), show(credit, 0.6));
+  s.play(show(credit, 0.6));
   s.wait(4);
   s.waitForInput();
 });
