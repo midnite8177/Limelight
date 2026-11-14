@@ -601,12 +601,13 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   s.rect({ x: 960, y: 540, width: 1920, height: 1080, fill: "#000000" });
   // The video is lower than the frame, thus the rocket flies up to the name.
   const sky = s.video(assets + "flame-wide.mp4", { x: 960, y: 900, width: 1920, opacity: 0 });
+  // The sky of the video is not fully black. Black strips with less and less opacity hide its top edge.
+  for (let i = 0; i < 12; i++) s.rect({ x: 960, y: 365 + i * 10, width: 1920, height: 10, fill: "#000000", opacity: 1 - i / 12 });
   const glow = { y: 8, blur: 40, opacity: 0.95 };
   s.text("Limelight", { id: "logo", x: 960, y: 270, size: 240, bold: true, fill: C.lime, shadow: glow });
   const line = s.text("Write the script. Get the show.", { x: 960, y: 450, size: 68, bold: true, fill: C.text, opacity: 0, shadow: glow });
-  // A dark edge hides the top of the video, and a dark band keeps the credits clear.
-  s.rect({ x: 960, y: 420, width: 1920, height: 140, gradient: ["#000000", "#00000000"] });
-  const band = s.rect({ x: 960, y: 860, width: 1920, height: 440, gradient: ["#00000000", "#000000b0", "#000000"], opacity: 0 });
+  // A dark band keeps the credits clear.
+  const band = s.rect({ x: 960, y: 985, width: 1920, height: 190, fill: "#000000", opacity: 0 });
   const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nVideo of the Earth and of the launch: NASA. Icons: Lucide. Voice: Kokoro.',
     { x: 960, y: 960, size: 26, lineHeight: 1.5, fill: C.dim, opacity: 0 });
   s.play(sky.to({ opacity: 0.85 }, 1, "easeOutCubic"));
@@ -617,7 +618,7 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
     sound(s, "whoosh");
     s.play(line.to({ opacity: 1 }, 0.6));
   });
-  s.play(show(band, 0.6), show(credit, 0.6));
+  s.play(band.to({ opacity: 0.6 }, 0.6), show(credit, 0.6));
   s.wait(4);
   s.waitForInput();
 });
