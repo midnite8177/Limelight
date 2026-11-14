@@ -208,4 +208,34 @@ public class AvatarTests : IDisposable
         Assert.Contains(((byte)0, (byte)0, (byte)255), colors);
         Assert.Equal(((byte)255, (byte)0, (byte)0), Pixel(timeline, caption.End + 0.5));
     }
+
+    [Fact]
+    public void An_avatar_from_pictures_is_a_character_with_a_costume_a_blink_and_a_life_in_a_wait()
+    {
+        Picture("body.png", SKColors.Green);
+        Picture("open.png", new SKColor(0, 0, 0, 0));
+        Picture("closed.png", SKColors.Yellow);
+        Picture("hat.png", SKColors.White);
+        var timeline = Record("""
+            const guide = avatar(s, { x: 400, y: 200, height: 200, body: "body.png", eyes: ["open.png", "closed.png"], costumes: { hat: "hat.png" } });
+            s.wait(1);
+            s.play(guide.costume("hat"), guide.lookAt(guide.group), guide.wave());
+            s.wait(1);
+            s.play(guide.costume("none"));
+            s.wait(12);
+            s.waitForInput();
+            """, Import);
+        var eyes = timeline.Scenes[0].Nodes.Single(n => n.Sprite);
+        var times = Enumerable.Range(0, (int)(timeline.Duration * 10)).Select(frame => frame / 10.0).ToArray();
+
+        // The hat covers the body while the costume is on. A verb that the avatar has no handler for does nothing.
+        Assert.Equal(((byte)0, (byte)128, (byte)0), Pixel(timeline, 0.5));
+        Assert.Equal(((byte)255, (byte)255, (byte)255), Pixel(timeline, 1.8));
+        Assert.Equal(((byte)0, (byte)128, (byte)0), Pixel(timeline, 3));
+        // The eyes show their closed picture at some time, and the open picture at most times.
+        Assert.Contains(times, time => Math.Round(eyes.Value(Node.Frame, time)) == 1);
+        Assert.True(times.Count(time => Math.Round(eyes.Value(Node.Frame, time)) == 0) > times.Length * 0.8);
+        // The avatar has a loop for the wait at the end of the scene.
+        Assert.Single(timeline.Waits);
+    }
 }

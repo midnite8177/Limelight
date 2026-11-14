@@ -455,7 +455,7 @@ scene("hello", s => {
 - `guide.lookAt(node)` and `guide.pointAt(node)` follow a node also while that node moves, because the mascot finds the place of the node in each frame. A point `{ x, y }` of the frame works also.
 - The other verbs are `look(x, y)`, `point(side)`, `rest()`, `wave()`, `hop()`, `emote(name)` and `costume(name)`. The mascot has the costumes `hat`, `glasses` and `none`. Each verb returns an animation for `s.play`.
 - `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character.
-- **Your own pictures.** `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"] })` makes an avatar from layers. All the pictures have the same size and a clear background. The mouth list goes from closed to open. Such an avatar has only the `hop()` function.
+- **Your own pictures.** `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"], costumes: { hat: "guide/hat.png" } })` makes an avatar from layers. All the pictures have the same size and a clear background. The mouth list goes from closed to open, and the avatar shows the picture for the shape of each sound. It is a character as the mascot is: it blinks, it breathes, it lives in a wait, and it has the verbs `hop()` and `costume(name)`. It ignores the other verbs, because a flat picture has no arm and no pupil. For a figure with more life, write a package.
 - The avatar lives while the live presentation waits at a mark: it blinks, breathes and looks around.
 - `examples/avatar.js` shows the mascot.
 

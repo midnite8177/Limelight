@@ -333,25 +333,13 @@ export function chartScene(name, title, data, options = {}) {
  * Adds an avatar to a scene: a character whose mouth follows the voice of each say() call of the scene, and whose
  * eyes blink. With no pictures, the avatar is a mascot from shapes in the accent color of the theme. With the
  * options body, mouth and eyes, it is the pictures of the author: the body is one picture, the mouth is a list of
- * pictures from closed to open, and the eyes are a list of two pictures, open and closed. All the pictures have
- * the same size, and each one is a layer of the character.
- * Returns the group of the avatar, and functions that make animations: look, wave, hop, point and rest.
+ * pictures from closed to open, and the eyes are a list of two pictures, open and closed. The costumes option is
+ * an object with a picture for each costume name. All the pictures have the same size and a clear background, and
+ * each one is a layer of the character.
+ * The two are characters: the result has the group, send(name, data) and the verbs of each character.
  */
 export function avatar(s, options = {}) {
-  if (options.body) {
-    const height = options.height ?? 400;
-    const group = s.group({ x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120, scale: height / 400, opacity: options.opacity ?? 1, layer: options.layer ?? 0 });
-    // The layers of the author. The mouth shows the picture for the loudness, and the eyes show the closed picture in a blink.
-    group.image(options.body, { height: 400 });
-    const eyes = options.eyes ? group.sprite(options.eyes, { height: 400 }) : null;
-    const mouth = options.mouth ? group.sprite(options.mouth, { height: 400 }) : null;
-    if (mouth) s.voice(mouth, { frame: [0, options.mouth.length - 1] });
-    if (eyes && options.eyes.length > 1) s.pulse(eyes, { frame: 1 }, { every: [2.2, 5.5], seconds: 0.18, easing: "linear", seed: options.seed ?? 1 });
-    const hop = (pixels = 60) => s.sequence(group.to({ y: (options.y ?? s.height - height / 2 - 120) - pixels }, 0.22, "easeOutCubic"), group.to({ y: options.y ?? s.height - height / 2 - 120 }, 0.4, "easeOutBounce"));
-    return { group, hop };
-  }
-
-  return mascot(s, options);
+  return (options.body ? layered : mascot)(s, options);
 }
 
 /** The verbs that each character has. A character with no handler for one of them ignores it. */
@@ -445,6 +433,41 @@ export function character(definition) {
 
 /** Moves a value to a target by a part of the distance in each step: a smooth move with no end time. */
 const toward = (value, target, rate, step) => value + (target - value) * Math.min(1, rate * step);
+
+/** An avatar from the pictures of an author. Each picture is a layer, and all the layers have the same size. */
+const layered = character({
+  name: "the avatar from pictures",
+  height: 400,
+
+  build(c, options) {
+    const g = c.group;
+    const body = g.image(options.body, { height: 400 });
+    const eyes = options.eyes ? g.sprite(options.eyes, { height: 400 }) : null;
+    const mouth = options.mouth ? g.sprite(options.mouth, { height: 400 }) : null;
+    // Each costume is a picture above the other layers. It shows only when the script asks for it.
+    const costumes = Object.fromEntries(Object.entries(options.costumes ?? {}).map(([name, path]) => [name, g.image(path, { height: 400, opacity: 0 })]));
+    c.state.blink = 1.5 + c.random() * 3;
+    return { body, eyes, mouth, costumes, shapes: options.mouth?.length ?? 0, lids: options.eyes?.length ?? 0 };
+  },
+
+  on: {
+    hop: {
+      seconds: 0.64,
+      run: (c, pixels) => c.s.play(c.s.sequence(c.group.to({ y: c.home.y - (pixels ?? 60) }, 0.22, "easeOutCubic"), c.group.to({ y: c.home.y }, 0.42, "easeOutBounce"))),
+    },
+    costume: (c, name) => c.s.play(...Object.entries(c.parts.costumes).map(([key, picture]) => picture.to({ opacity: key === name ? 1 : 0 }, 0.25))),
+  },
+
+  tick(c, time) {
+    const p = c.parts;
+    // The mouth shows the picture for how far it is open, and the eyes show their closed picture in a blink.
+    if (p.mouth) p.mouth.set({ frame: Math.round(c.mouth(time).open * (p.shapes - 1)) }, time);
+    if (c.clock >= c.state.blink + 0.16) c.state.blink = c.clock + 2.2 + c.random() * 3.3;
+    if (p.eyes && p.lids > 1) p.eyes.set({ frame: c.clock >= c.state.blink ? 1 : 0 }, time);
+    // The body goes up and down a little, as a breath.
+    p.body.set({ y: -3 * (0.5 - 0.5 * Math.cos(c.clock * 1.85)) }, time);
+  },
+});
 
 /** The mascot of Limelight: a rounded figure from shapes, with a lamp on its head. */
 const mascot = character({
