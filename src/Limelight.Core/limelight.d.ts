@@ -582,8 +582,8 @@ interface Scene {
   sequence(...animations: Animation[]): Animation;
   /** The time of the cursor, in seconds of the presentation. */
   now: number;
-  /** Runs a function for each frame from the cursor to the end of the scene, when the scene ends: s.bake((time, step) => eye.set({ x: target.at(time).x }, time)). At that moment each animation of the scene is known, thus the function can read the place of each node at the time. In the function, the cursor is at the time of the frame, thus an animation that it plays starts there. Use it for a thing that follows a different thing, and for the clock of a character. */
-  bake(tick: (time: number, step: number) => void): void;
+  /** Runs a function for each frame from the cursor to the end of the scene, when the scene ends: s.bake((time, step) => eye.set({ x: target.at(time).x }, time)). At that moment each animation of the scene is known, thus the function can read the place of each node at the time. In the function, the cursor is at the time of the frame, thus an animation that it plays starts there. Use it for a thing that follows a different thing, and for the clock of a character. With the waits option, the function also runs for a loop of that number of seconds at each wait of the scene, with waiting as true: the live player shows the loop while it waits at the mark. In a loop, the time is a time after the end of each presentation, and the values that the function writes go back to their start values at the end of the loop. */
+  bake(tick: (time: number, step: number, waiting: boolean) => void, options?: { waits?: number }): void;
   /** Runs a body with the cursor at a time, then puts the cursor back: s.at(12.5, () => s.play(box.to({ x: 900 }, 1))). */
   at(time: number, body: () => void): void;
   /** The loudness of the speech at a time, from 0 (no sentence sounds) to 1. */
@@ -706,6 +706,8 @@ declare module "limelight/parts" {
     parts: any;
     /** An object for the values that the character keeps between two ticks. */
     state: any;
+    /** The time that the character lives, in seconds. It goes on through each wait of the live presentation. Use it for a timer, and use the time of the tick to write values. */
+    clock: number;
     options: any;
     /** The position of the character at its start. */
     home: { x: number; y: number };
@@ -724,7 +726,7 @@ declare module "limelight/parts" {
   /** A handler of an event of a character. With seconds, the script waits that time when it plays the event. */
   type CharacterHandler = ((c: CharacterContext, data: any, time: number) => void) | { seconds?: number; run: (c: CharacterContext, data: any, time: number) => void };
 
-  /** Makes a character from a definition, as a package that a script imports: export const robot = character({ ... }). The build function adds the nodes of the character to c.group and returns them. The on object has a handler for each event: the events of the script, the verbs of a character, and "sentenceStart", "sentenceEnd" and "word" from the speech. The tick function is the clock of the character: Limelight runs it for each frame at the end of the scene, in sequence, after the events of that time. It reads its state and writes values with set(). The height is the height of the character in its own space, with a default of 400. Returns a function that adds the character to a scene. */
+  /** Makes a character from a definition, as a package that a script imports: export const robot = character({ ... }). The build function adds the nodes of the character to c.group and returns them. The on object has a handler for each event: the events of the script, the verbs of a character, and "sentenceStart", "sentenceEnd" and "word" from the speech. The tick function is the clock of the character: Limelight runs it for each frame at the end of the scene, in sequence, after the events of that time. It also runs for a loop at each wait of the scene, thus the character lives while the live presentation waits. The waits option of a character is the length of that loop in seconds, with a default of 8, and 0 for no loop. It reads its state and writes values with set(). The height is the height of the character in its own space, with a default of 400. Returns a function that adds the character to a scene. */
   function character(definition: {
     name?: string;
     height?: number;

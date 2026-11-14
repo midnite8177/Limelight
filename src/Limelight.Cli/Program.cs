@@ -40,8 +40,10 @@ public static class Cli
               of that code shows the frame, the notes and the buttons of the presenter.
               With --record, write the record of the talk: each action of the presenter with its time, and the
               microphone in a WAV file beside it. The render command makes an MP4 from the record.
-          limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter]
+          limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter] [--held <seconds>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
+              With --held, --at is the time of a hold mark or a choice mark, and the PNG shows the live player
+              after that number of seconds of the wait: a character moves in a wait.
               With --presenter, the PNG shows the presenter view at that time. With --overview, the PNG shows the
               scene overview, and --at is not necessary.
           limelight sheet <source> [--count <frames>] [--columns <frames>] [--cell <pixels>] [-o <output.png>]
@@ -257,6 +259,19 @@ public static class Cli
                                 session.Seek(time);
                                 view.WritePng(PresenterState.From(session, TimeSpan.FromSeconds(time), DateTime.Now, TimeSpan.FromSeconds(time - (session.Scene?.Start ?? 0))), renderer.Render(session.FrameTime), path);
                                 output.WriteLine($"Wrote {path}: the presenter view at {time:0.###} seconds.");
+                                continue;
+                            }
+                            // With --held, the frame is that of the live player after a wait of some seconds at the mark at the time.
+                            if (Option(args, "--held") is { } heldText)
+                            {
+                                if (!double.TryParse(heldText, NumberStyles.Float, CultureInfo.InvariantCulture, out var held) || held < 0)
+                                    throw new ScriptException($"\"{heldText}\" is not a valid value for --held. Use a number of seconds of zero or more.");
+                                var mark = timeline.Marks.Where(m => m.Kind is MarkKind.Hold or MarkKind.Choice).MinBy(m => Math.Abs(m.Time - time));
+                                if (mark is null || Math.Abs(mark.Time - time) > 0.05)
+                                    throw new ScriptException($"--held needs the time of a hold mark or a choice mark with --at. {(mark is null ? "The presentation has no such mark." : $"The nearest one is at {mark.Time:0.###} seconds.")}");
+                                renderer.Wait = (mark.Time, held);
+                                renderer.WritePng(timeline.WaitTime(mark), path);
+                                output.WriteLine($"Wrote {path}: the frame of the live player after {held:0.###} seconds of the wait at {mark.Time:0.###} seconds.");
                                 continue;
                             }
                             renderer.WritePng(time, path);

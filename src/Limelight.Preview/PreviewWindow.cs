@@ -414,6 +414,7 @@ public static unsafe class PreviewWindow
                 try
                 {
                     frames!.State = session.State;
+                    frames.Wait = session.Wait;
                     if (session.Poster && !ReferenceEquals(posterOf, timeline)) (poster, posterOf) = (Thumbnails.Pixels(timeline), timeline);
                     ReadOnlySpan<byte> frame = overview is not null && !forPresenter ? overview.Draw(selected, CurrentScene())
                         : session.Poster && poster is not null ? poster

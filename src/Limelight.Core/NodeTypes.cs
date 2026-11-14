@@ -32,8 +32,10 @@ public interface IDrawHost
 /// What the renderer gives to a node kind for one draw of a node. The canvas already has the transform of the node,
 /// and the paint already has its color, its gradient, its shadow and its blur.
 /// </summary>
+/// <param name="Time">The time for the values of the tracks. In a wait loop, this is a time of the loop.</param>
+/// <param name="MediaTime">The time of the presentation, for a video, an animation, particles and a shader.</param>
 public readonly record struct Shape(
-    Node Node, double Time, double Drift, SKPaint Paint, SKPaint? Outline, bool Filled, SKRect Box, float Radius, bool Flat);
+    Node Node, double Time, double Drift, SKPaint Paint, SKPaint? Outline, bool Filled, SKRect Box, float Radius, bool Flat, double MediaTime);
 
 /// <summary>
 /// One kind of node: the properties that an animation can change, the box of its content, and its draw code. Each
@@ -160,7 +162,7 @@ public sealed class ShaderType : NodeType
         // A shader gets only the values that it names.
         if (effect.Uniforms.Contains(Resolution)) uniforms[Resolution] = new[] { shape.Box.Width, shape.Box.Height };
         // The time follows the elapsed clock, thus a shader continues to move while the playback waits at a mark.
-        if (effect.Uniforms.Contains(Time)) uniforms[Time] = (float)(shape.Time - shape.Node.Start + shape.Drift);
+        if (effect.Uniforms.Contains(Time)) uniforms[Time] = (float)(shape.MediaTime - shape.Node.Start + shape.Drift);
         if (effect.Uniforms.Contains(Value)) uniforms[Value] = (float)shape.Node.Value(Node.ShaderValue, shape.Time);
         // The shader draws a picture with less pixels than the rectangle, and the picture then fills the rectangle.
         // A shader runs on the processor for each pixel, and a full frame at the full size needs more than the time of a frame.
@@ -240,7 +242,7 @@ public sealed class VideoType : NodeType
     {
         // An ambient video follows the elapsed clock, which is the time of the timeline plus the drift.
         var node = shape.Node;
-        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        var time = node.Ambient ? shape.MediaTime + shape.Drift : shape.MediaTime;
         using var frame = SKImage.FromBitmap(host.Video(node).Frame(node.SourceFrame(time, host.Timeline.Fps)));
         host.Picture(frame, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
     }
@@ -263,7 +265,7 @@ public sealed class LottieType : NodeType
         var node = shape.Node;
         if (shape.Box.Width < 1 || shape.Box.Height < 1) return;
         // An ambient animation follows the elapsed clock, as an ambient video does.
-        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        var time = node.Ambient ? shape.MediaTime + shape.Drift : shape.MediaTime;
         var animation = host.Lottie(node);
         animation.SeekFrameTime(node.SourceStart + (double)node.SourceFrame(time, host.Timeline.Fps) / host.Timeline.Fps);
         // The picture has two pixels for each pixel of the node, thus it stays sharp when the node becomes larger.
@@ -290,7 +292,7 @@ public sealed class EmbedType : NodeType
     {
         var node = shape.Node;
         // An ambient scene follows the elapsed clock, as an ambient video does.
-        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        var time = node.Ambient ? shape.MediaTime + shape.Drift : shape.MediaTime;
         using var picture = host.Embed(node, node.SourceStart + (double)node.SourceFrame(time, host.Timeline.Fps) / host.Timeline.Fps);
         host.Picture(picture, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
     }
@@ -309,7 +311,7 @@ public sealed class ParticlesType : NodeType
     {
         var node = shape.Node;
         // The parts follow the elapsed clock, thus they continue to move while the playback waits at a mark.
-        ParticleSettings.FromText(node.Text).Draw(host.Canvas, shape.Time - node.Start + shape.Drift, shape.Box, node.Loop, shape.Paint.Color.Alpha);
+        ParticleSettings.FromText(node.Text).Draw(host.Canvas, shape.MediaTime - node.Start + shape.Drift, shape.Box, node.Loop, shape.Paint.Color.Alpha);
     }
 }
 

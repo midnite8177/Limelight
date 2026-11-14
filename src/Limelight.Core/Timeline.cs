@@ -1,5 +1,22 @@
 namespace Limelight.Core;
 
+/// <summary>
+/// A loop that plays while the live presentation waits at a mark. The values of the loop are in the tracks of the
+/// nodes, at times after the end of each presentation: from the base time, for the length of the loop. At the base
+/// time, each node has the value that it has in the frame of the wait, and the loop ends at those values.
+/// </summary>
+/// <param name="Mark">The time of the hold mark or the choice mark.</param>
+/// <param name="Base">The time in the tracks at which the loop starts.</param>
+/// <param name="Length">The duration of the loop in seconds.</param>
+public sealed record WaitLoop(double Mark, double Base, double Length)
+{
+    /// <summary>The first base time. No presentation is this long.</summary>
+    public const double FirstBase = 1_000_000;
+
+    /// <summary>The time between the base times of two loops.</summary>
+    public const double Space = 1000;
+}
+
 /// <summary>The shape that cuts the content of a group: a rectangle with a corner radius, or an ellipse.</summary>
 public sealed record ClipShape(double Radius, bool Ellipse);
 
@@ -429,6 +446,12 @@ public sealed record Timeline(
     /// moves in that time shows as a blur along its move in the MP4.
     /// </summary>
     public double MotionBlur { get; init; }
+
+    /// <summary>The loops that play while the live presentation waits at a mark. A character makes them with its tick.</summary>
+    public IReadOnlyList<WaitLoop> Waits { get; init; } = [];
+
+    /// <summary>The loop for the wait at a mark, or null.</summary>
+    public WaitLoop? WaitAt(double mark) => Waits.FirstOrDefault(wait => Math.Abs(wait.Mark - mark) < 1e-6);
 
     /// <summary>True for a timeline with no background: its frames are clear where no node draws. The scene of an embed node has it.</summary>
     public bool Clear { get; init; }

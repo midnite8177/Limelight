@@ -364,7 +364,9 @@ const verbs = ["look", "lookAt", "pointAt", "point", "rest", "wave", "hop", "emo
  *   build     (c, options) => parts. It adds the nodes of the character to c.group and returns them.
  *   on        the events of the character: for each name, a function (c, data, time), or { seconds, run }.
  *             The seconds are the time that the script waits when it plays the event.
- *   tick      (c, time, step) => void. It runs for each frame at the end of the scene, in sequence.
+ *   tick      (c, time, step) => void. It runs for each frame at the end of the scene, in sequence. It also runs
+ *             for a loop of some seconds at each wait of the live presentation. The time is the time to write
+ *             values at. For a timer, use c.clock, which goes on through each wait.
  * The context c has: s (the scene), group, parts, state (an object for the character), options,
  * random() (a number from 0 to 1 that is a function of the seed), loudness(time), mouth(time), speaking(time),
  * place(target, time) (the place of a node or of a point, in the space of the character) and send(name, data).
@@ -381,7 +383,9 @@ export function character(definition) {
     const events = [];
     let seed = (options.seed ?? 1) * 2654435761 % 4294967296;
     const c = {
-      s, group, options, home, state: {},
+      // The clock is the time that the character lives, in seconds. It goes on through each wait of the live
+      // presentation, thus a timer of the character uses it, and not the time of the presentation.
+      s, group, options, home, state: {}, clock: 0,
       random: () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; },
       loudness: time => s.loudness(time),
       // The shape of the mouth at a time: how far it is open and how round it is, each from 0 to 1.
@@ -407,7 +411,8 @@ export function character(definition) {
     // The clock of the character. Before each tick, the character gets the events of that time: the events of
     // the script, and the start and the end of each sentence and the start of each word.
     let ready = false, next = 0;
-    s.bake((time, step) => {
+    s.bake((time, step, waiting) => {
+      c.clock += step;
       if (!ready) {
         c.sentences = s.spoken();
         for (const sentence of c.sentences) {
@@ -418,12 +423,13 @@ export function character(definition) {
         events.sort((a, b) => a.time - b.time);
         ready = true;
       }
-      for (; next < events.length && events[next].time <= time + 1e-6; next++) {
+      // In a wait of the live presentation, the time of the presentation does not move, thus no event comes.
+      for (; !waiting && next < events.length && events[next].time <= time + 1e-6; next++) {
         const handler = on[events[next].name];
         if (handler) (typeof handler === "function" ? handler : handler.run)(c, events[next].data, time);
       }
       if (definition.tick) definition.tick(c, time, step);
-    });
+    }, { waits: options.waits ?? 8 });
 
     const instance = { group, send, parts: c.parts };
     instance.look = (x = 0, y = 0) => send("look", { x, y });
@@ -490,8 +496,8 @@ const mascot = character({
     },
     wave: {
       seconds: 1.4,
-      run: (c, data, time) => {
-        c.state.busy = time + 1.4;
+      run: c => {
+        c.state.busy = c.clock + 1.4;
         const arm = c.parts.right;
         c.s.play(c.s.sequence(arm.to({ rotation: -150 }, 0.3, "easeOutBack"), arm.to({ rotation: -110 }, 0.18), arm.to({ rotation: -150 }, 0.18),
           arm.to({ rotation: -110 }, 0.18), arm.to({ rotation: -150 }, 0.18), arm.to({ rotation: -18 }, 0.35)));
@@ -511,20 +517,20 @@ const mascot = character({
     p.mouth.set({ height: 10 + 60 * shape.open, width: 90 - 44 * shape.round * Math.min(1, shape.open * 3) - 8 * shape.open }, time);
 
     // The eyes close for a moment at times that look random, and the body breathes.
-    if (time >= st.blink + 0.16) st.blink = time + 2.2 + c.random() * 3.3;
-    const part = (time - st.blink) / 0.16;
+    if (c.clock >= st.blink + 0.16) st.blink = c.clock + 2.2 + c.random() * 3.3;
+    const part = (c.clock - st.blink) / 0.16;
     const open = part < 0 || part > 1 ? 1 : Math.abs(part * 2 - 1);
     p.whites.forEach(eye => eye.set({ height: 5 + 75 * open }, time));
     p.pupils.forEach(eye => eye.set({ height: 5 + 33 * open }, time));
-    p.body.set({ height: 300 + 8 * (0.5 - 0.5 * Math.cos(time * 1.85)) }, time);
+    p.body.set({ height: 300 + 8 * (0.5 - 0.5 * Math.cos(c.clock * 1.85)) }, time);
 
     // The pupils go to the thing that the mascot looks at. With no such thing and no voice, it looks around.
     let want = st.look;
     if (st.target) {
       const at = c.place(st.target, time), distance = Math.hypot(at.x, at.y + 24) || 1;
       want = { x: at.x / distance, y: (at.y + 24) / distance };
-    } else if (!c.speaking(time) && time > st.idle) {
-      st.idle = time + 1.5 + c.random() * 3;
+    } else if (!c.speaking(time) && c.clock > st.idle) {
+      st.idle = c.clock + 1.5 + c.random() * 3;
       st.glance = c.random() < 0.5 ? { x: 0, y: 0 } : { x: c.random() * 2 - 1, y: c.random() * 0.6 - 0.3 };
     }
     if (!st.target && st.glance && !c.speaking(time) && st.look.x === 0 && st.look.y === 0) want = st.glance;
@@ -533,7 +539,7 @@ const mascot = character({
     p.pupils.forEach((pupil, i) => pupil.set({ x: (i ? 52 : -52) + st.eyes.x * 13, y: -20 + st.eyes.y * 12 }, time));
 
     // An arm turns to the thing that the mascot points at: the arm on the side of that thing.
-    if (time < st.busy) return;
+    if (c.clock < st.busy) return;
     const rest = [-18, 18];
     let wanted = [...rest];
     if (st.pointTarget) {

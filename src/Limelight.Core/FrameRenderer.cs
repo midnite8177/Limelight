@@ -158,6 +158,15 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         _canvas.Flush();
     }
 
+    /// <summary>
+    /// The mark at which the live presentation waits now, and the seconds since that wait started. With a value, the
+    /// nodes of the scene of the mark show the loop that a character made for that wait. Null with no wait.
+    /// </summary>
+    public (double Mark, double Held)? Wait { get; set; }
+
+    /// <summary>The time of the presentation of the scene that draws now. The nodes of a wait loop have a different time for their values.</summary>
+    private double _mediaTime;
+
     private void DrawBackground()
     {
         _canvas.Clear(_timeline.Clear ? SKColors.Transparent : Color(_timeline.Background));
@@ -209,8 +218,14 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     private void DrawScene(Scene scene, double time, double drift, double opacity)
     {
         _sceneMatrix = _canvas.TotalMatrix;
+        _mediaTime = time;
+        var presentationTime = time;
+        // In a wait, the tracks of the nodes give the values of the loop of that wait. The fade of the scene, a
+        // video and a shader stay at the time of the presentation.
+        if (Wait is { } wait && _timeline.WaitAt(wait.Mark) is { } loop && ReferenceEquals(scene, _timeline.SceneAt(time)))
+            time = loop.Base + wait.Held % loop.Length;
         var roots = scene.Nodes.Where(n => n.Parent is null);
-        var fade = scene.Opacity(time, 1.0 / _timeline.Fps) * opacity;
+        var fade = scene.Opacity(presentationTime, 1.0 / _timeline.Fps) * opacity;
         // The effect of a scene is for the full picture: the background and the nodes. The picture for the effect
         // thus starts as a copy of the frame, and the result replaces the frame.
         SKCanvas? effect = null;
@@ -236,7 +251,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
             DrawNodes(roots, time, drift, Matrix4x4.Identity, 1, sort: false);
             _canvas.Restore();
         }
-        if (effect is not null) EndEffect(effect, scene.Effect, 1, (float)(time - scene.Start + drift), SKBlendMode.Src);
+        if (effect is not null) EndEffect(effect, scene.Effect, 1, (float)(presentationTime - scene.Start + drift), SKBlendMode.Src);
     }
 
     /// <summary>
@@ -374,7 +389,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
                 DrawNode(node, time, drift, world, opacity);
             if (blend is not null) _canvas.Restore();
             if (effect is not null)
-                EndEffect(effect, node.Effect, (float)node.Value(Effects.Track, time), (float)(time - node.Start + drift), BlendMode(node.Blend));
+                EndEffect(effect, node.Effect, (float)node.Value(Effects.Track, time), (float)(_mediaTime - node.Start + drift), BlendMode(node.Blend));
         }
     }
 
@@ -552,7 +567,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
         using var filter = Filter(node, time);
         if (filter is not null) (filled || outline is null ? paint : outline).ImageFilter = filter;
 
-        type.Draw(this, new Shape(node, time, drift, paint, outline, filled, box, radius, flat));
+        type.Draw(this, new Shape(node, time, drift, paint, outline, filled, box, radius, flat, _mediaTime));
         _canvas.Restore();
     }
 

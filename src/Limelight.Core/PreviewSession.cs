@@ -69,6 +69,14 @@ public sealed class PreviewSession
 
     public bool Playing { get; private set; }
 
+    private double _heldAt = -1, _held;
+
+    /// <summary>
+    /// The mark at which the playback waits now, and the seconds since that wait started. Null while the playback
+    /// does not wait. The renderer shows the wait loop of a character from it.
+    /// </summary>
+    public (double Mark, double Held)? Wait => !Playing && (Holding || Choice is not null) ? (Time, _heldAt == Time ? _held : 0) : null;
+
     /// <summary>
     /// True while the thumbnail shows in place of the frame. The time does not move then. The input that continues
     /// the presentation removes the thumbnail and starts the playback.
@@ -170,7 +178,13 @@ public sealed class PreviewSession
         if (Poster) return;
         if (!Playing)
         {
-            if (Holding || Choice is not null) Drift += seconds;
+            if (Holding || Choice is not null)
+            {
+                Drift += seconds;
+                // The wait starts again when the playback comes to a different mark, or comes back to this one.
+                if (_heldAt != Time) (_heldAt, _held) = (Time, 0);
+                _held += seconds;
+            }
             return;
         }
 
@@ -264,6 +278,7 @@ public sealed class PreviewSession
     public void Continue()
     {
         _poster = false;
+        _heldAt = -1;
         if (Looping) _released = Loop;
         else if (!Playing && Choice is null && Time < Timeline.Duration) Playing = true;
     }

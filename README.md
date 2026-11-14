@@ -456,7 +456,7 @@ scene("hello", s => {
 - The other verbs are `look(x, y)`, `point(side)`, `rest()`, `wave()`, `hop()`, `emote(name)` and `costume(name)`. The mascot has the costumes `hat`, `glasses` and `none`. Each verb returns an animation for `s.play`.
 - `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character.
 - **Your own pictures.** `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"] })` makes an avatar from layers. All the pictures have the same size and a clear background. The mouth list goes from closed to open. Such an avatar has only the `hop()` function.
-- The life of an avatar stops while the live presentation waits at a mark.
+- The avatar lives while the live presentation waits at a mark: it blinks, breathes and looks around.
 - `examples/avatar.js` shows the mascot.
 
 ## A character as a package
@@ -507,12 +507,13 @@ s.play(bot.costume("winter"));                   // a verb is an event with a fi
 - **The context** `c` has the scene `s`, the `group`, the `parts`, the `state`, `random()`, `loudness(time)`, `speaking(time)` and `place(target, time)`, which gives the place of a node or of a point of the frame in the space of the character.
 - **Assets.** A path in a file that the script imports is relative to that file, thus a package finds its own pictures.
 - `examples/characters/mina` is a full package: a person from shapes with long hair that swings, arms with elbows that reach for a thing, and legs that walk when her group moves. `examples/character.js` uses her.
+- **A wait of the live presentation.** The tick also runs for a loop of 8 seconds at each wait of the scene, and the live player shows that loop while it waits. Thus a character blinks and breathes while the presenter talks. The loop starts at the frame of the wait and ends at it, thus it has no jump. In the loop, the time of the presentation does not move: no event comes, and no sentence sounds. A timer of a character must use `c.clock`, which goes on through each wait, and not the time of the tick, which is only the time to write values at. The `waits` option of a character sets the length of the loop, and 0 gives no loop. `limelight frame talk.js --at <mark time> --held 3` writes a frame of a wait.
 - The result of the tick is normal values in the timeline. Thus each render gives the same picture, and a bundle and the live player need no change.
 
 A character uses functions that each script can use:
 
 - `node.at(time)` gives the place of a node in the frame at a time, and `node.toLocal(x, y, time)` changes a point of the frame into a point of the space of a node.
-- `s.bake((time, step) => { ... })` runs a function for each frame from the cursor to the end of the scene, when the scene ends. `follower.set({ x: leader.at(time).x }, time)` in a bake makes one node follow a different node.
+- `s.bake((time, step, waiting) => { ... })` runs a function for each frame from the cursor to the end of the scene, when the scene ends. With `{ waits: 8 }` as its second argument, the function also runs for a loop of that length at each wait of the scene. `follower.set({ x: leader.at(time).x }, time)` in a bake makes one node follow a different node.
 - `node.set(properties, time)` writes a value at a time. `s.at(time, body)` runs a body with the cursor at a time. `s.now` is the time of the cursor.
 - `s.loudness(time)`, `s.mouth(time)` and `s.spoken()` give the loudness, the shape of the mouth and the sentences of the speech. The shape has `open` and `round`, each from 0 to 1.
 - `s.voice(node, { height: [8, 60] })` makes a property follow the voice, `s.pulse(nodes, { height: 4 }, { every: [2, 6] })` makes a short change again and again, and `s.sprite(["a.png", "b.png"])` is a group of pictures that shows one of them.

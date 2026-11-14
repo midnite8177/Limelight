@@ -13,6 +13,7 @@
 - **Character.** A package that a script imports and that puts a figure into a scene. It builds its nodes, it gets events, and it has a tick. An avatar is a character.
 - **Event of a character.** A message from the script to a character at a time, with a name and data. A verb, such as wave, is an event with a fixed name.
 - **Tick.** The function of a character that Limelight runs for each frame at the end of the scene. Avoid: update loop, frame callback.
+- **Wait loop.** The values of some seconds that the live player shows while it waits at a mark. A tick of a character makes it.
 - **Bake.** A function that runs for each frame at the end of a scene and writes values into the timeline.
 - **Sprite.** A group of pictures that shows one of them at a time. Avoid: sprite sheet, frame animation.
 - **Embedded scene.** A scene that plays in a rectangle of a different scene, with its own time. An embed node shows it. Avoid: precomp, nested composition, picture in picture.

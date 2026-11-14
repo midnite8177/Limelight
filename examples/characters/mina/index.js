@@ -95,7 +95,8 @@ export const mina = character({
     pointAt: (c, target) => { c.state.pointTarget = target ?? null; c.state.pointSide = null; },
     point: (c, side) => { c.state.pointSide = side; c.state.pointTarget = null; },
     rest: c => { c.state.pointSide = null; c.state.pointTarget = null; },
-    wave: { seconds: 1.5, run: (c, data, time) => { c.state.wave = time; } },
+    // A timer uses the clock of the character, which goes on through a wait of the live presentation.
+    wave: { seconds: 1.5, run: c => { c.state.wave = c.clock; } },
     hop: {
       seconds: 0.64,
       run: (c, pixels) => c.s.play(c.s.sequence(c.group.to({ y: c.home.y - (pixels ?? 80) }, 0.22, "easeOutCubic"), c.group.to({ y: c.home.y }, 0.42, "easeOutBounce"))),
@@ -108,7 +109,7 @@ export const mina = character({
     },
     emote: (c, name) => { c.state.mood = name ?? "neutral"; },
     // She nods a little when she starts a sentence.
-    sentenceStart: (c, sentence, time) => { c.state.nod = time; },
+    sentenceStart: c => { c.state.nod = c.clock; },
   },
 
   tick(c, time, step) {
@@ -136,10 +137,10 @@ export const mina = character({
 
     // The body leans into a move, breathes, and goes up and down with each step.
     const lean = swing(st.lean, clamp(speed * 0.012, -5, 5), 60, 12, step);
-    p.body.set({ rotation: lean, height: 250 + 6 * (0.5 - 0.5 * Math.cos(time * 1.9)) }, time);
+    p.body.set({ rotation: lean, height: 250 + 6 * (0.5 - 0.5 * Math.cos(c.clock * 1.9)) }, time);
 
     // The head: a nod at the start of a sentence, and a small move with the voice.
-    const nodded = time - st.nod, loud = c.loudness(time);
+    const nodded = c.clock - st.nod, loud = c.loudness(time);
     const nod = nodded >= 0 && nodded < 0.45 ? Math.sin(nodded / 0.45 * Math.PI) * 7 : 0;
     p.head.set({ rotation: lean * 1.4 + nod * 0.6, y: -232 + nod - loud * 3 + Math.abs(Math.sin(st.stride)) * 6 * st.walk }, time);
 
@@ -154,8 +155,8 @@ export const mina = character({
     p.cheeks.forEach(cheek => cheek.set({ opacity: st.face.cheek }, time));
 
     // The eyes: a blink at times that look random, and the pupils go to the thing that she looks at.
-    if (time >= st.blink + 0.16) st.blink = time + 2 + c.random() * 3.5;
-    const part = (time - st.blink) / 0.16, lids = part < 0 || part > 1 ? 1 : Math.abs(part * 2 - 1);
+    if (c.clock >= st.blink + 0.16) st.blink = c.clock + 2 + c.random() * 3.5;
+    const part = (c.clock - st.blink) / 0.16, lids = part < 0 || part > 1 ? 1 : Math.abs(part * 2 - 1);
     p.whites.forEach(eye => eye.set({ height: 4 + 40 * lids }, time));
     p.pupils.forEach(eye => eye.set({ height: 4 + 18 * lids }, time));
     let want = st.look;
@@ -164,8 +165,8 @@ export const mina = character({
       want = { x: at.x / distance, y: (at.y + 218) / distance };
     } else if (!c.speaking(time) && st.look.x === 0 && st.look.y === 0) {
       // In a silence she looks around: a new direction after some seconds.
-      if (time > st.idle) {
-        st.idle = time + 1.2 + c.random() * 2.6;
+      if (c.clock > st.idle) {
+        st.idle = c.clock + 1.2 + c.random() * 2.6;
         st.glance = c.random() < 0.4 ? { x: 0, y: 0 } : { x: c.random() * 2 - 1, y: c.random() * 0.5 - 0.2 };
       }
       want = st.glance ?? want;
@@ -177,7 +178,7 @@ export const mina = character({
     // The arms. An arm that points reaches for its target: the shoulder and the elbow get the angles of a
     // triangle with the two parts of the arm and the line to the target as its sides.
     const wanted = [[-7 + lean, -6], [7 + lean, 6]];
-    const waved = time - st.wave;
+    const waved = c.clock - st.wave;
     if (waved >= 0 && waved < 1.5) {
       wanted[0] = [-150, -40 + Math.sin(waved * 13) * 28];
     } else if (st.pointTarget || st.pointSide) {

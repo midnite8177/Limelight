@@ -649,6 +649,21 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
 
     public void AddMark(Mark mark) => _marks.Add(mark);
 
+    private readonly List<WaitLoop> _waits = [];
+
+    /// <summary>The times of the hold marks and the choice marks from a time to a time, in their sequence.</summary>
+    public double[] WaitMarks(double from, double to) =>
+        [.. _marks.Where(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time >= from - 1e-6 && m.Time <= to + 1e-6).Select(m => m.Time).Distinct().Order()];
+
+    /// <summary>Makes the loop for the wait at a mark and returns it. A mark has one loop.</summary>
+    public WaitLoop AddWait(double mark, double length)
+    {
+        if (_waits.FirstOrDefault(wait => Math.Abs(wait.Mark - mark) < 1e-6) is { } made) return made;
+        var loop = new WaitLoop(mark, WaitLoop.FirstBase + _waits.Count * WaitLoop.Space, length);
+        _waits.Add(loop);
+        return loop;
+    }
+
     /// <summary>The number of marks that the script made until now.</summary>
     public int MarkCount => _marks.Count;
 
@@ -687,6 +702,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
+        Waits = [.. _waits],
         MotionBlur = _motionBlur,
         Thumbnail = Thumbnail(),
         Loudness = Loudness,
@@ -1376,23 +1392,90 @@ public sealed class SceneRecorder
     {
         if (_bakes.Count == 0) return;
         var (end, step) = (Cursor, 1.0 / _recorder.Fps);
+        var marks = _recorder.WaitMarks(Start, end);
         // A long scene has thousands of ticks, and their time is not the time of a script that has no end.
         using (_recorder.TimeLimit.Pause())
-            foreach (var (from, tick) in _bakes.ToArray())
+            foreach (var (from, tick, waits) in _bakes.ToArray())
+            {
+                var next = 0;
+                while (next < marks.Length && marks[next] < from - 1e-6) next++;
                 for (var frame = (int)Math.Ceiling(from * _recorder.Fps - 1e-6); frame * step <= end + 1e-6; frame++)
                 {
                     Cursor = Math.Round(frame * step, 6);
-                    _recorder.Engine.Invoke(tick, Cursor, step);
+                    _recorder.Engine.Invoke(tick, Cursor, step, false);
+                    // The tick continues through each wait of the scene, thus the thing that it moves is alive in the wait.
+                    for (; waits > 0 && next < marks.Length && marks[next] <= Cursor + 1e-6; next++) RunWait(tick, marks[next], waits, end, step);
                 }
+            }
+        // A track that got its first animation after a wait has no value for the loop of that wait. Now each
+        // animation of the scene is known, thus each such track gets its value of the frame of the wait.
+        foreach (var (loop, shown) in _loops)
+            foreach (var track in Nodes.Append(CameraNode).SelectMany(node => node.Tracks.Values))
+                if (track.Segments.Count > 0 && !track.Segments.Any(s => s.Start == loop.Base))
+                    track.Add(new Segment(loop.Base, loop.Base, track.At(shown), track.At(shown), "linear"));
+        _loops.Clear();
         _bakes.Clear();
         Cursor = end;
+    }
+
+    /// <summary>The loops of the waits of this scene, each with the time of the frame that shows in the wait.</summary>
+    private readonly List<(WaitLoop Loop, double Shown)> _loops = [];
+
+    /// <summary>
+    /// Makes the loop for the wait at a mark: the tick runs for the length of the loop, at times after the end of
+    /// each presentation. Before the loop, each track of the scene gets its value of the frame of the wait at the
+    /// start of the loop. At the end of the loop, each value that changed goes back to that value.
+    /// </summary>
+    private void RunWait(Function tick, double mark, double length, double end, double step)
+    {
+        var loop = _recorder.AddWait(mark, length);
+        // A mark at the end of a scene shows the last frame of the scene.
+        var shown = FadeOut == 0 && Math.Abs(mark - end) < 1e-6 ? Math.Max(Start, mark - step) : mark;
+        if (!_loops.Any(made => made.Loop == loop)) _loops.Add((loop, shown));
+        var nodes = Nodes.Append(CameraNode).ToArray();
+        var starts = new List<(Node Node, string Name, double Value, int Count)>();
+        var written = nodes.ToDictionary(node => node, node => (new Dictionary<string, (double Time, double Value)>(node.Written), new Dictionary<string, double>(node.Latest)));
+        foreach (var node in nodes)
+            foreach (var (name, track) in node.Tracks)
+            {
+                var value = track.At(shown);
+                // A track that the loop of a different tick did set at this base has its start value.
+                if (track.Segments.Count > 0 && !track.Segments.Any(s => s.Start == loop.Base)) track.Add(new Segment(loop.Base, loop.Base, value, value, "linear"));
+                starts.Add((node, name, value, track.Segments.Count));
+                node.Latest[name] = value;
+            }
+
+        var close = loop.Base + length - WaitClose;
+        for (var time = loop.Base + step; time < close - 1e-6; time += step)
+        {
+            Cursor = Math.Round(time, 6);
+            _recorder.Engine.Invoke(tick, Cursor, step, true);
+        }
+        foreach (var (node, name, value, count) in starts)
+        {
+            var track = node.Tracks[name];
+            // Only a track that the loop changed needs the way back.
+            if (track.Segments.Count == count) continue;
+            if (!track.Segments.Any(s => s.Start == loop.Base)) track.Add(new Segment(loop.Base, loop.Base, value, value, "linear"));
+            track.Add(new Segment(close, loop.Base + length, track.At(close), value, "easeInOutQuad"));
+        }
+        // The tick continues in the presentation with the values that it wrote before the wait.
+        foreach (var (node, (before, latest)) in written)
+        {
+            node.Written.Clear();
+            foreach (var (name, value) in before) node.Written[name] = value;
+            foreach (var (name, value) in latest) node.Latest[name] = value;
+        }
     }
 
     /// <summary>A timeline with the size of the presentation and no scene, for the geometry of a node.</summary>
     internal Timeline Frame => _frame ??= _recorder.Frame();
     private Timeline? _frame;
 
-    private readonly List<(double From, Function Tick)> _bakes = [];
+    private readonly List<(double From, Function Tick, double Waits)> _bakes = [];
+
+    /// <summary>The time at the end of a wait loop in which each value goes back to its value at the start of the loop.</summary>
+    private const double WaitClose = 0.8;
     private readonly List<(string Text, double Start, double End, Lazy<double[]> Levels, Lazy<double[]> Words, Lazy<(double[] Open, double[] Round)> Shapes)> _spoken = [];
 
     /// <summary>
@@ -1400,11 +1483,13 @@ public sealed class SceneRecorder
     /// gets the time of the frame and the time between two frames. At that moment each animation of the scene is
     /// known, thus the function can read the place of a node at the time and write values with set().
     /// </summary>
-    public void Bake(JsValue tick)
+    public void Bake(JsValue tick, JsValue? options = null)
     {
         if (tick is not Function function)
             throw new ScriptException("bake() needs a function, for example s.bake((time, step) => eye.set({ x: target.at(time).x }, time)).");
-        _bakes.Add((Cursor, function));
+        var waits = ScriptHost.Number(options, "waits", 0);
+        if (waits != 0 && waits < 2) throw new ScriptException("The waits option of bake() is the length of the loop for a wait in seconds: 2 or more, or 0 for no loop.");
+        _bakes.Add((Cursor, function, waits));
     }
 
     /// <summary>Runs a body with the cursor at a time, then puts the cursor back. The things of the body start at that time.</summary>
