@@ -68,7 +68,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Use `s.embed(body, options)` to show a small scene in a frame**, for example a demo beside its explanation. Write the body as a function, and use it in each scene that needs it.
 - **Use `s.particles()` for one moment that is a success or an end**, not in each scene.
 - **Use an `effect` for one thing that must get the attention**, such as `effect: "glow"` on a title. An effect on each node makes the picture restless and the live player slow.
-- **Use a group with a `clip` to show a thing from behind an edge**, and `blend: "add"` for light. Do not use the two for normal content: a clip hides text from the check.
+- **Use a group with a `clip` to show a thing from behind an edge**, and `blend: "add"` for light. Do not use the two for normal content.
 - **Play an animation from a designer with `s.lottie("file.json")`.** Do not write a Lottie file yourself: use nodes and animations for that.
 - **Show mathematics with ``s.formula(String.raw`...`)``**, not with text. A formula is an image node, thus it goes into a `row` or a `column`.
 - **Show commands with `s.terminal(steps)`**, not with a picture of a terminal. A text that starts with `"$ "` is a command that the terminal types, and each other text is its output.
@@ -84,6 +84,7 @@ scene("custom", s => {                    // a scene with your own nodes
 | `outside`: a text is outside the frame | Give the text a `width`, make it smaller, or move it. |
 | `overlap`: two texts cover each other | Put them in a `column` or a `row`, or move one of them. |
 | `overflow`: a text is wider than the box below it | Make the box wider, or give the text a `width` that is less than the box. |
+| `cut`: the clip of a group cuts a text | Make the clip larger, or move the text into the shape. |
 | `small`: a text is too small | Use a size of 24 or more at 1080 pixels of height. |
 | `contrast`: a text has low contrast | Use `theme.text` on a dark fill, or change the fill. |
 | `caption`: a caption shows for too short a time | Make the sentence shorter, or give the caption more time. |

@@ -67,8 +67,12 @@ public static class Checker
         }
 
         foreach (var scene in timeline.Scenes)
+        {
             for (var time = scene.Start; time < scene.End; time += Step)
                 CheckFrame(timeline, scene, time, options, Report);
+            foreach (var node in scene.Nodes.Where(n => n.Kind == NodeKind.Embed && n.Inner is not null))
+                CheckEmbedded(timeline, scene, node, options, Report);
+        }
 
         foreach (var key in spans.Keys.ToArray()) Close(key);
 
@@ -92,7 +96,50 @@ public static class Checker
         return [.. findings.OrderBy(f => f.Start).ThenBy(f => f.Kind)];
     }
 
-    private static void CheckFrame(Timeline timeline, Scene scene, double time, CheckOptions options, Action<string, Scene, double, int, string, int> report)
+    /// <summary>
+    /// Checks the scene of an embed node, for the time that the node plays it. A text of that scene shows smaller
+    /// or larger than its size, as the node is smaller or larger than the frame, thus the limit for small text
+    /// changes with that scale. A finding has the name of the scene that holds the node, and a time of that scene.
+    /// </summary>
+    private static void CheckEmbedded(Timeline timeline, Scene scene, Node node, CheckOptions options, Action<string, Scene, double, int, string, int> report)
+    {
+        var inner = node.Inner!;
+        var embedded = inner.Scenes[0] with { Name = scene.Name };
+        var shown = Math.Min(scene.End, node.Loop ? scene.End : node.Start + (node.SourceEnd - node.SourceStart)) - node.Start;
+        for (var offset = 0.0; offset < Math.Min(shown, node.SourceEnd - node.SourceStart); offset += Step)
+        {
+            var time = node.Start + offset;
+            if (Geometry.Opacity(scene, node, time) < Visible) continue;
+            // The height in the frame of one pixel of the embedded scene.
+            var scale = Geometry.VerticalScale(timeline, node, time) * node.Value(Node.HeightTrack, time) / inner.Height;
+            if (scale <= 0.01) continue;
+            CheckFrame(inner, embedded, node.SourceStart + offset, options,
+                (kind, found, _, index, message, other) => report(kind, found, time, index, "In an embedded scene: " + message, other), scale);
+        }
+    }
+
+    /// <summary>The box in the frame of the clip of the nearest group around a node that has a clip, or null.</summary>
+    private static (SKRect Box, Node Group)? Clip(Timeline timeline, Node node, double time)
+    {
+        for (var group = node.Parent; group is not null; group = group.Parent)
+        {
+            if (group.Clip is null) continue;
+            if (Geometry.Projection(timeline, Geometry.World(group, time)) is not { } matrix) return null;
+            float width = (float)group.Value(Node.ClipWidth, time), height = (float)group.Value(Node.ClipHeight, time);
+            float x = (float)group.Value(Node.ClipX, time), y = (float)group.Value(Node.ClipY, time);
+            SKPoint[] corners = [new(x - width / 2, y - height / 2), new(x + width / 2, y - height / 2), new(x + width / 2, y + height / 2), new(x - width / 2, y + height / 2)];
+            var mapped = corners.Select(matrix.MapPoint).ToArray();
+            return (new SKRect(mapped.Min(p => p.X), mapped.Min(p => p.Y), mapped.Max(p => p.X), mapped.Max(p => p.Y)), group);
+        }
+        return null;
+    }
+
+    /// <summary>True if an animation changes the clip of a group at a time. A text is cut on purpose while its clip opens.</summary>
+    private static bool ClipMoves(Node group, double time) => ((string[])[Node.ClipX, Node.ClipY, Node.ClipWidth, Node.ClipHeight])
+        .Any(track => group.Tracks[track].Segments.Any(s => s.Start <= time + Step && s.End >= time - Step && s.From != s.To));
+
+    /// <param name="pixel">The size at which one pixel of the timeline shows in the frame: 1 for a presentation, and the scale of the node for an embedded scene.</param>
+    private static void CheckFrame(Timeline timeline, Scene scene, double time, CheckOptions options, Action<string, Scene, double, int, string, int> report, double pixel = 1)
     {
         var frame = new SKRect(0, 0, timeline.Width, timeline.Height);
         var places = Geometry.DrawSequence(scene, time);
@@ -105,6 +152,24 @@ public static class Checker
             if (Geometry.Bounds(timeline, node, time) is { } bounds && bounds.Width > 0 && bounds.Height > 0)
                 shown.Add((i, node, bounds, opacity));
         }
+
+        // A text that the clip of its group hides fully is not on the screen, thus it has no finding. A text that
+        // the clip cuts has one, but not while the clip opens or closes.
+        var hidden = new HashSet<Node>(ReferenceEqualityComparer.Instance);
+        foreach (var candidate in shown.Where(s => s.Node.Kind == NodeKind.Text))
+        {
+            if (Clip(timeline, candidate.Node, time) is not var (box, group)) continue;
+            var visible = SKRect.Intersect(candidate.Bounds, box);
+            if (visible.IsEmpty || visible.Width < 2 || visible.Height < 2)
+            {
+                hidden.Add(candidate.Node);
+                continue;
+            }
+            var cut = Math.Max(Math.Max(box.Left - candidate.Bounds.Left, candidate.Bounds.Right - box.Right), Math.Max(box.Top - candidate.Bounds.Top, candidate.Bounds.Bottom - box.Bottom));
+            if (cut > 2 && candidate.Node.Text.Trim().Length > 0 && !ClipMoves(group, time))
+                report("cut", scene, time, candidate.Index, string.Create(CultureInfo.InvariantCulture, $"The text \"{Short(candidate.Node.Text)}\" is cut by the clip of its group by {cut:0} pixels."), -1);
+        }
+        shown.RemoveAll(s => hidden.Contains(s.Node));
 
         var texts = shown.Where(s => s.Node.Kind == NodeKind.Text && s.Node.Text.Trim().Length > 0 && s.Node.Value(Node.Reveal, time) > 0).ToArray();
         foreach (var text in texts)
@@ -122,7 +187,7 @@ public static class Checker
             // The size.
             using (var font = Fonts.For(text.Node))
             {
-                var size = text.Node.Size * Geometry.VerticalScale(timeline, text.Node, time);
+                var size = text.Node.Size * Geometry.VerticalScale(timeline, text.Node, time) * pixel;
                 // The limit follows the shorter side of the frame, thus a tall frame has the same limit as a wide frame.
                 var limit = options.MinTextSize * Math.Min(timeline.Width, timeline.Height);
                 if (size + 0.5 < limit)

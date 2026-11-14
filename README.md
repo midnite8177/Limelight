@@ -363,6 +363,7 @@ s.ellipse({ x: 960, y: 540, width: 600, height: 600, fill: "#3fa7d6", blend: "ad
 - The shape moves and turns with the group, in 3D also.
 - An animation changes the shape with the properties `clipX`, `clipY`, `clipWidth` and `clipHeight`. An animation of `clipWidth` from 0 shows the content from its center. An animation of `clipX` together with `clipWidth` shows it from one side.
 - Only a group has a clip. To cut one node, put it into a group.
+- The check knows the clip: a text that the clip hides fully has no finding, and a text that the clip cuts has the finding `cut`, but not while an animation opens or closes the clip.
 - `blend` on each node sets the way its colors mix with the picture below it: `add` and `screen` make the picture brighter, for light and glow, and `multiply` makes it darker. The others are `overlay`, `lighten` and `darken`. A group with a blend mode mixes all its nodes as one picture.
 
 ## Lottie animations
@@ -540,7 +541,7 @@ scene("two views", s => {
 - With no size, the node has the size of the frame. A `width` keeps the shape. The node has the options and the animations of an image: a radius, an outline, a shadow, an opacity, a rotation in 3D, an effect.
 - With no `background`, the embedded scene is clear where no node draws.
 - A wait for an input and an audio clip in the body have no effect. An embedded scene can hold an embedded scene.
-- The check does not examine the text of an embedded scene.
+- The check examines the text of an embedded scene. The limit for small text follows the size of the node: a text of 60 pixels in a node at a third of the frame shows at 20 pixels, which is too small.
 
 ## Particles
 
