@@ -43,6 +43,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Find positions from `s.width` and `s.height`**, not from fixed numbers, for a script that must also give a tall video. Then run `limelight check talk.js --size tall`.
 - **Use `row`, `column` and `grid` for positions.** Do not calculate pixel positions for nodes that are side by side. A container finds the positions from the sizes of its content.
 - **Give a text a `width`** if it can be long. The text then goes on to a new line, and it does not leave the frame.
+- **Use `**bold**`, `` `code` `` and `[words](#b7f04a)` in a text** for the one word or the two words that matter. Do not make a full line bold.
 - **Keep text large.** At 1080 pixels of height, 46 is a good size for body text, and 24 is the smallest size that the check accepts.
 - **Build a scene in steps.** Make a node with `opacity: 0`, then `s.play(node.to({ opacity: 1 }, 0.4))`. `s.stagger(0.5, a, b, c)` starts animations one after the other.
 - **Bring a title in by its letters or its words.** `const title = s.split("Limelight", { size: 200 }); s.play(title.in({ y: 80, opacity: 0 }, { each: 0.05 }))`. Use `by: "word"` for a line of text. Do not use it for body text: many parts that move take the attention away from the content.

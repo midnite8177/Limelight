@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Limelight.Core;
 
 /// <summary>A part of a text node with its own color or weight. The start and the end are positions in the text.</summary>
-public sealed record TextSpan(int Start, int End, string? Fill = null, bool Bold = false);
+public sealed record TextSpan(int Start, int End, string? Fill = null, bool Bold = false, bool Mono = false);
 
 /// <summary>Gives the parts of a code text their syntax colors.</summary>
 public static class Syntax

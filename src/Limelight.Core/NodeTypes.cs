@@ -425,7 +425,16 @@ public sealed class TextType : NodeType
     {
         using var regular = Fonts.For(node, bold: false);
         using var bold = Fonts.For(node, bold: true);
+        using var code = Fonts.For(node, bold: false, mono: true);
+        using var boldCode = Fonts.For(node, bold: true, mono: true);
         using var own = Fonts.For(node);
+        SKFont FontOf(TextSpan? style) => ((style?.Bold ?? false) || node.Bold, style?.Mono ?? false) switch
+        {
+            (true, true) => boldCode,
+            (false, true) => code,
+            (true, false) => bold,
+            _ => regular,
+        };
         var block = TextLayout.Of(node, own);
         var metrics = own.Metrics;
         var total = block.Lines.Sum(line => line.Length);
@@ -437,19 +446,32 @@ public sealed class TextType : NodeType
         foreach (var span in node.Spans)
             for (var i = Math.Max(0, span.Start); i < Math.Min(node.Text.Length, span.End); i++) styles[i] = span;
 
+        // A place after the end of the text has no style.
+        TextSpan? StyleAt(int index) => index < styles.Length ? styles[index] : null;
+
         var position = 0;
         for (var i = 0; i < block.Lines.Count && shown > 0; i++)
         {
             var line = block.Lines[i];
             var baseline = -block.Height / 2 + (i + 0.5f) * block.LineHeight - (metrics.Ascent + metrics.Descent) / 2;
-            var x = node.Align switch { TextAlign.Left => 0f, TextAlign.Right => -own.MeasureText(line), _ => -own.MeasureText(line) / 2 };
+            // The width of the line is the sum of its runs, because a bold run is wider than the same text in the regular weight.
+            var lineWidth = 0f;
+            if (node.Align != TextAlign.Left)
+                for (var from = 0; from < line.Length;)
+                {
+                    var to = from + 1;
+                    while (to < line.Length && StyleAt(position + to) == StyleAt(position + from)) to++;
+                    lineWidth += FontOf(StyleAt(position + from)).MeasureText(line[from..to]);
+                    from = to;
+                }
+            var x = node.Align switch { TextAlign.Left => 0f, TextAlign.Right => -lineWidth, _ => -lineWidth / 2 };
             var visible = Math.Min(line.Length, shown);
             for (var from = 0; from < visible;)
             {
-                var style = styles[position + from];
+                var style = StyleAt(position + from);
                 var to = from + 1;
-                while (to < line.Length && styles[position + to] == style) to++;
-                var font = (style?.Bold ?? false) || node.Bold ? bold : regular;
+                while (to < line.Length && StyleAt(position + to) == style) to++;
+                var font = FontOf(style);
                 var run = line[from..to];
                 using var color = paint.Clone();
                 if (style?.Fill is { } fill)

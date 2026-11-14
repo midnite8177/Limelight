@@ -1427,6 +1427,16 @@ public sealed class SceneRecorder
     private NodeHandle Add(NodeKind kind, string text, JsValue? options, string source = "", MediaInfo? media = null, Node? parent = null,
         (string Language, Dictionary<string, string> Theme)? code = null, IReadOnlyList<TextSpan>? spans = null)
     {
+        // A text reads the marks of a rich text. A code node, a text in the code typeface and a text with its own spans do not.
+        var marked = false;
+        if (kind == NodeKind.Text && code is null && spans is null && RichText.HasMarks(text) && ScriptHost.Flag(options, "rich", true)
+            && !ScriptHost.Flag(options, "mono", false) && !(options is not null && options.IsObject() && options.AsObject().HasProperty("spans")))
+        {
+            var (plain, rich) = RichText.Parse(text);
+            foreach (var span in rich)
+                if (span.Fill is { } color) Color(color);
+            (text, spans, marked) = (plain, rich.Count > 0 ? rich : null, rich.Count > 0);
+        }
         // Only a group has a clip: it cuts the nodes of the group.
         var clip = options is not null && options.IsObject() && options.AsObject().Get("clip") is { } cut && cut.IsObject() ? cut : null;
         if (clip is not null && kind != NodeKind.Group)
@@ -1523,7 +1533,8 @@ public sealed class SceneRecorder
             Font = kind == NodeKind.Text && ScriptHost.Text(options, "font", "") is { Length: > 0 } font ? _recorder.AssetPath(font) : "",
             Bold = ScriptHost.Flag(options, "bold", false),
             Spans = spans ?? (code is { } syntax ? Syntax.Spans(text, syntax.Language, syntax.Theme) : kind == NodeKind.Text ? Spans(options, text) : []),
-            Mono = ScriptHost.Flag(options, "mono", code is not null || spans is not null),
+            // The lines of a code change and of a terminal come with their spans, and they are code.
+            Mono = ScriptHost.Flag(options, "mono", code is not null || spans is not null && !marked),
             Align = (kind == NodeKind.Text ? ScriptHost.Text(options, "align", code is not null ? "left" : "center") : "center") switch
             {
                 "center" => TextAlign.Center,

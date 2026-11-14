@@ -213,6 +213,8 @@ interface TextOptions extends NodeOptions, GradientOptions {
   width?: number;
   /** The distance between lines, as a multiple of the size. The default is 1.25. */
   lineHeight?: number;
+  /** False for a text that shows its marks as they are. A text reads these marks: **bold** for the bold weight, `code` for the code typeface, and [words](#b7f04a) for a color. A backslash before a mark makes it a normal character. A text in the code typeface and a text with spans do not read the marks. */
+  rich?: boolean;
   /** Parts of the text with their own color or weight. The start and the end are positions in the text, and the end is not a part of the span. A text with spans cannot have a width. */
   spans?: { start: number; end: number; fill?: string; bold?: boolean }[];
 }

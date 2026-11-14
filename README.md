@@ -326,6 +326,22 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
+## Rich text
+
+A text node reads three marks in its text, thus one text has words with a different weight, typeface or color.
+
+```js
+s.text("A **bold** word, `s.play()` as code, and a [green](#b7f04a) word.", { size: 48, width: 900 });
+```
+
+- `**words**` gives the bold weight, `` `words` `` gives the code typeface, and `[words](#b7f04a)` gives a color.
+- A mark can be in a mark: `**bold [and red](#ff0000)**`. The text of a code mark stays as it is.
+- The marks work with the `width` option: a text that goes on to a new line keeps each mark at its words.
+- A backslash before a mark makes it a normal character: `\*\*not bold\*\*`. In a JavaScript text, write each backslash two times. A mark with no end stays in the text.
+- `rich: false` shows the marks as they are. A text in the code typeface (`mono: true`), a code node and a text with the `spans` option do not read the marks.
+- The list, the card and the table of the library of parts use text nodes, thus they read the marks also. An outline in Markdown gives bold words and code words to its scenes.
+- A rich text does not show the value of a state variable.
+
 ## A clip and blend modes
 
 A group can cut its nodes at the edge of a shape, and each node can mix its colors with the picture below it.
