@@ -70,6 +70,9 @@ public static class Cli
           limelight voices [<text>]
               Print the Piper voices that say() can use, or only the voices that have the text in their names.
               presentation({ speech: "piper", voice: "<name>" }) selects a voice. Limelight downloads it on its first use.
+          limelight voices kokoro [<text>]
+              Print the voices of the Kokoro model, which sounds more natural than a Piper voice.
+              presentation({ speech: "kokoro", voice: "<name>" }) selects a voice. Limelight downloads the model on its first use.
           limelight bench <source>
               Draw each frame in sequence and print the draw time. This shows if the live player can keep the frame rate.
           limelight check <source> [--min-text <pixels at 1080>] [--min-contrast <ratio>] [--caption-speed <characters for each second>] [--min-seconds <seconds>]
@@ -92,6 +95,11 @@ public static class Cli
         Limelight.Svg.SvgImages.Register();
         try
         {
+            if (args is ["voices", "kokoro", ..])
+            {
+                output.WriteLine(Kokoro.Format(args.Length > 2 ? args[2] : ""));
+                return 0;
+            }
             if (args is ["voices", ..])
             {
                 output.WriteLine(Piper.Format(Piper.Voices(args.Length > 1 ? args[1] : "")));

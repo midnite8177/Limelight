@@ -31,6 +31,7 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | The sherpa-onnx speech program, which holds espeak-ng | Apache 2.0, and GPL version 3 for espeak-ng | For the speech engine "piper", Limelight downloads the program from the sherpa-onnx project and runs it as a separate process. |
 | The TypeScript compiler | Apache 2.0 | For a script in TypeScript, Limelight downloads the compiler from the npm registry and runs it inside its script engine. |
 | The MathJax library | Apache 2.0 | For a formula, Limelight downloads the library from the npm registry and runs it inside its script engine. |
+| The Kokoro speech model | Apache 2.0 | For the speech engine "kokoro", Limelight downloads the model from the sherpa-onnx project. The speech program runs it. |
 | Piper voices | Each voice has its own license | Limelight downloads a voice when a script names it. Read the license of a voice before you publish its speech. |
 | The speech programs of the computer | The license of the operating system | Limelight runs `say`, `espeak-ng` or the speech of Windows as a separate process. |
 
@@ -42,4 +43,4 @@ A folder from the `package` command does not contain the OpenH264 library. The p
 | --- | --- | --- |
 | `examples/assets/promo/music.m4a`: "Digital Lemonade" by Kevin MacLeod | Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/ | https://incompetech.com. The file has a different format and a lower bit rate than the source. A video that uses it must give this credit. |
 | `examples/assets/promo/*.svg`: icons from Lucide | ISC. Copyright (c) Lucide Icons and Contributors. Some icons come from Feather: MIT, Copyright (c) 2013-present Cole Bemis. | https://lucide.dev/license. The files have a white stroke in place of the current color. |
-| The speech of `examples/promo.js`: the Piper voice en_US-ljspeech-high | Public domain, from the LJ Speech data | https://huggingface.co/rhasspy/piper-voices |
+| The speech of `examples/promo.js`: the voice bm_fable of the Kokoro model | Apache 2.0 | https://huggingface.co/hexgrad/Kokoro-82M |

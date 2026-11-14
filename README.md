@@ -54,7 +54,7 @@ limelight preview examples/code.js             # code with syntax colors in thre
 limelight preview examples/change.js           # a narrated change to a function
 limelight preview examples/parts.js            # six scenes from the library of parts
 limelight preview examples/moves.js            # transitions, and a title that moves between scenes
-limelight render examples/promo.js             # the video about Limelight, with a Piper voice and music
+limelight render examples/promo.js             # the video about Limelight, with a Kokoro voice and music
 limelight preview examples/layers.js           # a card that comes to the front, and a moon that goes behind a planet
 limelight preview examples/shader.js           # a background that a shader draws
 limelight preview examples/terminal.js         # a terminal that types commands
@@ -67,6 +67,7 @@ limelight package examples/space.js --target win-x64 -o out/space-windows
 limelight present out/space.limelight           # full screen; Space continues, Left goes back, Escape closes
 limelight bench out/space.limelight             # the draw time of each frame
 limelight voices en_US                          # the Piper voices for say()
+limelight voices kokoro                         # the voices of the Kokoro model
 limelight outline examples/outline.md           # a first script from a Markdown outline
 limelight sheet examples/hello.js -o out/sheet.png
 limelight frame examples/hello.js --at 1.5,2.3 -o out/hello.png
@@ -164,6 +165,7 @@ s.say("This presentation has a voice.", () => {
 - A cue starts a function when the voice says a word: `s.say("First the {box} comes in.", { box: () => s.play(box.to({ opacity: 1 }, 0.4)) })`. The braces are not in the speech and not in the caption. The cue `{arrow|the long arrow}` has a name that is not its word. Limelight estimates the time of a word from the sound, with an error of about 0.1 seconds.
 - On macOS and Windows, the speech comes from the speech program of the computer: `say` on macOS, and the speech of Windows. On Linux, the speech comes from the piper engine, because `espeak-ng` sounds like a machine. If Linux has no network connection for the download and has `espeak-ng`, Limelight uses `espeak-ng`. `presentation({ speech: "espeak-ng" })` selects it directly. `presentation({ voice: "Samantha", speechRate: 180 })` sets the voice and the rate.
 - `presentation({ speech: "piper" })` makes a natural voice on each platform with no setup. Piper is a neural network that runs on the processor of the computer. `voice: "en_GB-alan-medium"` selects a voice, and the default is `en_US-lessac-medium`. On the first use, Limelight downloads the speech program of sherpa-onnx, about 20 MB, and the voice, about 64 MB. It keeps them in a cache and runs the program as a separate process.
+- `presentation({ speech: "kokoro", voice: "bm_fable" })` makes the most natural voice. Kokoro is a newer neural network than Piper, with the Apache 2.0 license. One model holds 54 voices in nine languages, and `limelight voices kokoro` prints them. The first letter of a name is the language: `a` is English of the United States, and `b` is English of Great Britain. Limelight downloads the model on its first use, which is 350 MB. The first speech of each sentence takes about four seconds, then the cache holds it.
 - `voice: "./my-voice"` uses a Piper voice from a folder, relative to the script, for a voice that you trained. See "Your own Piper voice" below.
 - `limelight voices` prints the Piper voices, and `limelight voices en_US` prints only the voices with that text in their names.
 - `presentation({ speech: "none" })` makes no speech. A `say` call then keeps the caption and takes its duration from the number of words, thus the script runs on each computer.

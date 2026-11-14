@@ -7,7 +7,7 @@ namespace Limelight.Core;
 
 /// <summary>
 /// The settings of the speech of a presentation. The engine is "auto" for the speech program of the computer,
-/// "none" for no speech, "piper" for a Piper voice, or a command that makes an audio file.
+/// "none" for no speech, "piper" for a Piper voice, "kokoro" for a voice of the Kokoro model, or a command that makes an audio file.
 /// </summary>
 /// <param name="Folder">The folder with the recordings of the voice of the author, for the engine "recorded".</param>
 public sealed record SpeechSettings(string Engine = "auto", string Voice = "", double Rate = 0, string Folder = "");
@@ -48,11 +48,12 @@ public static class Speech
 
         Directory.CreateDirectory(folder);
         var partial = Path.Combine(folder, $"{key}.{Guid.NewGuid():N}.wav");
-        if (engine == Piper.Engine)
+        if (engine is Piper.Engine or Kokoro.Engine)
         {
             try
             {
-                Piper.Say(text, settings, partial);
+                if (engine == Kokoro.Engine) Kokoro.Say(text, settings, partial);
+                else Piper.Say(text, settings, partial);
             }
             catch (ScriptException e) when (settings.Engine == "auto" && e.InnerException is not null && Espeak(OnPath) is { } program)
             {
@@ -82,7 +83,7 @@ public static class Speech
             _ when engine.Contains(OutputPlace) => OperatingSystem.IsWindows()
                 ? Program("cmd", ["/c", engine.Replace(OutputPlace, partial)])
                 : Program("/bin/sh", ["-c", engine.Replace(OutputPlace, partial)]),
-            _ => throw new ScriptException($"The speech engine \"{engine}\" is not valid. Use auto, none, piper, recorded, or a command that has {OutputPlace} at the place of the audio file."),
+            _ => throw new ScriptException($"The speech engine \"{engine}\" is not valid. Use auto, none, piper, kokoro, recorded, or a command that has {OutputPlace} at the place of the audio file."),
         };
         start.Environment[TextVariable] = text;
         start.Environment[VoiceVariable] = settings.Voice;

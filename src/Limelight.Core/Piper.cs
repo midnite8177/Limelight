@@ -28,7 +28,7 @@ public static partial class Piper
     public const string DefaultVoice = "en_US-lessac-medium";
 
     /// <summary>The speech rate of a Piper voice at its normal speed, in words for each minute.</summary>
-    private const double NormalRate = 175;
+    internal const double NormalRate = 175;
 
     /// <summary>The last version of sherpa-onnx whose speech program holds espeak-ng, which a Piper voice needs.</summary>
     private const string Version = "1.13.8";
@@ -51,9 +51,9 @@ public static partial class Piper
         ["win-arm64"] = new("win-arm64-shared-MT-Release", "455ea18dc44aea188b4f7976037dea3d77e3f8d7afe0760f34244a7a0db53c4c"),
     };
 
-    private static readonly Lock Gate = new();
+    internal static readonly Lock Gate = new();
 
-    private static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Limelight");
+    internal static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Limelight");
 
     /// <summary>The folder that holds one folder for each voice.</summary>
     public static string Folder => Path.Combine(Cache, "voices");
@@ -78,9 +78,15 @@ public static partial class Piper
         if (model is null || !File.Exists(tokens) || !Directory.Exists(data))
             throw new ScriptException($"The folder {folder} does not hold the voice {voice}. Delete the folder, then Limelight downloads the voice again.");
 
+        Run(program, [$"--vits-model={model}", $"--vits-tokens={tokens}", $"--vits-data-dir={data}"], voice, text, settings, output);
+    }
+
+    /// <summary>Runs the speech program with the arguments of a model, and writes the audio of a sentence to a WAV file.</summary>
+    internal static void Run(string program, string[] model, string voice, string text, SpeechSettings settings, string output)
+    {
         var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var argument in (string[])[
-            $"--vits-model={model}", $"--vits-tokens={tokens}", $"--vits-data-dir={data}", $"--output-filename={output}",
+            .. model, $"--output-filename={output}",
             $"--num-threads={Math.Clamp(Environment.ProcessorCount / 2, 1, 4)}",
             $"--speed={(settings.Rate > 0 ? settings.Rate / NormalRate : 1).ToString("0.###", CultureInfo.InvariantCulture)}",
             // The arguments after this one are text, thus a sentence that starts with a hyphen is not an option.
@@ -108,7 +114,7 @@ public static partial class Piper
     }
 
     /// <summary>Returns the path of the speech program. Downloads the program into the cache folder if necessary.</summary>
-    private static string FindProgram()
+    internal static string FindProgram()
     {
         var platform = Platform.Current;
         if (!Archives.TryGetValue(platform, out var archive))
@@ -147,7 +153,7 @@ public static partial class Piper
     /// Downloads an archive and writes its files into a folder. The folder shows only when it is complete, thus a
     /// download that stopped leaves no folder.
     /// </summary>
-    private static void Download(string url, string folder, string what, string? sha256, Func<string[], bool> keep, string? missing = null)
+    internal static void Download(string url, string folder, string what, string? sha256, Func<string[], bool> keep, string? missing = null)
     {
         var partial = $"{folder}.{Environment.ProcessId}.partial";
         Console.Error.WriteLine($"Limelight downloads {what} from {url}. It does this one time.");
@@ -163,7 +169,8 @@ public static partial class Piper
             {
                 var bytes = new MemoryStream();
                 compressed.CopyTo(bytes);
-                var hash = Convert.ToHexStringLower(SHA256.HashData(bytes.ToArray()));
+                bytes.Position = 0;
+                var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
                 if (hash != sha256)
                     throw new ScriptException($"The file from {url} has the hash {hash}, but the hash must be {sha256}. Limelight did not keep the file.");
                 bytes.Position = 0;

@@ -1,5 +1,5 @@
 // The video about Limelight. A voice explains what Limelight does, and each scene shows it.
-// The voice is the Piper engine, thus the first run downloads the speech program and a voice.
+// The voice is the Kokoro engine, thus the first run downloads the speech program and the speech model.
 //
 // The files in assets/promo:
 //   music.m4a                    "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0
@@ -11,7 +11,7 @@ import { barChart } from "limelight/parts";
 
 presentation({
   width: 1920, height: 1080, fps: 30, background: "#080c18", perspective: 1400,
-  speech: "piper", voice: "en_US-ljspeech-high", speechRate: 165, transition: "dissolve", duck: 0.3, loudness: -16,
+  speech: "kokoro", voice: "bm_fable", transition: "dissolve", duck: 0.3, loudness: -16,
 });
 
 const C = {
@@ -290,7 +290,7 @@ scene("voice", { title: "A voice from a local model" }, s => {
   let chips;
   s.row({ x: 960, y: 830, gap: 30 }, row => {
     chips = [
-      chip(row, "a voice from Piper", C.lime),
+      chip(row, "a voice from Kokoro", C.lime),
       chip(row, "the voice of the author", C.blue),
       chip(row, "en  de  es", C.warm),
       chip(row, "music under the voice", C.dim),
@@ -472,7 +472,7 @@ scene("end", { title: "Limelight", fadeOut: 1.5 }, s => {
   s.shader(waves);
   s.text("Limelight", { id: "logo", x: 960, y: 420, size: 240, bold: true, fill: C.lime });
   const line = s.text("Write the script. Get the show.", { x: 960, y: 630, size: 68, fill: C.text, opacity: 0 });
-  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nIcons: Lucide, license ISC. Voice: Piper.',
+  const credit = s.text('Music: "Digital Lemonade" by Kevin MacLeod (incompetech.com), license CC BY 4.0.\nIcons: Lucide, license ISC. Voice: Kokoro.',
     { x: 960, y: 820, size: 28, lineHeight: 1.6, fill: C.dim, opacity: 0 });
 
   s.wait(0.8);
