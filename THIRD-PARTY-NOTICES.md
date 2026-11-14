@@ -7,6 +7,7 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | Part | License | Source |
 | --- | --- | --- |
 | SkiaSharp, with the Skia library | MIT, and BSD 3-Clause for Skia | https://github.com/mono/SkiaSharp |
+| SkiaSharp.Skottie, with SkiaSharp.SceneGraph and SkiaSharp.Resources | MIT, and BSD 3-Clause for Skia | https://github.com/mono/SkiaSharp |
 | Jint | BSD 2-Clause | https://github.com/sebastienros/jint |
 | Acornima, which Jint uses | BSD 3-Clause | https://github.com/adams85/acornima |
 | Concentus | BSD 3-Clause, the license of Opus | https://github.com/lostromb/concentus |

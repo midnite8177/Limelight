@@ -326,6 +326,22 @@ s.formula(String.raw`x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`, { size: 110 });
 - An animation has an easing: `box.to({ scale: 1 }, 0.6, "spring")`. `spring` and `easeOutElastic` swing around the end value, `easeOutBack` goes past the end and comes back, `easeInBack` goes back before it moves, and `easeOutBounce` bounces as a ball on a floor. The other easings are `linear` and the `Quad` and `Cubic` families, each with `easeIn`, `easeOut` and `easeInOut`.
 - `dot.along([{ x: 600, y: 200 }, { x: 900, y: 500 }], 2)` moves a node along a smooth curve, from its position through each point. The node has the same speed on all of the curve, and the easing changes that speed.
 
+## Lottie animations
+
+A Lottie file is an animation of shapes that After Effects and other design programs export as JSON. `s.lottie(path, options)` plays one as a node.
+
+```js
+s.lottie("assets/spin.json", { x: 960, y: 540, width: 400, loop: true });
+```
+
+- The animation starts at the cursor. With no size, the node has the size of the animation. It draws as shapes, thus it is sharp at each size.
+- The options `start`, `end`, `loop` and `ambient` work as they do for a video. With no loop, the last frame stays.
+- The node has the options and the animations of an image: a radius, an outline, a shadow, an opacity, a rotation.
+- A bundle holds the file, and the player plays it.
+- Skia plays the file with its Skottie module. It plays most files, but not each effect of After Effects: look at the result.
+- Read the license of a file from a library on the internet before you publish a video with it.
+- `examples/assets/spin.json` is a small file that a person wrote, as a test.
+
 ## Motion blur
 
 `presentation({ motionBlur: true })` gives the MP4 a motion blur. A node that moves fast then shows as a blur along its move, as a film camera gives, and a fast move looks smooth.

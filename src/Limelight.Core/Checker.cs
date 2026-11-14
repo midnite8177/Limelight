@@ -151,7 +151,7 @@ public static class Checker
                 .OrderBy(s => places[s.Index])
                 .Select(s => ((int Index, Node Node)?)(s.Index, s.Node))
                 .LastOrDefault();
-            var picture = shown.Any(s => places[s.Index] < places[text.Index] && s.Node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Shader && s.Bounds.Contains(center)
+            var picture = shown.Any(s => places[s.Index] < places[text.Index] && s.Node.Kind is NodeKind.Image or NodeKind.Video or NodeKind.Shader or NodeKind.Lottie && s.Bounds.Contains(center)
                 && (filled is null || places[s.Index] > places[filled.Value.Index]));
             // A gradient has no one color, thus the check has no contrast for it.
             var gradient = text.Node.Gradient.Count > 1 || (filled is null ? timeline.BackgroundGradient.Count > 1 : filled.Value.Node.Gradient.Count > 1);

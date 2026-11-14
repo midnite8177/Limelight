@@ -149,7 +149,7 @@ public static class Bundle
         NodeData Node(Node node, IReadOnlyList<Node> nodes)
         {
             string? source = null;
-            if (node.Kind == NodeKind.Image)
+            if (node.Kind is NodeKind.Image or NodeKind.Lottie)
             {
                 source = Prepare($"image|{node.Source}", Path.GetExtension(node.Source), path => File.Copy(node.Source, path, overwrite: true));
             }

@@ -236,6 +236,18 @@ interface VideoOptions extends ImageOptions {
   volume?: number;
 }
 
+/** The options of a Lottie animation: the size options of an image, and the time options of a video. */
+interface LottieOptions extends ImageOptions {
+  /** The start of the part of the animation that plays, in seconds of the file. The default is 0. */
+  start?: number;
+  /** The end of that part, in seconds of the file. The default is the end of the animation. */
+  end?: number;
+  /** True to start the part again at its end. If false, the last frame stays. */
+  loop?: boolean;
+  /** True to continue to play while the playback waits at a mark. Use it with loop. */
+  ambient?: boolean;
+}
+
 interface AudioOptions {
   /** 1 is the volume of the file. */
   volume?: number;
@@ -383,6 +395,8 @@ interface Group extends SceneNode {
   formula(tex: string, options?: ImageOptions & { size?: number; fill?: string; inline?: boolean }): SceneNode;
   /** Adds a rectangle that a shader draws. A shader is a small program in the shader language of Skia (SkSL) that gives the color of each pixel: half4 main(float2 position). It can read "uniform float2 iResolution" (the size of the rectangle), "uniform float iTime" (the seconds since the node started, which continue while the playback waits at a mark) and "uniform float iValue" (a number that an animation changes: node.to({ value: 1 }, 2)). With no size, the rectangle is the full frame. */
   shader(code: string, options?: BoxOptions): SceneNode;
+  /** Adds an animation from a Lottie file in this group. See the lottie function of a scene. */
+  lottie(path: string, options?: LottieOptions): SceneNode;
   /** Adds a terminal in this group, with its center at the center of the group. See the terminal function of a scene. */
   terminal(session: TerminalStep[] | string, options?: TerminalOptions): Group;
   line(options?: LineOptions): SceneNode;
@@ -438,6 +452,8 @@ interface Scene {
   height: number;
   /** The path is relative to the script. */
   image(path: string, options?: ImageOptions): SceneNode;
+  /** Adds an animation from a Lottie file, which After Effects and other programs export as JSON. The animation starts at the cursor. With no size, the node has the size of the animation. It draws as shapes, thus it is sharp at each size. The path is relative to the script. */
+  lottie(path: string, options?: LottieOptions): SceneNode;
   /** Adds a video that starts its playback at the cursor. The path is relative to the script. */
   video(path: string, options?: VideoOptions): SceneNode;
   /** Adds an audio clip at the cursor, from an audio file or a video file. It does not move the cursor, and it can continue into the subsequent scenes. */

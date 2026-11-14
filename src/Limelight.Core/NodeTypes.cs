@@ -18,6 +18,9 @@ public interface IDrawHost
     /// <summary>The frames of a video node.</summary>
     IFrameSource Video(Node node);
 
+    /// <summary>The animation of a Lottie node. Each renderer has its own, because a seek changes its state.</summary>
+    SkiaSharp.Skottie.Animation Lottie(Node node);
+
     /// <summary>Draws a picture into a rectangle, with round corners and an outline if the node has them.</summary>
     void Picture(SKImage image, SKRect rect, float radius, SKPaint paint, SKPaint? outline, bool flat);
 }
@@ -37,7 +40,7 @@ public abstract class NodeType
 {
     private static readonly Dictionary<NodeKind, NodeType> Types = new NodeType[]
     {
-        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(),
+        new TextType(), new RectType(), new EllipseType(), new LineType(), new ImageType(), new VideoType(), new GroupType(), new ShaderType(), new LottieType(),
     }.ToDictionary(type => type.Kind);
 
     /// <summary>The properties that each node has.</summary>
@@ -237,6 +240,37 @@ public sealed class VideoType : NodeType
         var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
         using var frame = SKImage.FromBitmap(host.Video(node).Frame(node.SourceFrame(time, host.Timeline.Fps)));
         host.Picture(frame, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
+    }
+}
+
+/// <summary>An animation from a Lottie file, which After Effects and other programs export. Skia draws it as shapes.</summary>
+public sealed class LottieType : NodeType
+{
+    public override NodeKind Kind => NodeKind.Lottie;
+
+    public override bool HasSize => true;
+
+    public override SKRect? LocalBox(Node node, double time) => SizedBox(node, time);
+
+    /// <summary>The largest side of the picture that the animation draws into, in pixels.</summary>
+    private const int LargestSide = 2048;
+
+    public override void Draw(IDrawHost host, in Shape shape)
+    {
+        var node = shape.Node;
+        if (shape.Box.Width < 1 || shape.Box.Height < 1) return;
+        // An ambient animation follows the elapsed clock, as an ambient video does.
+        var time = node.Ambient ? shape.Time + shape.Drift : shape.Time;
+        var animation = host.Lottie(node);
+        animation.SeekFrameTime(node.SourceStart + (double)node.SourceFrame(time, host.Timeline.Fps) / host.Timeline.Fps);
+        // The picture has two pixels for each pixel of the node, thus it stays sharp when the node becomes larger.
+        var scale = Math.Min(2, LargestSide / Math.Max(shape.Box.Width, shape.Box.Height));
+        var info = new SKImageInfo((int)Math.Ceiling(shape.Box.Width * scale), (int)Math.Ceiling(shape.Box.Height * scale), SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        surface.Canvas.Clear(SKColors.Transparent);
+        animation.Render(surface.Canvas, new SKRect(0, 0, info.Width, info.Height));
+        using var picture = surface.Snapshot();
+        host.Picture(picture, shape.Box, shape.Radius, shape.Paint, shape.Outline, shape.Flat);
     }
 }
 

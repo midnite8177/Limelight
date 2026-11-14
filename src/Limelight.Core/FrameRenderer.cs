@@ -12,6 +12,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     private readonly Dictionary<Node, SKImage> _images = [];
     private readonly Dictionary<Node, IReadOnlyList<Node>> _children = [];
     private readonly Dictionary<Node, IFrameSource> _videos = [];
+    private readonly Dictionary<Node, SkiaSharp.Skottie.Animation> _lotties = [];
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     public FrameRenderer(Timeline timeline)
@@ -463,6 +464,12 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
 
     IFrameSource IDrawHost.Video(Node node) => Video(node);
 
+    SkiaSharp.Skottie.Animation IDrawHost.Lottie(Node node)
+    {
+        if (_lotties.TryGetValue(node, out var animation)) return animation;
+        return _lotties[node] = Limelight.Core.Lottie.Open(node.Source);
+    }
+
     void IDrawHost.Picture(SKImage image, SKRect rect, float radius, SKPaint paint, SKPaint? outline, bool flat) =>
         DrawPicture(image, rect, radius, paint, outline, flat);
 
@@ -496,6 +503,7 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     {
         foreach (var image in _images.Values) image.Dispose();
         foreach (var video in _videos.Values) video.Dispose();
+        foreach (var animation in _lotties.Values) animation.Dispose();
         _canvas.Dispose();
         _bitmap.Dispose();
     }

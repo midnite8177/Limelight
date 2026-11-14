@@ -1078,6 +1078,18 @@ public sealed class SceneRecorder
     /// <summary>Adds a video that starts its playback at the cursor.</summary>
     public NodeHandle Video(string path, JsValue? options = null) => Video(null, path, options);
 
+    /// <summary>
+    /// Adds an animation from a Lottie file. It starts at the cursor, and it has the start, end, loop and ambient
+    /// options of a video.
+    /// </summary>
+    public NodeHandle Lottie(string path, JsValue? options = null) => Lottie(null, path, options);
+
+    internal NodeHandle Lottie(Node? parent, string path, JsValue? options)
+    {
+        var source = _recorder.AssetPath(path);
+        return Add(NodeKind.Lottie, "", options, source, Limelight.Core.Lottie.Probe(source), parent);
+    }
+
     internal NodeHandle Video(Node? parent, string path, JsValue? options)
     {
         var source = _recorder.AssetPath(path);
@@ -1942,6 +1954,8 @@ public sealed class GroupHandle : NodeHandle
     public GroupHandle Terminal(JsValue session, JsValue? options = null) => _scene.Terminal(Node, session, options);
 
     public PartsHandle Split(string text, JsValue? options = null) => _scene.Split(Node, text, options);
+
+    public NodeHandle Lottie(string path, JsValue? options = null) => _scene.Lottie(Node, path, options);
 
     public NodeHandle Line(JsValue? options = null) => _scene.Line(Node, options);
 
