@@ -355,6 +355,12 @@ interface SceneNode {
   from(properties: Animated, seconds?: number, easing?: Easing): Animation;
   /** Makes an animation that moves the node along a smooth curve: from its position through each point, in the sequence of the list. The node has the same speed on all of the curve, and the easing changes that speed. The default duration is 1 second. */
   along(points: { x: number; y: number }[], seconds?: number, easing?: Easing): Animation;
+  /** The place of the node in the frame at a time: the x and the y of its position, its rotation in degrees and its scale, with its groups, the camera of its scene and each animation that the script made until now. In a bake, the script knows each animation of the scene. */
+  at(time: number): { x: number; y: number; rotation: number; scale: number };
+  /** Changes a point of the frame into a point of the space of this node at a time: the space in which the nodes of a group have their positions. */
+  toLocal(x: number, y: number, time: number): { x: number; y: number };
+  /** Writes values of properties at a time: node.set({ rotation: 30 }, time). A bake writes a value for each frame, and the value changes in a straight line between two frames. After a longer time with no write, the value stays and then changes at the time of the write, thus one write is a step. */
+  set(properties: Animated, time: number): void;
   /** The box of the node in the space of its parent, for the position that the node has when the script calls this. A rectangle with the same parent that gets this object covers the node. */
   box(): Box;
   /** The box of the node in the space of the scene. Use it to connect two nodes of different groups with a line. It does not follow a scale or a rotation of a group. */
@@ -572,6 +578,16 @@ interface Scene {
   all(...animations: Animation[]): Animation;
   /** Makes one animation that runs the given animations one after the other. It does not start them: give the result to play() or stagger(). */
   sequence(...animations: Animation[]): Animation;
+  /** The time of the cursor, in seconds of the presentation. */
+  now: number;
+  /** Runs a function for each frame from the cursor to the end of the scene, when the scene ends: s.bake((time, step) => eye.set({ x: target.at(time).x }, time)). At that moment each animation of the scene is known, thus the function can read the place of each node at the time. In the function, the cursor is at the time of the frame, thus an animation that it plays starts there. Use it for a thing that follows a different thing, and for the clock of a character. */
+  bake(tick: (time: number, step: number) => void): void;
+  /** Runs a body with the cursor at a time, then puts the cursor back: s.at(12.5, () => s.play(box.to({ x: 900 }, 1))). */
+  at(time: number, body: () => void): void;
+  /** The loudness of the speech at a time, from 0 (no sentence sounds) to 1. */
+  loudness(time: number): number;
+  /** The sentences that the say calls of the scene made until now, each with its text, its start, its end and the start of each word. In a bake, the list has each sentence of the scene. */
+  spoken(): { text: string; start: number; end: number; words: { text: string; start: number }[] }[];
   /** Makes properties of a node follow the voice. Each property has a list of two values: the value while no sentence sounds, and the value for a loud sound. s.voice(mouth, { height: [8, 60] }) opens a mouth with the loudness of each sentence that a say() call of the scene makes after this call. With no speech, the mouth opens for each word. */
   voice(node: SceneNode, ranges: Record<string, [number, number]>): void;
   /** Makes a node, or a list of nodes, do a short change and come back, again and again to the end of the scene: s.pulse([leftEye, rightEye], { height: 4 }, { every: [2, 6] }) is a blink. The "every" option is the time between two changes in seconds, or a list of the shortest and the longest time. The times look random, but they are a function of the seed. The "seconds" option is the duration of one change, with a default of 0.16. The pulses stop while the live presentation waits at a mark. */
@@ -648,21 +664,68 @@ declare module "limelight/parts" {
   function card(parent: Scene | Group, title: string, text?: string, options?: ContainerOptions & { color?: string; textWidth?: number }): Group;
   /** Adds a diagram to a scene: boxes in a grid, and arrows between them that find their own path. The animations show each box, then each arrow. */
   function diagram(s: Scene, options: { boxes: { id: string; title: string; text?: string }[]; links?: [string, string][]; columns?: number; gap?: number; x?: number; y?: number; textWidth?: number }): { boxes: Record<string, Group>; lines: SceneNode[]; animations: Animation[] };
-  /** The avatar that avatar() makes: its group, and functions that make animations for play(). */
+  /** A thing that a character looks at or points at: a node, or a point of the frame. */
+  type CharacterTarget = SceneNode | { x: number; y: number } | null;
+
+  /** A character in a scene. Each verb sends an event to the character and returns an animation for play(), thus the script can wait for it. A character with no handler for a verb ignores it. */
   interface Avatar {
-    /** The group of the avatar. An animation of the group moves the character. */
+    /** The group of the character. An animation of the group moves the character. */
     group: Group;
-    /** Moves the pupils of the mascot: -1 is left or up, 1 is right or down, and 0 is the center. */
-    look?(x?: number, y?: number, seconds?: number): Animation;
-    /** Lifts the right arm of the mascot and moves it from side to side. */
-    wave?(): Animation;
-    /** Makes the avatar jump up and come down. */
+    /** Sends an event to the character at the cursor, with data of each kind: guide.send("costume", "winter"). An event that the character does not know, and that is not a verb, is an error. */
+    send(name: string, data?: unknown): Animation;
+    /** Looks in a direction: -1 is left or up, 1 is right or down, and 0 is the center. */
+    look(x?: number, y?: number): Animation;
+    /** Looks at a node or at a point of the frame, also while that node moves. null stops it. */
+    lookAt(target: CharacterTarget): Animation;
+    /** Points at a node or at a point of the frame, also while that node moves. */
+    pointAt(target: CharacterTarget): Animation;
+    /** Lifts an arm to a side. The arm stays there until rest(). */
+    point(side?: "left" | "right"): Animation;
+    /** Stops the point. */
+    rest(): Animation;
+    wave(): Animation;
+    /** Makes the character jump up and come down. */
     hop(pixels?: number): Animation;
-    /** Lifts an arm of the mascot to the side. The arm stays there until rest(). */
-    point?(side?: "left" | "right"): Animation;
-    /** Puts the two arms of the mascot down. */
-    rest?(): Animation;
+    /** Shows a feeling, such as "happy" or "surprised". The names are those of the character. */
+    emote(name: string): Animation;
+    /** Changes the costume. The mascot has "hat", "glasses" and "none". */
+    costume(name: string): Animation;
   }
+
+  /** What a character gets in its build function, its event handlers and its tick. */
+  interface CharacterContext {
+    /** The scene of the character. */
+    s: Scene;
+    /** The group that holds the nodes of the character. */
+    group: Group;
+    /** The nodes that the build function returned. */
+    parts: any;
+    /** An object for the values that the character keeps between two ticks. */
+    state: any;
+    options: any;
+    /** The position of the character at its start. */
+    home: { x: number; y: number };
+    /** A number from 0 to 1. The numbers are a function of the seed option, thus each render gives the same picture. */
+    random(): number;
+    loudness(time: number): number;
+    /** True if a sentence sounds at the time. */
+    speaking(time: number): boolean;
+    /** The place of a node, or of a point of the frame, in the space of the character at a time. */
+    place(target: SceneNode | { x: number; y: number }, time: number): { x: number; y: number };
+    send(name: string, data?: unknown): Animation;
+  }
+
+  /** A handler of an event of a character. With seconds, the script waits that time when it plays the event. */
+  type CharacterHandler = ((c: CharacterContext, data: any, time: number) => void) | { seconds?: number; run: (c: CharacterContext, data: any, time: number) => void };
+
+  /** Makes a character from a definition, as a package that a script imports: export const robot = character({ ... }). The build function adds the nodes of the character to c.group and returns them. The on object has a handler for each event: the events of the script, the verbs of a character, and "sentenceStart", "sentenceEnd" and "word" from the speech. The tick function is the clock of the character: Limelight runs it for each frame at the end of the scene, in sequence, after the events of that time. It reads its state and writes values with set(). The height is the height of the character in its own space, with a default of 400. Returns a function that adds the character to a scene. */
+  function character(definition: {
+    name?: string;
+    height?: number;
+    build(c: CharacterContext, options: any): any;
+    on?: Record<string, CharacterHandler>;
+    tick?(c: CharacterContext, time: number, step: number): void;
+  }): (s: Scene, options?: { x?: number; y?: number; height?: number; opacity?: number; layer?: number; seed?: number; [option: string]: unknown }) => Avatar;
   /** Adds an avatar to a scene: a character whose mouth follows the voice of each say() call of the scene, and whose eyes blink. Call it before the first say() of the scene. With no pictures, the avatar is a mascot from shapes in the accent color of the theme. With the options body, mouth and eyes, it is the pictures of the author: the body is one picture, the mouth is a list of pictures from closed to open, and the eyes are a list of two pictures, open and closed. All the pictures have the same size, and each one is a layer of the character. The x and the y are the center of the avatar, and the default place is the bottom left of the frame. */
   function avatar(s: Scene, options?: { x?: number; y?: number; height?: number; color?: string; opacity?: number; layer?: number; seed?: number; body?: string; mouth?: string[]; eyes?: string[] }): Avatar;
   /** Adds a bar chart to a scene or a container. Each animation makes one bar grow. */

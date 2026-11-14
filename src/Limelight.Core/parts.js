@@ -338,10 +338,9 @@ export function chartScene(name, title, data, options = {}) {
  * Returns the group of the avatar, and functions that make animations: look, wave, hop, point and rest.
  */
 export function avatar(s, options = {}) {
-  const height = options.height ?? 400;
-  const group = s.group({ x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120, scale: height / 400, opacity: options.opacity ?? 1, layer: options.layer ?? 0 });
-
   if (options.body) {
+    const height = options.height ?? 400;
+    const group = s.group({ x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120, scale: height / 400, opacity: options.opacity ?? 1, layer: options.layer ?? 0 });
     // The layers of the author. The mouth shows the picture for the loudness, and the eyes show the closed picture in a blink.
     group.image(options.body, { height: 400 });
     const eyes = options.eyes ? group.sprite(options.eyes, { height: 400 }) : null;
@@ -352,48 +351,200 @@ export function avatar(s, options = {}) {
     return { group, hop };
   }
 
-  const color = options.color ?? theme.accent, dark = options.dark ?? "#16210c", light = "#ffffff";
-  group.ellipse({ y: 196, width: 250, height: 34, fill: "#000000", opacity: 0.3 });
-  [-62, 62].forEach(x => group.ellipse({ x, y: 176, width: 96, height: 46, fill: dark }));
+  return mascot(s, options);
+}
 
-  // Each arm is a group at the shoulder, thus the arm turns around the shoulder.
-  const arm = side => {
-    const shoulder = group.group({ x: side * 132, y: 30, rotation: side * -18 });
-    shoulder.line({ x1: 0, y1: 0, x2: 0, y2: 84, thickness: 26, fill: dark });
-    return shoulder;
-  };
-  const left = arm(-1), right = arm(1);
+/** The verbs that each character has. A character with no handler for one of them ignores it. */
+const verbs = ["look", "lookAt", "pointAt", "point", "rest", "wave", "hop", "emote", "costume"];
 
-  // The lamp on the head gives the mascot its name: it is the limelight.
-  group.line({ x1: 0, y1: -128, x2: 0, y2: -176, thickness: 10, fill: dark });
-  group.ellipse({ y: -190, width: 44, height: 44, fill: "#fff3a6", stroke: dark, strokeWidth: 6 });
+/**
+ * Makes a character from a definition. A character is a package: a module that a script imports.
+ * The definition has:
+ *   name      the name of the character, for messages
+ *   build     (c, options) => parts. It adds the nodes of the character to c.group and returns them.
+ *   on        the events of the character: for each name, a function (c, data, time), or { seconds, run }.
+ *             The seconds are the time that the script waits when it plays the event.
+ *   tick      (c, time, step) => void. It runs for each frame at the end of the scene, in sequence.
+ * The context c has: s (the scene), group, parts, state (an object for the character), options,
+ * random() (a number from 0 to 1 that is a function of the seed), loudness(time), speaking(time),
+ * place(target, time) (the place of a node or of a point, in the space of the character) and send(name, data).
+ * Returns a function (s, options) that adds the character to a scene. The result has the group, send(name, data),
+ * and the verbs look, lookAt, pointAt, point, rest, wave, hop, emote and costume. Each verb returns an animation
+ * for s.play, thus the script can wait for it.
+ */
+export function character(definition) {
+  const on = definition.on ?? {};
+  return (s, options = {}) => {
+    const height = options.height ?? 400;
+    const home = { x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120 };
+    const group = s.group({ x: home.x, y: home.y, scale: height / (definition.height ?? 400), opacity: options.opacity ?? 1, layer: options.layer ?? 0 });
+    const events = [];
+    let seed = (options.seed ?? 1) * 2654435761 % 4294967296;
+    const c = {
+      s, group, options, home, state: {},
+      random: () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; },
+      loudness: time => s.loudness(time),
+      speaking: time => c.sentences.some(sentence => time >= sentence.start && time < sentence.end),
+      // The place of a node, or of a point of the frame, in the space of the character.
+      place: (target, time) => {
+        const point = typeof target.at === "function" ? target.at(time) : target;
+        return group.toLocal(point.x, point.y, time);
+      },
+      send: (name, data) => send(name, data),
+      sentences: [],
+    };
+    const send = (name, data) => {
+      const handler = on[name];
+      if (!handler && !verbs.includes(name))
+        throw new Error(`The character ${definition.name ?? ""} has no event "${name}". Its events are ${Object.keys(on).join(", ")}.`);
+      events.push({ time: s.now, name, data });
+      return group.to({}, handler && typeof handler !== "function" ? handler.seconds ?? 0 : 0);
+    };
+    c.parts = definition.build(c, options) ?? {};
 
-  const body = group.rect({ y: 20, width: 260, height: 300, radius: 124, gradient: [color, "#6fae2a"], stroke: dark, strokeWidth: 6 });
-  group.ellipse({ x: -52, y: -52, width: 110, height: 70, fill: light, opacity: 0.18 });
-  [-78, 78].forEach(x => group.ellipse({ x, y: 34, width: 44, height: 26, fill: "#ff7a90", opacity: 0.55 }));
+    // The clock of the character. Before each tick, the character gets the events of that time: the events of
+    // the script, and the start and the end of each sentence and the start of each word.
+    let ready = false, next = 0;
+    s.bake((time, step) => {
+      if (!ready) {
+        c.sentences = s.spoken();
+        for (const sentence of c.sentences) {
+          events.push({ time: sentence.start, name: "sentenceStart", data: sentence });
+          events.push({ time: sentence.end, name: "sentenceEnd", data: sentence });
+          for (const word of sentence.words) events.push({ time: word.start, name: "word", data: word.text });
+        }
+        events.sort((a, b) => a.time - b.time);
+        ready = true;
+      }
+      for (; next < events.length && events[next].time <= time + 1e-6; next++) {
+        const handler = on[events[next].name];
+        if (handler) (typeof handler === "function" ? handler : handler.run)(c, events[next].data, time);
+      }
+      if (definition.tick) definition.tick(c, time, step);
+    });
 
-  const whites = [-52, 52].map(x => group.ellipse({ x, y: -24, width: 66, height: 80, fill: light, stroke: dark, strokeWidth: 5 }));
-  const pupils = [-52, 52].map(x => group.ellipse({ x, y: -20, width: 30, height: 38, fill: dark }));
-  const mouth = group.ellipse({ y: 62, width: 86, height: 10, fill: dark });
-
-  // The mouth opens with the loudness of the voice, the eyes close for a moment, and the body breathes.
-  s.voice(mouth, { height: [10, 66], width: [86, 68] });
-  s.pulse([...whites, ...pupils], { height: 5 }, { every: [2.2, 5.5], seconds: 0.16, seed: options.seed ?? 1 });
-  s.pulse(body, { height: 308 }, { every: 0, seconds: 3.4, seed: options.seed ?? 1 });
-
-  const home = { x: options.x ?? 260, y: options.y ?? s.height - height / 2 - 120 };
-  return {
-    group,
-    /** Moves the pupils: -1 is left or up, 1 is right or down, and 0 is the center. */
-    look: (x = 0, y = 0, seconds = 0.25) => s.all(...pupils.map((pupil, i) => pupil.to({ x: (i ? 52 : -52) + x * 13, y: -20 + y * 12 }, seconds))),
-    /** Lifts the right arm and moves it from side to side. */
-    wave: () => s.sequence(right.to({ rotation: -150 }, 0.3, "easeOutBack"), right.to({ rotation: -110 }, 0.18), right.to({ rotation: -150 }, 0.18),
-      right.to({ rotation: -110 }, 0.18), right.to({ rotation: -150 }, 0.18), right.to({ rotation: -18 }, 0.35)),
-    /** Makes the avatar jump up and come down. */
-    hop: (pixels = 70) => s.sequence(group.to({ y: home.y - pixels }, 0.22, "easeOutCubic"), group.to({ y: home.y }, 0.42, "easeOutBounce")),
-    /** Lifts an arm to the side: "right" or "left". The arm stays there until rest(). */
-    point: (side = "right") => (side === "left" ? left : right).to({ rotation: side === "left" ? 105 : -105 }, 0.35, "easeOutBack"),
-    /** Puts the two arms down. */
-    rest: () => s.all(left.to({ rotation: 18 }, 0.3), right.to({ rotation: -18 }, 0.3)),
+    const instance = { group, send, parts: c.parts };
+    instance.look = (x = 0, y = 0) => send("look", { x, y });
+    instance.lookAt = target => send("lookAt", target);
+    instance.pointAt = target => send("pointAt", target);
+    instance.point = side => send("point", side ?? "right");
+    for (const verb of ["rest", "wave", "hop"]) instance[verb] = data => send(verb, data);
+    instance.emote = name => send("emote", name);
+    instance.costume = name => send("costume", name);
+    return instance;
   };
 }
+
+/** Moves a value to a target by a part of the distance in each step: a smooth move with no end time. */
+const toward = (value, target, rate, step) => value + (target - value) * Math.min(1, rate * step);
+
+/** The mascot of Limelight: a rounded figure from shapes, with a lamp on its head. */
+const mascot = character({
+  name: "the mascot",
+  height: 400,
+
+  build(c, options) {
+    const g = c.group, color = options.color ?? theme.accent, dark = options.dark ?? "#16210c", light = "#ffffff";
+    g.ellipse({ y: 196, width: 250, height: 34, fill: "#000000", opacity: 0.3 });
+    [-62, 62].forEach(x => g.ellipse({ x, y: 176, width: 96, height: 46, fill: dark }));
+    // Each arm is a group at the shoulder, thus the arm turns around the shoulder.
+    const arm = side => {
+      const shoulder = g.group({ x: side * 132, y: 30, rotation: side * -18 });
+      shoulder.line({ x1: 0, y1: 0, x2: 0, y2: 84, thickness: 26, fill: dark });
+      return shoulder;
+    };
+    const left = arm(-1), right = arm(1);
+    // The lamp on the head gives the mascot its name: it is the limelight.
+    g.line({ x1: 0, y1: -128, x2: 0, y2: -176, thickness: 10, fill: dark });
+    g.ellipse({ y: -190, width: 44, height: 44, fill: "#fff3a6", stroke: dark, strokeWidth: 6 });
+    const body = g.rect({ y: 20, width: 260, height: 300, radius: 124, gradient: [color, "#6fae2a"], stroke: dark, strokeWidth: 6 });
+    g.ellipse({ x: -52, y: -52, width: 110, height: 70, fill: light, opacity: 0.18 });
+    [-78, 78].forEach(x => g.ellipse({ x, y: 34, width: 44, height: 26, fill: "#ff7a90", opacity: 0.55 }));
+    const whites = [-52, 52].map(x => g.ellipse({ x, y: -24, width: 66, height: 80, fill: light, stroke: dark, strokeWidth: 5 }));
+    const pupils = [-52, 52].map(x => g.ellipse({ x, y: -20, width: 30, height: 38, fill: dark }));
+    const mouth = g.ellipse({ y: 62, width: 86, height: 10, fill: dark });
+    // The costumes: a hat and a pair of glasses, which show only when the script asks.
+    const hat = g.group({ y: -150, opacity: 0, scale: 1.3 });
+    hat.rect({ y: 28, width: 230, height: 22, radius: 11, fill: "#2b3a67" });
+    hat.rect({ y: -22, width: 150, height: 90, radius: 18, fill: "#2b3a67" });
+    hat.rect({ y: 8, width: 150, height: 18, fill: "#ffb454" });
+    const glasses = g.group({ y: -24, opacity: 0, scale: 1.3 });
+    [-52, 52].forEach(x => glasses.rect({ x, width: 86, height: 78, radius: 22, fill: "none", stroke: dark, strokeWidth: 9 }));
+    glasses.line({ x1: -9, y1: 0, x2: 9, y2: 0, thickness: 8, fill: dark });
+    Object.assign(c.state, { look: { x: 0, y: 0 }, eyes: { x: 0, y: 0 }, arms: [-18, 18], blink: 2 + c.random() * 3, mouth: 0, busy: 0, idle: 0 });
+    return { body, whites, pupils, mouth, left, right, hat, glasses };
+  },
+
+  on: {
+    look: (c, data) => Object.assign(c.state, { target: null, look: { x: data.x ?? 0, y: data.y ?? 0 } }),
+    lookAt: (c, target) => { c.state.target = target ?? null; },
+    pointAt: (c, target) => { c.state.pointTarget = target ?? null; c.state.pointSide = null; },
+    point: (c, side) => { c.state.pointSide = side; c.state.pointTarget = null; },
+    rest: c => { c.state.pointSide = null; c.state.pointTarget = null; },
+    costume: (c, name) => {
+      // The costume that the script names comes in from a larger size, and the other one goes out.
+      const change = (part, on) => on ? part.to({ opacity: 1, scale: 1 }, 0.3, "easeOutBack") : part.to({ opacity: 0, scale: 1.3 }, 0.15);
+      c.s.play(change(c.parts.hat, name === "hat"), change(c.parts.glasses, name === "glasses"));
+    },
+    wave: {
+      seconds: 1.4,
+      run: (c, data, time) => {
+        c.state.busy = time + 1.4;
+        const arm = c.parts.right;
+        c.s.play(c.s.sequence(arm.to({ rotation: -150 }, 0.3, "easeOutBack"), arm.to({ rotation: -110 }, 0.18), arm.to({ rotation: -150 }, 0.18),
+          arm.to({ rotation: -110 }, 0.18), arm.to({ rotation: -150 }, 0.18), arm.to({ rotation: -18 }, 0.35)));
+        c.state.arms[0] = -18;
+      },
+    },
+    hop: {
+      seconds: 0.64,
+      run: (c, pixels) => c.s.play(c.s.sequence(c.group.to({ y: c.home.y - (pixels ?? 70) }, 0.22, "easeOutCubic"), c.group.to({ y: c.home.y }, 0.42, "easeOutBounce"))),
+    },
+  },
+
+  tick(c, time, step) {
+    const p = c.parts, st = c.state;
+    // The mouth opens fast with the voice and closes more slowly.
+    const loud = c.loudness(time);
+    st.mouth = loud > st.mouth ? loud : Math.max(loud, st.mouth - 6 * step);
+    p.mouth.set({ height: 10 + 56 * st.mouth, width: 86 - 18 * st.mouth }, time);
+
+    // The eyes close for a moment at times that look random, and the body breathes.
+    if (time >= st.blink + 0.16) st.blink = time + 2.2 + c.random() * 3.3;
+    const part = (time - st.blink) / 0.16;
+    const open = part < 0 || part > 1 ? 1 : Math.abs(part * 2 - 1);
+    p.whites.forEach(eye => eye.set({ height: 5 + 75 * open }, time));
+    p.pupils.forEach(eye => eye.set({ height: 5 + 33 * open }, time));
+    p.body.set({ height: 300 + 8 * (0.5 - 0.5 * Math.cos(time * 1.85)) }, time);
+
+    // The pupils go to the thing that the mascot looks at. With no such thing and no voice, it looks around.
+    let want = st.look;
+    if (st.target) {
+      const at = c.place(st.target, time), distance = Math.hypot(at.x, at.y + 24) || 1;
+      want = { x: at.x / distance, y: (at.y + 24) / distance };
+    } else if (!c.speaking(time) && time > st.idle) {
+      st.idle = time + 1.5 + c.random() * 3;
+      st.glance = c.random() < 0.5 ? { x: 0, y: 0 } : { x: c.random() * 2 - 1, y: c.random() * 0.6 - 0.3 };
+    }
+    if (!st.target && st.glance && !c.speaking(time) && st.look.x === 0 && st.look.y === 0) want = st.glance;
+    st.eyes.x = toward(st.eyes.x, want.x, 9, step);
+    st.eyes.y = toward(st.eyes.y, want.y, 9, step);
+    p.pupils.forEach((pupil, i) => pupil.set({ x: (i ? 52 : -52) + st.eyes.x * 13, y: -20 + st.eyes.y * 12 }, time));
+
+    // An arm turns to the thing that the mascot points at: the arm on the side of that thing.
+    if (time < st.busy) return;
+    const rest = [-18, 18];
+    let wanted = [...rest];
+    if (st.pointTarget) {
+      const at = c.place(st.pointTarget, time), i = at.x >= 0 ? 0 : 1, shoulder = { x: i === 0 ? 132 : -132, y: 30 };
+      // An arm with a rotation of zero points down.
+      wanted[i] = Math.atan2(at.y - shoulder.y, at.x - shoulder.x) * 180 / Math.PI - 90;
+      if (i === 1 && wanted[i] < -180) wanted[i] += 360;
+    } else if (st.pointSide) {
+      wanted[st.pointSide === "left" ? 1 : 0] = st.pointSide === "left" ? 105 : -105;
+    }
+    st.arms = st.arms.map((angle, i) => toward(angle, wanted[i], 10, step));
+    p.right.set({ rotation: st.arms[0] }, time);
+    p.left.set({ rotation: st.arms[1] }, time);
+  },
+});

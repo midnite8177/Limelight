@@ -437,26 +437,80 @@ import { start, avatar } from "limelight/parts";
 start({ speech: "kokoro" });
 
 scene("hello", s => {
-  const guide = avatar(s, { x: 420, y: 640, height: 520 });   // before the first sentence
+  const guide = avatar(s, { x: 420, y: 640, height: 520 });
+  const chart = s.rect({ x: 1300, y: 500, width: 500, height: 300 });
   s.say("Hello! I am the mascot of Limelight.", () => s.play(guide.wave()));
-  s.say("Look at this {chart}.", { chart: () => s.play(guide.point("right")) });
-  s.play(guide.hop());
+  s.say("Look at this {chart}.", { chart: () => s.play(guide.lookAt(chart), guide.pointAt(chart)) });
+  s.play(guide.costume("hat"));
+  s.play(guide.rest(), guide.hop());
 });
 ```
 
 - With no pictures, the avatar is a mascot from shapes in the accent color of the theme. It needs no file, and it is sharp at each size.
-- The mouth opens with the loudness of each sentence that a `say()` call of the scene makes after the `avatar()` call. With no speech, the mouth opens for each word.
-- The eyes blink at times that look random, and the body breathes. The times are a function of the `seed` option, thus each render gives the same picture.
-- `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character. The functions `look(x, y)`, `wave()`, `hop()`, `point(side)` and `rest()` make animations for `s.play`.
-- **Your own character.** Give the pictures of its layers: `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"] })`. All the pictures have the same size and a clear background, and each one is a layer of the character. The mouth list goes from closed to open. An avatar from pictures has the `hop()` function.
-- The blink and the breath stop while the live presentation waits at a mark.
+- The mouth opens with the loudness of each sentence. The eyes blink at times that look random, the body breathes, and the mascot looks around while no sentence sounds.
+- `guide.lookAt(node)` and `guide.pointAt(node)` follow a node also while that node moves, because the mascot finds the place of the node in each frame. A point `{ x, y }` of the frame works also.
+- The other verbs are `look(x, y)`, `point(side)`, `rest()`, `wave()`, `hop()`, `emote(name)` and `costume(name)`. The mascot has the costumes `hat`, `glasses` and `none`. Each verb returns an animation for `s.play`.
+- `guide.group` is the group of the avatar: `s.play(guide.group.to({ x: 1500 }, 0.8))` moves the character.
+- **Your own pictures.** `avatar(s, { body: "guide/body.png", mouth: ["guide/m0.png", "guide/m1.png", "guide/m2.png"], eyes: ["guide/open.png", "guide/closed.png"] })` makes an avatar from layers. All the pictures have the same size and a clear background. The mouth list goes from closed to open. Such an avatar has only the `hop()` function.
+- The life of an avatar stops while the live presentation waits at a mark.
 - `examples/avatar.js` shows the mascot.
 
-The avatar uses three functions that a script can use for its own character:
+## A character as a package
 
-- `s.voice(node, { height: [8, 60] })` makes a property of a node follow the voice: the first value is for no sound, and the second is for a loud sound.
-- `s.pulse(nodes, { height: 4 }, { every: [2, 6], seconds: 0.16 })` makes nodes do a short change and come back, again and again to the end of the scene.
-- `s.sprite(["a.png", "b.png"], options)` is a group of pictures that shows one of them. Its `frame` property is the place of that picture in the list.
+A character is a module that a script imports. A person can give it arms, legs, hair and its own behavior, and each script uses it with the same verbs.
+
+```js
+// characters/robot/index.js
+import { character } from "limelight/parts";
+
+export const robot = character({
+  name: "the robot",
+  height: 400,                                   // the height of the character in its own space
+
+  build(c, options) {                            // add the nodes to c.group, and return them
+    const head = c.group.image("head.png", { y: -120, width: 200 });   // a path is relative to this file
+    const arm = c.group.group({ x: 90, y: 0 });
+    arm.line({ x1: 0, y1: 0, x2: 0, y2: 120, thickness: 24 });
+    return { head, arm };
+  },
+
+  on: {                                          // the events of the character
+    costume: (c, name, time) => { c.state.costume = name; },
+    lookAt: (c, target) => { c.state.target = target; },
+    dance: { seconds: 2, run: (c, data, time) => c.s.play(c.group.to({ rotation: 360 }, 2)) },
+    sentenceStart: (c, sentence, time) => { c.state.nod = time; },
+  },
+
+  tick(c, time, step) {                          // the clock of the character: one call for each frame
+    const to = c.state.target ? c.place(c.state.target, time) : { x: 0, y: 200 };
+    c.parts.arm.set({ rotation: Math.atan2(to.y, to.x - 90) * 180 / Math.PI - 90 }, time);
+    c.parts.head.set({ y: -120 - 10 * c.loudness(time) }, time);
+  },
+});
+```
+
+```js
+// talk.js
+import { robot } from "./characters/robot/index.js";
+const bot = robot(s, { x: 400, y: 700, height: 500 });
+s.play(bot.send("dance", { style: "slow" }));    // an event with data of each kind
+s.play(bot.costume("winter"));                   // a verb is an event with a fixed name
+```
+
+- **Events.** `bot.send(name, data)` sends an event to the character at the cursor. The character gets it in its handler, with the data and the time. A handler with `seconds` tells the script how long to wait when it plays the event. The verbs of an avatar are events with fixed names, and a character with no handler for a verb ignores it, thus a script works with each character.
+- **Events from the speech.** A character gets `sentenceStart`, `sentenceEnd` and `word` with no work of the script.
+- **The tick.** Limelight runs the tick for each frame at the end of the scene, in sequence, after the events of that time. The character keeps its values in `c.state`, thus it has behavior that no line of the script asked for. The tick writes values with `node.set(properties, time)`.
+- **The context** `c` has the scene `s`, the `group`, the `parts`, the `state`, `random()`, `loudness(time)`, `speaking(time)` and `place(target, time)`, which gives the place of a node or of a point of the frame in the space of the character.
+- **Assets.** A path in a file that the script imports is relative to that file, thus a package finds its own pictures.
+- The result of the tick is normal values in the timeline. Thus each render gives the same picture, and a bundle and the live player need no change.
+
+A character uses functions that each script can use:
+
+- `node.at(time)` gives the place of a node in the frame at a time, and `node.toLocal(x, y, time)` changes a point of the frame into a point of the space of a node.
+- `s.bake((time, step) => { ... })` runs a function for each frame from the cursor to the end of the scene, when the scene ends. `follower.set({ x: leader.at(time).x }, time)` in a bake makes one node follow a different node.
+- `node.set(properties, time)` writes a value at a time. `s.at(time, body)` runs a body with the cursor at a time. `s.now` is the time of the cursor.
+- `s.loudness(time)` and `s.spoken()` give the loudness and the sentences of the speech.
+- `s.voice(node, { height: [8, 60] })` makes a property follow the voice, `s.pulse(nodes, { height: 4 }, { every: [2, 6] })` makes a short change again and again, and `s.sprite(["a.png", "b.png"])` is a group of pictures that shows one of them.
 
 ## A scene in a scene
 

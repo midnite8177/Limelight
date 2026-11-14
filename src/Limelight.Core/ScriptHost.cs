@@ -186,6 +186,9 @@ public static partial class ScriptHost
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*at (?:.*\()?(.+?):(\d+):\d+\)?\s*$", System.Text.RegularExpressions.RegexOptions.Multiline)]
     private static partial System.Text.RegularExpressions.Regex StackFrame();
 
+    /// <summary>The frames of a call stack of the script engine, from the innermost: the file and the line of each one.</summary>
+    internal static System.Text.RegularExpressions.MatchCollection Frames(string stack) => StackFrame().Matches(stack);
+
     /// <summary>Reads a hex color. A text that is not a color is an error.</summary>
     public static SKColor Color(string text) => SKColor.TryParse(text, out var color)
         ? color
@@ -425,11 +428,34 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
     public string VoicePath(string voice) =>
         voice.Contains('/') || voice.Contains('\\') || voice.StartsWith('.') ? Path.GetFullPath(voice, baseDirectory) : voice;
 
+    /// <summary>
+    /// The full path of an asset. A path in a file that the script imports is relative to that file, thus a
+    /// package finds its own pictures. If no file is there, and for the script, the path is relative to the script.
+    /// </summary>
     public string AssetPath(string path)
     {
+        if (ModuleFolder() is { } folder && Path.GetFullPath(path, folder) is var own && File.Exists(own)) return own;
         var full = Path.GetFullPath(path, baseDirectory);
         return File.Exists(full) ? full : throw new ScriptException($"The asset \"{path}\" does not exist. Limelight looked for {full}.");
     }
+
+    /// <summary>The folder of the imported file whose code runs now, or null if the code of the script runs.</summary>
+    private string? ModuleFolder()
+    {
+        if (Engine is null) return null;
+        foreach (System.Text.RegularExpressions.Match frame in ScriptHost.Frames(Engine.Advanced.StackTrace))
+        {
+            var file = frame.Groups[1].Value;
+            if (file.EndsWith(ImportLoader.MainName, StringComparison.Ordinal)) return null;
+            if (file == ImportLoader.PartsName) continue;
+            if (Uri.TryCreate(file, UriKind.Absolute, out var uri) && uri.IsFile) file = uri.LocalPath;
+            if (File.Exists(file)) return Path.GetDirectoryName(file);
+        }
+        return null;
+    }
+
+    /// <summary>A timeline with the size and the perspective of the presentation and no scene, for the geometry of a node.</summary>
+    public Timeline Frame() => new(_width, _height, _fps, _background, [], []) { Perspective = _perspective };
 
     /// <summary>Reads the transition option. The value "none" gives no transition.</summary>
     private static string Transition(JsValue? options, string fallback)
@@ -1314,6 +1340,96 @@ public sealed class SceneRecorder
         // The pulses go on to the end of the scene, which only now has its time.
         foreach (var pulse in _pulses) pulse(Cursor);
         _pulses.Clear();
+        RunBakes();
+    }
+
+    /// <summary>
+    /// Runs each bake function for each frame to the end of the scene. In a tick, the cursor is at the time of the
+    /// frame, thus an animation that the tick plays starts at that time.
+    /// </summary>
+    private void RunBakes()
+    {
+        if (_bakes.Count == 0) return;
+        var (end, step) = (Cursor, 1.0 / _recorder.Fps);
+        // A long scene has thousands of ticks, and their time is not the time of a script that has no end.
+        using (_recorder.TimeLimit.Pause())
+            foreach (var (from, tick) in _bakes.ToArray())
+                for (var frame = (int)Math.Ceiling(from * _recorder.Fps - 1e-6); frame * step <= end + 1e-6; frame++)
+                {
+                    Cursor = Math.Round(frame * step, 6);
+                    _recorder.Engine.Invoke(tick, Cursor, step);
+                }
+        _bakes.Clear();
+        Cursor = end;
+    }
+
+    /// <summary>A timeline with the size of the presentation and no scene, for the geometry of a node.</summary>
+    internal Timeline Frame => _frame ??= _recorder.Frame();
+    private Timeline? _frame;
+
+    private readonly List<(double From, Function Tick)> _bakes = [];
+    private readonly List<(string Text, double Start, double End, Lazy<double[]> Levels, Lazy<double[]> Words)> _spoken = [];
+
+    /// <summary>
+    /// Runs a function for each frame from the cursor to the end of the scene, when the scene ends. The function
+    /// gets the time of the frame and the time between two frames. At that moment each animation of the scene is
+    /// known, thus the function can read the place of a node at the time and write values with set().
+    /// </summary>
+    public void Bake(JsValue tick)
+    {
+        if (tick is not Function function)
+            throw new ScriptException("bake() needs a function, for example s.bake((time, step) => eye.set({ x: target.at(time).x }, time)).");
+        _bakes.Add((Cursor, function));
+    }
+
+    /// <summary>Runs a body with the cursor at a time, then puts the cursor back. The things of the body start at that time.</summary>
+    public void At(double time, JsValue body)
+    {
+        if (body is not Function function) throw new ScriptException("at() needs a time and a body, for example s.at(2.5, () => s.play(box.to({ x: 900 }, 1))).");
+        if (time < Start) throw new ScriptException("The time of at() is before the start of the scene. A time is in seconds of the presentation: use the time that a tick gets.");
+        var before = Cursor;
+        Cursor = Math.Round(time, 6);
+        _recorder.Engine.Invoke(function);
+        Cursor = before;
+    }
+
+    /// <summary>The time of the cursor, in seconds of the presentation.</summary>
+    public double Now => Cursor;
+
+    /// <summary>The loudness of the speech at a time, from 0 (no sentence sounds) to 1.</summary>
+    public double Loudness(double time)
+    {
+        foreach (var sentence in _spoken)
+        {
+            if (time < sentence.Start || time >= sentence.End) continue;
+            var levels = sentence.Levels.Value;
+            var index = (int)((time - sentence.Start) * _recorder.Fps);
+            return index < levels.Length ? levels[index] : 0;
+        }
+        return 0;
+    }
+
+    /// <summary>The sentences that the say calls of the scene made until now: the text, the start, the end, and the start of each word.</summary>
+    public JsValue Spoken()
+    {
+        var list = new List<JsValue>();
+        foreach (var sentence in _spoken)
+        {
+            var item = new JsObject(_recorder.Engine);
+            item.Set("text", sentence.Text);
+            item.Set("start", sentence.Start);
+            item.Set("end", sentence.End);
+            var words = SpeechTiming.Words(sentence.Text);
+            item.Set("words", new JsArray(_recorder.Engine, [.. words.Select((word, i) =>
+            {
+                var entry = new JsObject(_recorder.Engine);
+                entry.Set("text", word);
+                entry.Set("start", Math.Round(sentence.Start + sentence.Words.Value[Math.Min(i, sentence.Words.Value.Length - 1)], 3));
+                return (JsValue)entry;
+            })]));
+            list.Add(item);
+        }
+        return new JsArray(_recorder.Engine, [.. list]);
     }
 
     /// <summary>The properties that follow the voice: for each one, its node, and its values for no sound and for a loud sound.</summary>
@@ -1490,10 +1606,15 @@ public sealed class SceneRecorder
             if (cues.Count > 0) words = SpeechTiming.WordStarts(text, duration);
         }
         Captions.Add(new Caption(text, start, start + duration));
-        if (_followers.Count > 0)
-            Follow(start, audio is not null
-                ? SpeechLevels.Of(AudioMixer.Decode(new AudioClip(audio, start, 0, duration, duration, false, 1, 0, 0, Speech: true)), AudioMix.SampleRate, AudioMix.Channels, _recorder.Fps)
-                : SpeechLevels.Of(text, duration, _recorder.Fps));
+        // The loudness and the word times of the sentence, for the mouth of a character. The audio decodes only if a script asks.
+        var sound = audio is null ? null : new Lazy<short[]>(() => AudioMixer.Decode(new AudioClip(audio, start, 0, duration, duration, false, 1, 0, 0, Speech: true)));
+        var levels = new Lazy<double[]>(() => sound is not null
+            ? SpeechLevels.Of(sound.Value, AudioMix.SampleRate, AudioMix.Channels, _recorder.Fps)
+            : SpeechLevels.Of(text, duration, _recorder.Fps));
+        _spoken.Add((text, start, start + duration, levels, new Lazy<double[]>(() => sound is not null
+            ? SpeechTiming.WordStarts(text, sound.Value, AudioMix.SampleRate, AudioMix.Channels)
+            : SpeechTiming.WordStarts(text, duration))));
+        if (_followers.Count > 0) Follow(start, levels.Value);
 
         body?.Call();
         // The function of a cue runs with the cursor at the time of its word, as the body runs at the start of the sentence.
@@ -1960,6 +2081,64 @@ public class NodeHandle
     }
 
     /// <summary>Makes an animation that changes the given properties to new values during the duration.</summary>
+    /// <summary>
+    /// The place of the node in the frame at a time: the x and the y of its position, its rotation in degrees and
+    /// its scale, with its groups, the camera of its scene and each animation that the script made until now.
+    /// </summary>
+    public JsValue At(double time)
+    {
+        var result = new JsObject(_engine);
+        var matrix = Geometry.Projection(_scene.Frame, Geometry.World(_node, time)) ?? SkiaSharp.SKMatrix.Identity;
+        var (origin, right) = (matrix.MapPoint(0, 0), matrix.MapPoint(1, 0));
+        result.Set("x", Math.Round(origin.X, 3));
+        result.Set("y", Math.Round(origin.Y, 3));
+        result.Set("rotation", Math.Round(Math.Atan2(right.Y - origin.Y, right.X - origin.X) * 180 / Math.PI, 3));
+        result.Set("scale", Math.Round(Math.Sqrt(Math.Pow(right.X - origin.X, 2) + Math.Pow(right.Y - origin.Y, 2)), 4));
+        return result;
+    }
+
+    /// <summary>
+    /// Changes a point of the frame into a point of the space of this node at a time: the space in which the nodes
+    /// of a group have their positions. A character uses it to turn an arm to a thing in the frame.
+    /// </summary>
+    public JsValue ToLocal(double x, double y, double time)
+    {
+        var result = new JsObject(_engine);
+        var matrix = Geometry.Projection(_scene.Frame, Geometry.World(_node, time)) ?? SkiaSharp.SKMatrix.Identity;
+        var point = matrix.TryInvert(out var inverse) ? inverse.MapPoint((float)x, (float)y) : new SkiaSharp.SKPoint((float)x, (float)y);
+        result.Set("x", Math.Round(point.X, 3));
+        result.Set("y", Math.Round(point.Y, 3));
+        return result;
+    }
+
+    /// <summary>
+    /// Writes values of properties at a time. A tick of a character writes a value for each frame, and the value
+    /// changes in a straight line between two frames. After a longer time with no write, the value stays and then
+    /// changes at the time of the write, thus an event that writes a value one time gives a step.
+    /// </summary>
+    public void Set(JsValue properties, double time)
+    {
+        if (!properties.IsObject()) throw new ScriptException("set() needs an object of properties and a time, for example node.set({ rotation: 30 }, time).");
+        foreach (var (key, value) in properties.AsObject().GetOwnProperties())
+        {
+            var name = Property(key.ToString());
+            if (!_node.Tracks.ContainsKey(name) || Node.ColorTracks.Contains(name))
+                throw new ScriptException($"The property \"{name}\" of this node cannot change with time. Use {string.Join(", ", _node.Tracks.Keys.Where(k => !Node.ColorTracks.Contains(k)))}.");
+            var target = TypeConverter.ToNumber(value.Value);
+            if (double.IsNaN(target) || double.IsInfinity(target)) throw new ScriptException($"set() got a value for \"{name}\" that is not a number.");
+            if (_node.Written.TryGetValue(name, out var before))
+            {
+                // A value that did not change needs no segment. The next change then starts at this time.
+                var near = time - before.Time <= 1.5 / _scene.Frame.Fps;
+                if (target != before.Value) _node.Tracks[name].Add(new Segment(near ? before.Time : time, Math.Max(before.Time, time), before.Value, target, "linear"));
+            }
+            else if (target != _node.Latest[name])
+                _node.Tracks[name].Add(new Segment(time, time, _node.Latest[name], target, "linear"));
+            _node.Written[name] = (time, target);
+            _node.Latest[name] = target;
+        }
+    }
+
     /// <summary>
     /// Makes an animation that starts at the given values and ends at the values that the node has now. The node
     /// shows the given values from the start of its scene, if no earlier animation changed them.

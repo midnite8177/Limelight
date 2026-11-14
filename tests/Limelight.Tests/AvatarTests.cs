@@ -142,12 +142,17 @@ public class AvatarTests : IDisposable
         var nodes = timeline.Scenes[0].Nodes;
 
         Assert.Equal((NodeKind.Group, 0.75), (nodes[0].Kind, nodes[0].Value(Node.Scale, 0)));
-        // The mouth and the eyes are the ellipses whose height changes: the mouth in the sentence, the eyes in a blink.
         var caption = timeline.Captions.Single();
-        var moved = nodes.Where(n => n.Kind == NodeKind.Ellipse && n.Tracks[Node.HeightTrack].Segments.Count > 0).ToArray();
-        var mouth = Assert.Single(moved, n => n.Tracks[Node.HeightTrack].Segments.All(s => s.Start >= caption.Start - 1e-6 && s.End <= caption.End + 0.2));
-        Assert.Contains(mouth.Tracks[Node.HeightTrack].Segments, s => s.To > 50);
-        Assert.Equal(4, moved.Count(n => n.Tracks[Node.HeightTrack].Segments.Any(s => s.To == 5)));
+        var times = Enumerable.Range(0, (int)(timeline.Duration * 10)).Select(frame => frame / 10.0).ToArray();
+        // The mouth is the ellipse whose width changes. It is closed before the sentence and after it, and it opens in the sentence.
+        var mouth = Assert.Single(nodes, n => n.Kind == NodeKind.Ellipse && n.Tracks[Node.WidthTrack].Segments.Count > 0);
+        Assert.Equal((10, 10), (mouth.Value(Node.HeightTrack, caption.Start - 0.2), mouth.Value(Node.HeightTrack, caption.End + 0.6)));
+        Assert.Contains(times.Where(time => time > caption.Start && time < caption.End), time => mouth.Value(Node.HeightTrack, time) > 50);
+        // The two eyes are the ellipses with a height of 80. They close and open again at some time.
+        var eyes = nodes.Where(n => n.Kind == NodeKind.Ellipse && n.Tracks[Node.HeightTrack].Initial == 80).ToArray();
+        Assert.Equal(2, eyes.Length);
+        Assert.All(eyes, eye => Assert.True(eye.Tracks[Node.HeightTrack].Segments.Min(s => s.To) < 20));
+        Assert.All(eyes, eye => Assert.Equal(80, eye.Value(Node.HeightTrack, 0)));
         // The check finds no fault in the mascot.
         Assert.Empty(Checker.Check(timeline));
     }

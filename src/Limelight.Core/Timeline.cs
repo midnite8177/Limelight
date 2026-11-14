@@ -93,13 +93,36 @@ public sealed class Track(double initial)
         var index = _segments.Count;
         while (index > 0 && _segments[index - 1].Start > segment.Start) index--;
         _segments.Insert(index, segment);
+        _latestEnd = null;
     }
+
+    /// <summary>For each segment, the latest end time of it and of all the segments before it.</summary>
+    private double[]? _latestEnd;
 
     public double At(double time)
     {
         var value = Initial;
-        foreach (var s in _segments)
+        // A track that a character writes for each frame has thousands of segments. The search jumps over the
+        // segments that ended before the time: the first segment that can change the result is the first one
+        // whose latest end is after the time.
+        var ends = _latestEnd;
+        if (ends is null)
         {
+            ends = new double[_segments.Count];
+            for (var i = 0; i < ends.Length; i++) ends[i] = Math.Max(i > 0 ? ends[i - 1] : double.NegativeInfinity, _segments[i].End);
+            _latestEnd = ends;
+        }
+        int low = 0, high = ends.Length;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (ends[middle] <= time) low = middle + 1;
+            else high = middle;
+        }
+        if (low > 0) value = _segments[low - 1].To;
+        for (var index = low; index < _segments.Count; index++)
+        {
+            var s = _segments[index];
             if (time < s.Start) break;
             if (time >= s.End || s.End <= s.Start) { value = s.To; continue; }
             var u = (time - s.Start) / (s.End - s.Start);
@@ -228,6 +251,9 @@ public sealed class Node
 
     /// <summary>The names of the blend modes.</summary>
     public static readonly IReadOnlyList<string> Blends = ["add", "screen", "multiply", "overlay", "lighten", "darken"];
+
+    /// <summary>The time and the value of the last value that a script wrote to each track with the set function.</summary>
+    internal Dictionary<string, (double Time, double Value)> Written { get; } = [];
 
     /// <summary>
     /// True for a group that shows only one of its nodes: the node whose place in the group is the value of the

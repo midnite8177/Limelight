@@ -10,6 +10,10 @@
 - **Group.** A node that draws nothing and holds other nodes. Its nodes have a position and a rotation relative to the group. Avoid: container.
 - **Part of a text.** One letter, one word or one line of a text that the script divided with split(). Each part is a text node in one group. Avoid: character animator, glyph.
 - **Avatar.** A character on the screen whose mouth follows the voice. The default avatar is a mascot from shapes. Avoid: mascot (for the feature), puppet, talking head.
+- **Character.** A package that a script imports and that puts a figure into a scene. It builds its nodes, it gets events, and it has a tick. An avatar is a character.
+- **Event of a character.** A message from the script to a character at a time, with a name and data. A verb, such as wave, is an event with a fixed name.
+- **Tick.** The function of a character that Limelight runs for each frame at the end of the scene. Avoid: update loop, frame callback.
+- **Bake.** A function that runs for each frame at the end of a scene and writes values into the timeline.
 - **Sprite.** A group of pictures that shows one of them at a time. Avoid: sprite sheet, frame animation.
 - **Embedded scene.** A scene that plays in a rectangle of a different scene, with its own time. An embed node shows it. Avoid: precomp, nested composition, picture in picture.
 - **Particles.** A node of many small parts that leave one place or one area, such as confetti, sparks and snow. Avoid: emitter, particle system.

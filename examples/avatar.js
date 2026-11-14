@@ -19,15 +19,21 @@ scene("hello", { title: "An avatar" }, s => {
 
   s.play(guide.group.from({ y: 1400 }, 0.7, "easeOutBack"));
   s.say("Hello! I am the mascot of Limelight.", () => s.play(guide.wave()));
+  // The mascot looks at a card and points at a card. It finds the place of the card in each frame.
   s.say("My {mouth} follows my voice, and my {eyes} blink.", {
-    mouth: () => s.play(guide.look(1, 0), cards[0].to({ opacity: 1 }, 0.4)),
-    eyes: () => s.play(cards[1].to({ opacity: 1 }, 0.4)),
+    mouth: () => s.play(guide.lookAt(cards[0]), cards[0].to({ opacity: 1 }, 0.4)),
+    eyes: () => s.play(guide.lookAt(cards[1]), cards[1].to({ opacity: 1 }, 0.4)),
   });
   s.say("I am a node, thus I can {point} at a thing, and I can {jump}.", {
-    point: () => s.play(guide.point("right"), cards[2].to({ opacity: 1 }, 0.4)),
-    jump: () => s.play(guide.rest(), guide.hop()),
+    point: () => s.play(guide.lookAt(cards[2]), guide.pointAt(cards[2]), cards[2].to({ opacity: 1 }, 0.4)),
+    jump: () => s.play(guide.rest(), guide.look(0, 0), guide.hop()),
   });
-  s.say("With your own pictures, I am your character.", () => s.play(guide.look(0, 0)));
+  // A costume is an event that the script sends to the character.
+  s.say("I can put on a {hat}, or a pair of {glasses}.", {
+    hat: () => s.play(guide.costume("hat")),
+    glasses: () => s.play(guide.costume("glasses")),
+  });
+  s.say("With your own pictures, I am your character.", () => s.play(guide.costume("none")));
   s.wait(1);
   s.waitForInput();
 });
