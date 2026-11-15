@@ -227,7 +227,7 @@ public sealed class Show : IDisposable
     /// <summary>Writes the line that tells the reader where the page is.</summary>
     /// <param name="pagePath">The file with the page, or null.</param>
     public void Ready(string? pagePath) =>
-        Write(new { @event = "ready", url = Server.Url, localUrl = Server.LocalUrl, page = pagePath, scenes = _session.Timeline.Scenes.Select(s => s.Name) });
+        Write(new { @event = "ready", url = Server.Url, localUrl = Server.LocalUrl, page = pagePath, scenes = _session.Timeline.Scenes.Select(s => s.Name), html = Page });
 
     /// <summary>
     /// Does the commands of the viewer, moves the playback by a time, and gives the server the new frame. Returns

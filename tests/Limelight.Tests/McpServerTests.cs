@@ -55,7 +55,7 @@ public class McpServerTests : IDisposable
     {
         var tools = Send(new { jsonrpc = "2.0", id = 1, method = "tools/list" })[1].GetProperty("result").GetProperty("tools").EnumerateArray().ToArray();
 
-        Assert.Equal(["guide", "types", "review", "check", "diff", "frame", "inspect", "outline", "render"], tools.Select(t => t.GetProperty("name").GetString()));
+        Assert.Equal(["guide", "types", "review", "check", "diff", "frame", "inspect", "outline", "show", "show_events", "show_stop", "render"], tools.Select(t => t.GetProperty("name").GetString()));
         var frame = tools.Single(t => t.GetProperty("name").GetString() == "frame").GetProperty("inputSchema");
         Assert.Equal("number", frame.GetProperty("properties").GetProperty("at").GetProperty("type").GetString());
         Assert.Equal(["script", "at"], frame.GetProperty("required").EnumerateArray().Select(r => r.GetString()));
@@ -93,6 +93,82 @@ public class McpServerTests : IDisposable
         Assert.Equal("image", responses[1].GetProperty("result").GetProperty("content")[1].GetProperty("type").GetString());
         Assert.Contains("\"line\": 3", responses[2].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
         Assert.Contains("\"scenes\":", responses[3].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public void The_show_tool_plays_a_script_and_the_events_tool_gives_the_answer_of_the_viewer()
+    {
+        var script = Path.Combine(_folder, "ask.js");
+        File.WriteAllText(script, "presentation({ width: 400, height: 200, fps: 10 });\nscene('ask', s => { s.wait(0.5); s.ask('sure', { scale: 5 }); s.wait(0.5); });\n");
+        var output = new StringWriter();
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        // The requests come one after the other, as from a program that waits for each response.
+        var pipe = new System.IO.Pipelines.Pipe();
+        using var requests = new StreamWriter(pipe.Writer.AsStream()) { AutoFlush = true };
+        var server = Task.Run(() => McpServer.Run(new StreamReader(pipe.Reader.AsStream()), output));
+        JsonElement Answer(int id)
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                var found = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement)
+                    .Where(response => response.GetProperty("id").GetInt32() == id).ToArray();
+                if (found.Length > 0) return found[0].GetProperty("result");
+                Thread.Sleep(50);
+            }
+            throw new TimeoutException($"The server gave no response to the request {id}.");
+        }
+
+        requests.WriteLine(JsonSerializer.Serialize(Call(1, "show", new { script, minutes = 1 })));
+        var show = JsonDocument.Parse(Answer(1).GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
+        var address = show.GetProperty("address").GetString()!;
+        Assert.Contains("<iframe", show.GetProperty("html").GetString());
+        Assert.Matches(@"^http://127\.0\.0\.1:\d+/[0-9a-f]{12}/$", address);
+
+        // The page of the viewer starts the playback, and the viewer gives the answer at the question.
+        Assert.True(Wait(() => client.GetStringAsync(address + "state").GetAwaiter().GetResult().Contains("\"sure\"")));
+        Post(client, address + "answer?v=4");
+        requests.WriteLine(JsonSerializer.Serialize(Call(2, "show_events", new { address, after = 1, seconds = 20 })));
+        var events = Answer(2).GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Contains("\"event\":\"answer\"", events);
+        Assert.Contains("\"value\":4", events);
+        Assert.Matches(@"\{""next"":\d+\}$", events);
+
+        requests.WriteLine(JsonSerializer.Serialize(Call(3, "show_stop", new { })));
+        Assert.Equal("The show stopped.", Answer(3).GetProperty("content")[0].GetProperty("text").GetString());
+        requests.WriteLine(JsonSerializer.Serialize(Call(4, "show_stop", new { })));
+        Assert.Equal("No show plays.", Answer(4).GetProperty("content")[0].GetProperty("text").GetString());
+        requests.Close();
+        Assert.True(Ended(server));
+    }
+
+    private static void Post(HttpClient client, string address) => client.PostAsync(address, null).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+
+    private static bool Ended(Task task) => task.Wait(TimeSpan.FromSeconds(10));
+
+    private static bool Wait(Func<bool> test)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            try
+            {
+                if (test()) return true;
+            }
+            catch (HttpRequestException)
+            {
+                // The server of the show is not ready.
+            }
+            Thread.Sleep(50);
+        }
+        return false;
+    }
+
+    [Fact]
+    public void A_show_of_a_script_that_does_not_exist_is_an_error_of_the_tool()
+    {
+        var result = Send(Call(1, "show", new { script = Path.Combine(_folder, "none.js") }))[1].GetProperty("result");
+
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Contains("is not a script file", result.GetProperty("content")[0].GetProperty("text").GetString());
     }
 
     [Fact]

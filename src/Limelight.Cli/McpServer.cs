@@ -35,13 +35,93 @@ public static class McpServer
         new("outline", "Write a first script from a Markdown outline. A heading becomes a scene, and a list, a code block and an image each become the content of a scene.",
             [("outline", "string", "The path of the Markdown file.", true), ("script", "string", "The path of the script file to write. The default is the outline path with the extension .js.", false), ("force", "boolean", "True to replace a script that exists.", false)],
             (a, _) => ["outline", Text(a, "outline"), .. a["script"] is null ? (string[])[] : ["-o", Text(a, "script")], .. a["force"]?.GetValue<bool>() == true ? (string[])["--force"] : []]),
+        new("show", "Show a presentation to one person and get the answers. The tool plays the script with no window and returns at once with JSON: \"html\" is a small page for a chat that shows HTML (show that page to the person exactly as it is), \"url\" is the address for a browser, and \"address\" and \"next\" are the arguments of show_events. Ask with s.ask() or s.choice() in the script. For a presentation that grows, end the script with more(); and change the script file while the show plays. One show plays at a time: a new show stops the show before it.",
+            [("script", "string", "The path of the script file.", true), ("minutes", "number", "The show stops by itself after this time. The default is 30.", false)],
+            (_, _) => []),
+        new("show_events", "Wait for the next event of the viewer of a show, and return it: an answer, a question of the viewer, waiting (the viewer is at the end of a script with more();), reloaded or error (the result of a change of the script), done or timeout (the show ended), or quiet (no event in the time of the wait: call the tool again). The last line is {\"next\": count}: give that count as \"after\" in the next call.",
+            [("address", "string", "The address from the show tool.", true), ("after", "number", "The count of events that you have. The default is 0.", false), ("seconds", "number", "The longest wait. The default is 45.", false)],
+            (a, _) => ["events", Text(a, "address"), "--after", Text(a, "after", "0"), "--timeout", (Seconds(a) / 60).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)]),
+        new("show_stop", "Stop the show that plays.", [], (_, _) => []),
         new("render", "Render the presentation to an MP4 file.",
             [("script", "string", "The path of the script file.", true), ("output", "string", "The path of the MP4 file. The default is the script path with the extension .mp4.", false)],
             (a, _) => ["render", Text(a, "script"), .. a["output"] is null ? (string[])[] : ["-o", Text(a, "output")]]),
     ];
 
+    private static double Seconds(JsonObject arguments) =>
+        arguments["seconds"] is JsonValue value && value.TryGetValue<double>(out var seconds) && seconds > 0 ? Math.Min(seconds, 600) : 45;
+
+    // The show that plays, and the signal that stops it. The server process plays it on a thread of its own.
+    private static Show? _show;
+    private static CancellationTokenSource? _stop;
+    private static readonly object ShowGate = new();
+
+    /// <summary>Stops the show that plays, if there is one.</summary>
+    private static bool StopShow()
+    {
+        lock (ShowGate)
+        {
+            if (_show is null) return false;
+            _stop?.Cancel();
+            _show.Dispose();
+            (_show, _stop) = (null, null);
+            return true;
+        }
+    }
+
+    /// <summary>Starts a show on a thread and returns the page for a chat and the address for the events, as JSON.</summary>
+    private static string StartShow(JsonObject arguments)
+    {
+        var script = Text(arguments, "script");
+        if (!Bundle.IsBundle(script) && !File.Exists(script)) throw new ScriptException($"\"{script}\" is not a script file and not a bundle.");
+        var minutes = arguments["minutes"] is JsonValue value && value.TryGetValue<double>(out var given) && given > 0 ? given : 30;
+        StopShow();
+        Timeline Load() => Bundle.IsBundle(script)
+            ? Bundle.Read(script)
+            : ScriptHost.Record(File.ReadAllText(script), Path.GetDirectoryName(Path.GetFullPath(script)), typeScript: TypeScript.IsTypeScript(script));
+        // Port 0 lets the system select a port, thus a show of a different program does not stop this show.
+        var show = new Show(Load, TextWriter.Null, port: 0, script: Bundle.IsBundle(script) ? null : script) { WaitForViewer = true };
+        var stop = new CancellationTokenSource();
+        lock (ShowGate) (_show, _stop) = (show, stop);
+        show.Ready(null);
+        new Thread(() =>
+        {
+            try
+            {
+                show.Run(TimeSpan.FromMinutes(minutes), stop.Token);
+                // A program that asks for the events gets the last event before the server stops.
+                if (!stop.IsCancellationRequested) Thread.Sleep(1500);
+            }
+            catch (Exception e) when (e is ObjectDisposedException or IOException or InvalidOperationException)
+            {
+                // The stop tool closed the show while it played.
+            }
+            finally
+            {
+                lock (ShowGate)
+                    if (ReferenceEquals(_show, show))
+                    {
+                        show.Dispose();
+                        (_show, _stop) = (null, null);
+                    }
+            }
+        }) { IsBackground = true, Name = "Limelight show" }.Start();
+        return JsonSerializer.Serialize(new { url = show.Server.Url, address = show.Server.LocalUrl, next = 1, html = show.Page });
+    }
+
     /// <summary>Reads requests until the input ends, and writes one line for each response.</summary>
     public static int Run(TextReader input, TextWriter output)
+    {
+        try
+        {
+            return Serve(input, output);
+        }
+        finally
+        {
+            StopShow();
+        }
+    }
+
+    private static int Serve(TextReader input, TextWriter output)
     {
         while (input.ReadLine() is { } line)
         {
@@ -78,7 +158,7 @@ public static class McpServer
                     ["protocolVersion"] = asked is not null && Versions.Contains(asked) ? asked : Versions[0],
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject() },
                     ["serverInfo"] = new JsonObject { ["name"] = "limelight", ["version"] = typeof(McpServer).Assembly.GetName().Version?.ToString() ?? "1.0" },
-                    ["instructions"] = "Limelight makes a presentation from a JavaScript script. Call the guide tool first. After you write or change a script, call review, look at its picture, and correct each fault.",
+                    ["instructions"] = "Limelight makes a presentation from a JavaScript script. Call the guide tool first. After you write or change a script, call review, look at its picture, and correct each fault. To show a thing to a person and get an answer, call show, show its page in the chat, and call show_events.",
                 });
             case "ping":
                 return Result(id, new JsonObject());
@@ -115,6 +195,8 @@ public static class McpServer
         {
             if (tool.Inputs.FirstOrDefault(i => i.Required && arguments[i.Name] is null) is { Name: { } missing })
                 return Content($"The tool {tool.Name} needs the argument \"{missing}\".", null, failed: true);
+            if (tool.Name == "show") return Content(StartShow(arguments), null, failed: false);
+            if (tool.Name == "show_stop") return Content(StopShow() ? "The show stopped." : "No show plays.", null, failed: false);
             var exit = tool.Name == "guide" ? Guide(output) : Cli.Run(tool.Arguments(arguments, image), output, error);
             var text = (output.ToString().Trim() + "\n" + error.ToString().Trim()).Trim();
             // The exit code of the check command is 1 for a finding, which is a result and not a failure of the tool.
