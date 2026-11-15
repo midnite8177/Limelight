@@ -592,7 +592,11 @@ public sealed class RemoteServer : IDisposable
         <style>
           /* A browser draws a white area behind a frame whose color scheme is not the scheme of the page around
              it. Thus the page has the background and the scheme of the chat, which come in its address. */
-          html, body { margin: 0; background: var(--background, transparent); }
+          html, body { margin: 0; background: var(--background, #0e1116); }
+          /* A page that a browser opens directly has no colors from a chat: it is dark, with space around its content. */
+          html { color-scheme: dark; }
+          html.alone body { padding: 20px; }
+          html.alone #ll { max-width: 1200px; margin: 0 auto; }
           #ll, #ll * { box-sizing: border-box; }
           #ll { font: 14px var(--font-sans, -apple-system, system-ui, sans-serif); color: var(--foreground, #e8eefc); }
           #ll canvas { width: 100%; aspect-ratio: __SHAPE__; border-radius: 8px; background: #000; display: block; cursor: pointer; }
@@ -646,6 +650,7 @@ public sealed class RemoteServer : IDisposable
         // The server sends this page, thus each address is relative to the address of the page.
         const base = location.pathname.replace(/[^/]*$/, "");
         let closed = false, lost = 0, tall = 0;
+        if (parent === window) document.documentElement.classList.add("alone");
         // A page that shows this page in a frame gives its colors, and gets the height of the content.
         try {
           const theme = JSON.parse(new URLSearchParams(location.search).get("theme") || "{}");

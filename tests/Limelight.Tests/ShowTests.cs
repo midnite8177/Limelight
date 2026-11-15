@@ -218,6 +218,9 @@ public class ShowTests : IDisposable
         var viewer = Text(Get(""));
         Assert.Contains("aspect-ratio: 400 / 200", viewer);
         Assert.Contains("id=\"next\"", viewer);
+        // A browser that opens the page directly gets a dark page, because no chat gives it colors.
+        Assert.Contains("background: var(--background, #0e1116)", viewer);
+        Assert.Contains("color-scheme: dark", viewer);
         Assert.DoesNotContain("__", viewer);
     }
 
