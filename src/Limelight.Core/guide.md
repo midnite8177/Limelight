@@ -75,6 +75,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Use a video clip that is longer than its scene.** A clip with `loop: true` starts again at its end, and the audience sees a jump if the last frame and the first frame are different. Run `limelight review` and compare the duration of the scene with the duration of the clip.
 - **Use `s.shader(code)` only for a background or a decoration**, not for content. Write a smooth shader, and run `limelight bench` to make sure that it has no late frame.
 - **Use `limelight show talk.js` to show a thing to one person and get an answer.** Write short scenes with no speech, one idea in each, and end each scene with `s.waitForInput()`. Ask with `s.ask("name", { options: [...] })`, `{ scale: 5 }` or `{ text: true }`, and show the question in the scene also. Do not make a presentation for a question that one sentence can ask.
+- **Let a presentation for one person grow.** End the script with `more();`, start `limelight show`, then run `limelight events <address>` to wait for an answer or a question of the viewer. Add the scene that answers it after the scene of the viewer, keep the names of the scenes that exist, and run `limelight check` on a copy before you write the script file. Remove `more();` with the last scene.
 - **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
 - **A path of an asset is relative to the script.**
 

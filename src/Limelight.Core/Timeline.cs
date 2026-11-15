@@ -558,6 +558,12 @@ public sealed record Timeline(
     /// <summary>The notes for the presenter in the sequence of their start times. Only one note shows at a time.</summary>
     public IReadOnlyList<Note> Notes { get; init; } = [];
 
+    /// <summary>
+    /// True if the script tells that more scenes come after the last scene. The show command then does not show
+    /// the end to the viewer: it shows that the next scene is not ready.
+    /// </summary>
+    public bool More { get; init; }
+
     /// <summary>The questions to the viewer. Each one is at a hold mark.</summary>
     public IReadOnlyList<Question> Questions { get; init; } = [];
 

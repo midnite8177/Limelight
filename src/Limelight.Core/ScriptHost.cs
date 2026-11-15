@@ -75,6 +75,7 @@ public static partial class ScriptHost
             engine.SetValue("language", recorder.Language);
         }));
         engine.SetValue("tr", new Func<JsValue, string>(recorder.Translate));
+        engine.SetValue("more", new Action(() => recorder.More = true));
         engine.SetValue("cubicBezier", new Func<double, double, double, double, string>(Easing.CubicBezier));
         engine.SetValue("steps", new Func<double, string>(Easing.Steps));
         // The scene function accepts (name, body) and (name, options, body).
@@ -670,6 +671,9 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
 
     private readonly List<Question> _questions = [];
 
+    /// <summary>True after the script told that more scenes come after its last scene.</summary>
+    public bool More { get; set; }
+
     /// <summary>Adds a question to the viewer. Each question has its own name.</summary>
     public void AddQuestion(Question question)
     {
@@ -729,6 +733,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         Captions = Captions(),
         Notes = [.. _notes.Where(n => n.End > n.Start)],
         Questions = [.. _questions],
+        More = More,
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,

@@ -170,6 +170,49 @@ public sealed class PreviewSession
     }
 
     /// <summary>
+    /// Runs the script again for a presentation that grows while a person looks at it. The viewer stays in the
+    /// same scene, which the session finds by its name, at the same time from the start of that scene. A viewer
+    /// after the last scene stays at that time, which is the start of a new scene. The state variables keep their values, and the
+    /// playback continues if it was on. If the script has an error, nothing changes and the result is false.
+    /// </summary>
+    public bool Extend()
+    {
+        Timeline next;
+        var imports = new List<string>();
+        try
+        {
+            next = _load(imports);
+        }
+        catch (ScriptException e)
+        {
+            Error = e.Message;
+            return false;
+        }
+        catch (IOException e)
+        {
+            Error = $"Limelight cannot read the script: {e.Message}";
+            return false;
+        }
+
+        // At a wait at the end of a scene, the time is also the start of the scene that follows. The viewer is
+        // then in the scene that ends.
+        var waits = Timeline.Marks.Any(m => m.Kind is MarkKind.Hold or MarkKind.Choice && m.Time == Time);
+        var scene = Timeline.Scenes.FirstOrDefault(s => Time >= s.Start && (Time < s.End || (Time == s.End && waits)));
+        var offset = scene is null ? 0 : Time - scene.Start;
+        var values = _state;
+
+        (Timeline, Imports, Error) = (next, imports, null);
+        if (scene is not null && Timeline.Scenes.FirstOrDefault(s => s.Name == scene.Name) is { } same) Time = Math.Min(same.Start + offset, same.End);
+        else Time = Math.Min(Time, Timeline.Duration);
+        _state = Timeline.State.ToDictionary(pair => pair.Key, pair => values.GetValueOrDefault(pair.Key, pair.Value));
+        _released = null;
+        Playing = Playing && Time < Timeline.Duration;
+        SkipStates();
+        Jumped?.Invoke();
+        return true;
+    }
+
+    /// <summary>
     /// Moves the time position forward if the playback is on. The playback stops at a hold mark and at the end. At a
     /// loop mark, the playback goes back to the loop start unless the input came.
     /// </summary>

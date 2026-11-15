@@ -72,6 +72,8 @@ declare function tr(texts: Record<string, string>): string;
 
 /** Makes the thumbnail of the presentation: one picture that stands for it. The body adds nodes as the body of a scene does, and the picture is the state at the end of the body. The thumbnail is not a scene and adds no time. The render command puts it into the MP4 as its cover and writes it as a PNG beside the MP4, the thumbnail command writes only the PNG, and the live presentation shows it until the presenter continues. A viewer sees a thumbnail at a small size: use five words or less, in a large size. */
 declare function thumbnail(body: (s: Scene) => void, options?: ThumbnailOptions): void;
+/** Tells that more scenes come after the last scene, for a presentation that grows while a person looks at it with the show command. The viewer then sees that the next scene is not ready, and not the end. Add scenes to the script while the show command runs: it runs the script again and keeps the place of the viewer. Remove the call when the last scene is in the script. */
+declare function more(): void;
 /** Makes a picture file the thumbnail. The path is relative to the script. The picture covers the frame. */
 declare function thumbnail(path: string, options?: ThumbnailOptions): void;
 /** Makes one frame of a scene the thumbnail. The time is in seconds from the start of the scene, and its default is 0. */

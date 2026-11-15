@@ -45,6 +45,12 @@ public static class Cli
               and has the buttons for back, next and each key of a choice. A chat that shows HTML can show that
               page, and a browser can open the address. The command prints one line of JSON for each event:
               ready, scene, answer, and done when the viewer ends the presentation. The default limit is 30 minutes.
+              A script with more() at its end tells that more scenes come. Add scenes to the script while the
+              command runs: it runs the script again, keeps the place of the viewer, and prints a reloaded line.
+          limelight events <address> [--after <count>] [--timeout <minutes>]
+              Wait for the next event of the viewer of a show command, and print it. The address is the url of
+              the ready line. The last line is {"next": <count>}: give that count to --after of the next call.
+              The command ends at an answer, a question, a waiting, a reloaded, an error, a done or a timeout event.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter] [--held <seconds>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
               With --held, --at is the time of a hold mark or a choice mark, and the PNG shows the live player
@@ -145,6 +151,7 @@ public static class Cli
                 }
                 return 0;
             }
+            if (args is ["events", _, ..]) return ShowEvents.Run(args, output);
             if (args.Length < 2)
             {
                 error.WriteLine(Usage);
@@ -185,12 +192,14 @@ public static class Cli
 
             if (args[0] == "show")
             {
-                using var show = new Show(Load(), output, int.TryParse(Option(args, "--port"), out var port) ? port : RemoteServer.DefaultPort + 1) { WaitForViewer = true };
+                using var show = new Show(Load, output, int.TryParse(Option(args, "--port"), out var port) ? port : RemoteServer.DefaultPort + 1, isBundle ? null : scriptPath) { WaitForViewer = true };
                 var page = Option(args, "--page") ?? Path.ChangeExtension(scriptPath, ".show.html");
                 File.WriteAllText(page, show.Page);
                 show.Ready(Path.GetFullPath(page));
                 var minutes = double.TryParse(Option(args, "--timeout"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var given) && given > 0 ? given : 30;
                 show.Run(TimeSpan.FromMinutes(minutes));
+                // A program that asks for the events gets the last event before the server stops.
+                Thread.Sleep(1500);
                 return 0;
             }
 

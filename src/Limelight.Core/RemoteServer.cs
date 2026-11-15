@@ -118,7 +118,8 @@ public sealed class RemoteServer : IDisposable
     /// <summary>Gives the server the state that the page shows.</summary>
     /// <param name="ended">True if the playback is at the end of the presentation.</param>
     /// <param name="question">The question that the playback waits at, or null.</param>
-    public void Publish(RemoteState state, bool ended = false, Question? question = null)
+    /// <param name="pending">True if the playback is at the end and the script told that more scenes come.</param>
+    public void Publish(RemoteState state, bool ended = false, Question? question = null, bool pending = false)
     {
         var presenter = state.Presenter;
         _state = JsonSerializer.Serialize(new
@@ -135,6 +136,7 @@ public sealed class RemoteServer : IDisposable
             late = presenter.Late,
             choices = state.Choices,
             ended,
+            pending,
             question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale },
             frame = _version,
         });
@@ -144,14 +146,15 @@ public sealed class RemoteServer : IDisposable
     /// Gives the server the current frame. The server keeps a small JPEG of it. It makes a new JPEG only some
     /// times in each second and only if the frame changed, thus it uses little time of the window thread.
     /// </summary>
-    public void PublishFrame(ReadOnlySpan<byte> rgba, int width, int height)
+    /// <returns>False if the server did not look at the frame, because the time since the last frame is too short.</returns>
+    public bool PublishFrame(ReadOnlySpan<byte> rgba, int width, int height)
     {
-        if (_clock.Elapsed - _lastFrame < _frameInterval) return;
+        if (_clock.Elapsed - _lastFrame < _frameInterval) return false;
         _lastFrame = _clock.Elapsed;
         // A sum of some pixels tells if the frame changed.
         ulong hash = 14695981039346656037;
         for (var i = 0; i < rgba.Length; i += 4 * 97) hash = (hash ^ rgba[i] ^ ((ulong)rgba[i + 1] << 8) ^ ((ulong)rgba[i + 2] << 16)) * 1099511628211;
-        if (hash == _lastHash && _frame.Length > 0) return;
+        if (hash == _lastHash && _frame.Length > 0) return true;
         _lastHash = hash;
 
         using var full = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
@@ -161,7 +164,38 @@ public sealed class RemoteServer : IDisposable
         using var data = small.Encode(SKEncodedImageFormat.Jpeg, _viewer ? 82 : 70);
         _frame = data.ToArray();
         Interlocked.Increment(ref _version);
+        return true;
     }
+
+    private readonly List<string> _events = [];
+
+    /// <summary>Adds an event of the viewer, as one line of JSON, for a program that asks for the events.</summary>
+    public void AddEvent(string json)
+    {
+        lock (_events)
+        {
+            _events.Add(json);
+            Monitor.PulseAll(_events);
+        }
+    }
+
+    /// <summary>
+    /// The events after a number of events, as JSON with the new count. If there is no such event, the answer
+    /// waits for one, for the given seconds at most.
+    /// </summary>
+    private string Events(int after, double seconds)
+    {
+        lock (_events)
+        {
+            var end = _clock.Elapsed + TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 25));
+            while (_events.Count <= after && !_closed && _clock.Elapsed < end) Monitor.Wait(_events, TimeSpan.FromMilliseconds(200));
+            return $"{{\"next\":{_events.Count},\"events\":[{string.Join(",", _events.Skip(Math.Max(0, after)))}]}}";
+        }
+    }
+
+    /// <summary>The value of a name in the query of an address, or an empty text.</summary>
+    private static string Query(string query, string name) =>
+        query.Split('&').Select(part => part.Split('=', 2)).Where(pair => pair.Length == 2 && pair[0] == name).Select(pair => pair[1]).FirstOrDefault() ?? "";
 
     /// <summary>Takes the next command from a phone, if there is one.</summary>
     public bool TryRead(out RemoteCommand command) => _commands.TryDequeue(out command!);
@@ -312,6 +346,13 @@ public sealed class RemoteServer : IDisposable
             case ("POST", "answer") when _viewer && query.StartsWith("v=", StringComparison.Ordinal) && query.Length <= LongestAnswer:
                 _commands.Enqueue(new RemoteCommand(parts[1], Uri.UnescapeDataString(query[2..])));
                 return ("200 OK", "text/plain", "ok"u8.ToArray());
+            case ("POST", "question") when _viewer && query.StartsWith("v=", StringComparison.Ordinal) && query.Length <= LongestAnswer:
+                _commands.Enqueue(new RemoteCommand(parts[1], Uri.UnescapeDataString(query[2..])));
+                return ("200 OK", "text/plain", "ok"u8.ToArray());
+            case ("GET", "events") when _viewer:
+                return ("200 OK", "application/json", Encoding.UTF8.GetBytes(Events(
+                    int.TryParse(Query(query, "after"), out var after) ? after : 0,
+                    double.TryParse(Query(query, "wait"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wait) ? wait : 0)));
             case ("POST", "done") when _viewer:
                 _commands.Enqueue(new RemoteCommand(parts[1]));
                 return ("200 OK", "text/plain", "ok"u8.ToArray());
@@ -366,12 +407,12 @@ public sealed class RemoteServer : IDisposable
           #ll #next, #ll #done.end { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
           #ll #choices button { background: #ffb000; color: #1a1200; border-color: #ffb000; }
           #ll #status { color: var(--muted-foreground, #8b97a8); font-size: 12.5px; margin-left: auto; }
-          #ll #done { margin-left: auto; }
           #ll #ask { display: none; margin-top: 10px; padding: 12px; border: 1px solid var(--border, #3a4660); border-radius: 8px; }
           #ll #prompt { font-weight: 600; margin-bottom: 8px; }
           #ll #ask button.on { background: #ffb000; color: #1a1200; border-color: #ffb000; }
           #ll #ask textarea { width: 100%; min-height: 70px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 8px; font: inherit; background: var(--background, #0e1116); color: inherit; }
           #ll #send { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
+          #ll #words { flex: 1; min-width: 120px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 9px 10px; font: inherit; background: var(--background, #0e1116); color: inherit; }
         </style>
         </head>
         <body>
@@ -380,7 +421,7 @@ public sealed class RemoteServer : IDisposable
         <div class="row" id="choices"></div>
         <div id="ask"><div id="prompt"></div><div class="row" id="controls"></div><div class="row"><button id="send">Send</button></div></div>
         <div class="row"><button id="back">Back</button><button id="next">Next</button><span id="status">Looking for Limelight on the computer...</span></div>
-        <div class="row"><button id="done">Done</button></div>
+        <div class="row"><input id="words" maxlength="500" placeholder="Ask a question about this scene"><button id="question">Ask</button><button id="done">Done</button></div>
         </div>
         <script>
         const $ = id => document.getElementById(id);
@@ -434,6 +475,13 @@ public sealed class RemoteServer : IDisposable
         $("back").onclick = () => send("back");
         $("next").onclick = () => send("next");
         $("frame").onclick = () => { if (!asked) send("next"); };
+        $("question").onclick = () => {
+          const words = $("words").value.trim();
+          if (!words) return;
+          send("question?v=" + encodeURIComponent(JSON.stringify(words)));
+          $("words").value = "";
+          $("words").placeholder = "The question is with Limelight.";
+        };
         $("done").onclick = () => {
           send("done");
           closed = true;
@@ -452,10 +500,10 @@ public sealed class RemoteServer : IDisposable
             const keys = Object.keys(state.choices);
             if ((state.question ? state.question.name : "") !== asked) ask(state.question);
             $("next").textContent = state.question ? "Skip" : "Next";
-            $("next").disabled = keys.length > 0 || state.ended;
-            $("done").className = state.ended ? "end" : "";
+            $("next").disabled = keys.length > 0 || state.ended || state.pending;
+            $("done").className = state.ended && !state.pending ? "end" : "";
             $("status").textContent = (state.scene >= 0 ? "Scene " + (state.scene + 1) + " of " + state.scenes.length : "")
-              + (keys.length > 0 || state.question ? " · select an answer" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
+              + (keys.length > 0 || state.question ? " · select an answer" : state.pending ? " · the next scene is not ready" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
             if ($("choices").dataset.keys !== keys.join(",")) {
               $("choices").dataset.keys = keys.join(",");
               $("choices").replaceChildren(...keys.map(key => {
