@@ -169,13 +169,15 @@ public class ShowTests : IDisposable
     }
 
     [Fact]
-    public void A_page_from_a_different_address_can_use_the_server_of_a_viewer()
+    public void A_page_with_no_origin_can_use_the_server_of_a_viewer()
     {
-        var response = Get("state");
+        var ping = Get("ping");
 
-        Assert.Equal("*", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal("limelight", Text(ping));
+        Assert.Equal("*", Assert.Single(ping.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.Equal("*", Assert.Single(Get("state").Headers.GetValues("Access-Control-Allow-Origin")));
         using var remote = new RemoteServer(port: 0);
-        Assert.False(Fetch(remote.LocalUrl + "state").Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.Equal(HttpStatusCode.NotFound, Fetch(remote.LocalUrl + "ping").StatusCode);
     }
 
     [Fact]
@@ -183,10 +185,16 @@ public class ShowTests : IDisposable
     {
         var page = _show.Page;
 
+        // The page for a chat is small: it finds the server and loads the page of the viewer into a frame.
         Assert.Contains($":{_show.Server.Port}/{_show.Server.Code}/", page);
-        Assert.Contains("aspect-ratio: 400 / 200", page);
+        Assert.Contains("100vw * 200 / 400", page);
+        Assert.Contains("<iframe", page);
         Assert.DoesNotContain("__", page);
-        Assert.Equal(page, Text(Get("")));
+        Assert.True(page.Length < 3000, $"{page.Length}");
+        var viewer = Text(Get(""));
+        Assert.Contains("aspect-ratio: 400 / 200", viewer);
+        Assert.Contains("id=\"next\"", viewer);
+        Assert.DoesNotContain("__", viewer);
     }
 
     [Fact]

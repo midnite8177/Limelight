@@ -157,8 +157,8 @@ public sealed class Show : IDisposable
     /// <summary>The answers of the viewer until now.</summary>
     public IReadOnlyList<ShowAnswer> Answers => _answers;
 
-    /// <summary>The page of the viewer as one HTML document, for a chat that shows HTML.</summary>
-    public string Page => Server.ViewerPage(_session.Timeline.Width, _session.Timeline.Height);
+    /// <summary>A small page for a chat that shows HTML. It loads the page of the viewer from the server into a frame.</summary>
+    public string Page => Server.ShellPage();
 
     /// <summary>Writes the line that tells the reader where the page is.</summary>
     /// <param name="pagePath">The file with the page, or null.</param>

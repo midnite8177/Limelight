@@ -670,8 +670,8 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
 {"event":"done","answers":[{"scene":"question","line":12,"key":"b","goes":"details"}],"state":{}}
 ```
 
-- The command writes the page to `talk.show.html`, or to the file of `--page`. A chat that shows HTML can show that file. A browser can open the address of the `ready` line.
-- The page looks for the computer at its own host and at each address of the computer, thus the same page works on that computer and on a phone on the same network.
+- The command writes a small page to `talk.show.html`, or to the file of `--page`. A chat that shows HTML can show that file. The small page looks for the computer at its own host and at each address of the computer, and it loads the page of the viewer from the server into a frame. Thus the same file works on that computer and on a phone on the same network.
+- A browser can open the address of the `ready` line. It gets the page of the viewer directly.
 - A choice mark is a question that selects the scene that follows: `s.choice({ a: "scene a", b: "scene b" })`. Show the meaning of each key in the scene.
 - `s.ask(name, options)` is a question with a value as its answer. The page shows the controls below the picture, and the `answer` line has the name and the value:
   - `s.ask("parts", { prompt: "Which parts?", options: ["Rows", "Grid", "Table"], many: true })` gives a list of options. With no `many`, the viewer selects one option.
@@ -683,7 +683,7 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
 - `limelight events <address> --after <count>` waits for the next event of the viewer and prints it, with `{"next": <count>}` as its last line. A program runs it again with that count after each change of the script. The address is the `url` of the `ready` line.
 - The command ends when the viewer pushes Done, or after `--timeout` minutes (30 by default) with a `timeout` line.
 - The playback starts when the first page asks for it. The page gets the picture as a stream of JPEG pictures, at 30 pictures each second at most. It has no sound.
-- Each address has a random code. A page from a different address can use the server, because a page in a chat has its own address, thus the code is the only key. Do not give the address to other persons.
+- Each address has a random code. A page from a different address can use the server, because a chat shows a page in a frame with no origin, thus the code is the only key. Do not give the address to other persons.
 
 ## A thumbnail
 

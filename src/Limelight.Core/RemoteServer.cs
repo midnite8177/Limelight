@@ -286,6 +286,9 @@ public sealed class RemoteServer : IDisposable
                     return;
                 }
                 var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0], first[1].Contains('?') ? first[1][(first[1].IndexOf('?') + 1)..] : "") : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
+                // A chat shows its pages in a frame with no origin, and a frame inside that frame has no origin
+                // also. Thus each request of the page of a viewer is a request from a different address for the
+                // browser, and the server must permit it. The code in the address is the key.
                 var open = _viewer ? "Access-Control-Allow-Origin: *\r\n" : "";
                 var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\n{open}Connection: close\r\n\r\n";
                 stream.Write(Encoding.ASCII.GetBytes(head));
@@ -308,7 +311,7 @@ public sealed class RemoteServer : IDisposable
     private void Stream(NetworkStream stream)
     {
         Used = true;
-        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary={Boundary}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"));
+        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary={Boundary}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"));
         var sent = -1;
         var last = _clock.Elapsed;
         while (!_closed)
@@ -355,6 +358,8 @@ public sealed class RemoteServer : IDisposable
                 return ("200 OK", "application/json", Encoding.UTF8.GetBytes(Events(
                     int.TryParse(Query(query, "after"), out var after) ? after : 0,
                     double.TryParse(Query(query, "wait"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wait) ? wait : 0)));
+            case ("GET", "ping") when _viewer:
+                return ("200 OK", "text/plain", "limelight"u8.ToArray());
             case ("POST", "done") when _viewer:
                 _commands.Enqueue(new RemoteCommand(parts[1]));
                 return ("200 OK", "text/plain", "ok"u8.ToArray());
@@ -386,11 +391,64 @@ public sealed class RemoteServer : IDisposable
     /// </summary>
     /// <param name="width">The width of the frame, for the shape of the picture.</param>
     /// <param name="height">The height of the frame.</param>
-    public string ViewerPage(int width, int height) => ViewerTemplate
+    public string ViewerPage(int width, int height) => ViewerTemplate.Replace("__SHAPE__", $"{width} / {height}");
+
+    /// <summary>
+    /// A small page for a chat that shows HTML. It has no address of its own there, thus it tries its own host and
+    /// each address of this computer, and it loads the page of the viewer from the first that answers, into a
+    /// frame. It gives that page the colors of the chat, and it gets the height of the frame from that page.
+    /// </summary>
+    public string ShellPage() => ShellTemplate
         .Replace("__HOSTS__", JsonSerializer.Serialize(Hosts()))
         .Replace("__PORT__", Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
         .Replace("__CODE__", _code)
-        .Replace("__SHAPE__", $"{width} / {height}");
+        .Replace("__WIDTH__", Shape.Width.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .Replace("__HEIGHT__", Shape.Height.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    private const string ShellTemplate = """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          /* The first height has space for the controls below the picture. The page in the frame then gives its height. */
+          #limelight { width: 100%; border: 0; display: block; height: calc(100vw * __HEIGHT__ / __WIDTH__ + 300px); }
+          #lost { font: 13px var(--font-sans, system-ui, sans-serif); color: var(--muted-foreground, #8b97a8); }
+        </style>
+        </head>
+        <body>
+        <div id="lost">Looking for Limelight on the computer...</div>
+        <iframe id="limelight" title="Limelight"></iframe>
+        <script>
+        const frame = document.getElementById("limelight"), lost = document.getElementById("lost");
+        const hosts = [...new Set([location.hostname, ...__HOSTS__, "127.0.0.1"].filter(Boolean))];
+        function reach(host) {
+          const address = "http://" + host + ":__PORT__/__CODE__/";
+          const stop = new AbortController();
+          setTimeout(() => stop.abort(), 4000);
+          return fetch(address + "ping", { signal: stop.signal }).then(r => { if (!r.ok) throw new Error(); return address; });
+        }
+        // The page of the viewer gets the colors and the font of the chat in its address.
+        const style = getComputedStyle(document.documentElement);
+        const theme = {};
+        for (const name of ["foreground", "background", "muted-foreground", "border", "secondary", "secondary-foreground", "font-sans"]) {
+          const value = style.getPropertyValue("--" + name).trim();
+          if (value) theme[name] = value;
+        }
+        addEventListener("message", event => {
+          if (event.source === frame.contentWindow && event.data && event.data.limelightHeight > 0) {
+            frame.style.height = Math.ceil(event.data.limelightHeight) + "px";
+          }
+        });
+        Promise.any(hosts.map(reach)).then(address => {
+          lost.style.display = "none";
+          frame.src = address + "?theme=" + encodeURIComponent(JSON.stringify(theme));
+        }).catch(() => { lost.textContent = "This page cannot find Limelight on the computer."; });
+        </script>
+        </body>
+        </html>
+        """;
 
     private const string ViewerTemplate = """
         <!doctype html>
@@ -400,6 +458,7 @@ public sealed class RemoteServer : IDisposable
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Limelight</title>
         <style>
+          html, body { margin: 0; background: transparent; }
           #ll, #ll * { box-sizing: border-box; }
           #ll { font: 14px var(--font-sans, -apple-system, system-ui, sans-serif); color: var(--foreground, #e8eefc); }
           #ll img { width: 100%; aspect-ratio: __SHAPE__; border-radius: 8px; background: #000; display: block; cursor: pointer; }
@@ -434,17 +493,21 @@ public sealed class RemoteServer : IDisposable
         </div>
         <script>
         const $ = id => document.getElementById(id);
-        const hosts = [...new Set([location.hostname, ...__HOSTS__, "127.0.0.1"].filter(Boolean))];
-        let base = null, frame = -1, closed = false, lost = 0, stream = 0;
+        // The server sends this page, thus each address is relative to the address of the page.
+        const base = location.pathname.replace(/[^/]*$/, "");
+        let frame = -1, closed = false, lost = 0, stream = 0, tall = 0;
+        // A page that shows this page in a frame gives its colors, and gets the height of the content.
+        try {
+          const theme = JSON.parse(new URLSearchParams(location.search).get("theme") || "{}");
+          for (const name in theme) if (/^[a-z-]+$/.test(name)) document.documentElement.style.setProperty("--" + name, String(theme[name]));
+        } catch {}
+        function size() {
+          const height = document.documentElement.scrollHeight;
+          if (height !== tall && parent !== window) { tall = height; parent.postMessage({ limelightHeight: height }, "*"); }
+        }
         // The picture is a stream. If the browser cannot show it, the page asks for each picture.
         $("frame").onerror = () => { if (stream === 1) stream = 2; };
-        const send = path => base && fetch(base + path, { method: "POST" }).catch(() => {});
-        function reach(host) {
-          const address = "http://" + host + ":__PORT__/__CODE__/";
-          const stop = new AbortController();
-          setTimeout(() => stop.abort(), 4000);
-          return fetch(address + "state", { signal: stop.signal }).then(r => { if (!r.ok) throw new Error(); return address; });
-        }
+        const send = path => fetch(base + path, { method: "POST" }).catch(() => {});
         let asked = "", value = null, sent = 0;
         // Shows the controls of a question: a button for each option or each number, or a field for a text.
         function ask(question) {
@@ -504,7 +567,6 @@ public sealed class RemoteServer : IDisposable
         async function update() {
           if (closed) return;
           try {
-            if (!base) base = await Promise.any(hosts.map(reach));
             const state = await (await fetch(base + "state")).json();
             lost = 0;
             if (stream === 0) { stream = 1; $("frame").src = base + "stream"; }
@@ -536,8 +598,9 @@ public sealed class RemoteServer : IDisposable
               }));
             }
           } catch {
-            if (++lost > 4) $("status").textContent = base ? "The presentation does not answer." : "This page cannot find Limelight on the computer.";
+            if (++lost > 4) $("status").textContent = "The presentation does not answer.";
           }
+          size();
         }
         setInterval(update, 150);
         update();
