@@ -1740,14 +1740,18 @@ public sealed class SceneRecorder
             : [];
         var scale = (int)ScriptHost.Number(options, "scale", 0);
         var text = ScriptHost.Flag(options, "text", false);
-        if ((list.Length > 0 ? 1 : 0) + (scale != 0 ? 1 : 0) + (text ? 1 : 0) != 1)
-            throw new ScriptException("ask() needs one kind of answer: options: [\"Rows\", \"Grid\"], scale: 5, or text: true.");
+        var html = ScriptHost.Text(options, "html", "").Trim();
+        if ((list.Length > 0 ? 1 : 0) + (scale != 0 ? 1 : 0) + (text ? 1 : 0) + (html.Length > 0 ? 1 : 0) != 1)
+            throw new ScriptException("ask() needs one kind of answer: options: [\"Rows\", \"Grid\"], scale: 5, text: true, or html: \"<input name=...>\".");
+        if (html.Length > 20000) throw new ScriptException("The html of ask() must be 20000 characters or less.");
+        if (html.Length > 0 && !html.Contains("name=", StringComparison.OrdinalIgnoreCase))
+            throw new ScriptException("The html of ask() needs a control with a name, such as <input name=\"days\" type=\"number\">. The answer has the value of each control with a name.");
         if (list.Length is 1 or > 8 || list.Any(o => o.Length == 0) || list.Distinct().Count() != list.Length)
             throw new ScriptException("The options of ask() must be 2 to 8 different texts.");
         if (scale is not 0 and (< 2 or > 10)) throw new ScriptException("The scale of ask() must be from 2 to 10.");
         var many = ScriptHost.Flag(options, "many", false);
         if (many && list.Length == 0) throw new ScriptException("The many option of ask() is only for a question with options.");
-        _recorder.AddQuestion(new Question(name, Cursor, ScriptHost.Text(options, "prompt", "").Trim(), list, many, scale, _recorder.Location().Line));
+        _recorder.AddQuestion(new Question(name, Cursor, ScriptHost.Text(options, "prompt", "").Trim(), list, many, scale, _recorder.Location().Line, html));
         WaitForInput();
     }
 

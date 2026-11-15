@@ -139,7 +139,7 @@ public sealed class RemoteServer : IDisposable
             ended,
             pending,
             added = added is { } scenes ? new { count = scenes.Count, first = scenes.First } : null,
-            question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale },
+            question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale, html = question.Html.Length > 0 ? question.Html : null },
             frame = _version,
         });
     }
@@ -478,6 +478,14 @@ public sealed class RemoteServer : IDisposable
           #ll #ask button.on { background: #ffb000; color: #1a1200; border-color: #ffb000; }
           #ll #ask textarea { width: 100%; min-height: 70px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 8px; font: inherit; background: var(--background, #0e1116); color: inherit; }
           #ll #send { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
+          #ll #form { width: 100%; display: grid; gap: 10px; }
+          #ll #form label { display: grid; gap: 4px; }
+          #ll #form label:has(input[type=checkbox]), #ll #form label:has(input[type=radio]) { display: flex; gap: 8px; align-items: center; }
+          #ll #form input:not([type=checkbox]):not([type=radio]):not([type=range]), #ll #form select, #ll #form textarea { width: 100%; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 8px; font: inherit; background: var(--background, #0e1116); color: inherit; }
+          #ll #form input[type=range] { width: 100%; }
+          #ll #form input[type=checkbox], #ll #form input[type=radio] { width: 20px; height: 20px; }
+          #ll #form output { font-weight: 600; }
+          #ll #form fieldset { border: 1px solid var(--border, #3a4660); border-radius: 8px; display: grid; gap: 6px; }
           #ll #words { flex: 1; min-width: 120px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 9px 10px; font: inherit; background: var(--background, #0e1116); color: inherit; }
         </style>
         </head>
@@ -517,7 +525,27 @@ public sealed class RemoteServer : IDisposable
           $("prompt").textContent = question.prompt;
           $("prompt").style.display = question.prompt ? "block" : "none";
           value = question.many ? [] : null;
-          $("send").disabled = question.kind !== "text";
+          $("send").disabled = question.kind !== "text" && question.kind !== "html";
+          if (question.kind === "html") {
+            // The form of the script. A script and an event attribute in it have no effect.
+            const form = document.createElement("form");
+            form.id = "form";
+            form.onsubmit = event => event.preventDefault();
+            form.innerHTML = question.html;
+            for (const bad of form.querySelectorAll("script, iframe, object, embed, link, style")) bad.remove();
+            for (const element of form.querySelectorAll("*"))
+              for (const attribute of [...element.attributes])
+                if (/^on/i.test(attribute.name) || /^\s*javascript:/i.test(attribute.value)) element.removeAttribute(attribute.name);
+            // A range shows its number, because a person cannot read the number from the place of the handle.
+            for (const range of form.querySelectorAll("input[type=range]")) {
+              const number = document.createElement("output");
+              number.textContent = range.value;
+              range.addEventListener("input", () => { number.textContent = range.value; });
+              range.after(number);
+            }
+            $("controls").replaceChildren(form);
+            return;
+          }
           if (question.kind === "text") {
             const field = document.createElement("textarea");
             field.maxLength = 500;
@@ -543,7 +571,37 @@ public sealed class RemoteServer : IDisposable
             return button;
           }));
         }
-        $("send").onclick = () => { send("answer?v=" + encodeURIComponent(JSON.stringify(value))); $("send").disabled = true; };
+        // The value of each control of a form that has a name.
+        function values(form) {
+          const result = {};
+          for (const control of form.querySelectorAll("[name]")) {
+            const name = control.name;
+            if (!name || control.disabled) continue;
+            if (control.type === "checkbox") {
+              const group = form.querySelectorAll('input[type=checkbox][name="' + CSS.escape(name) + '"]');
+              if (group.length > 1) result[name] = [...group].filter(box => box.checked).map(box => box.value);
+              else result[name] = control.checked;
+            } else if (control.type === "radio") {
+              if (control.checked) result[name] = control.value; else if (!(name in result)) result[name] = "";
+            } else if (control.tagName === "SELECT" && control.multiple) {
+              result[name] = [...control.selectedOptions].map(option => option.value);
+            } else if (control.type === "number" || control.type === "range") {
+              result[name] = control.value === "" ? null : Number(control.value);
+            } else if (control.tagName !== "BUTTON" && control.tagName !== "OUTPUT" && control.tagName !== "FIELDSET") {
+              result[name] = String(control.value).slice(0, 500);
+            }
+          }
+          return result;
+        }
+        $("send").onclick = () => {
+          const form = document.getElementById("form");
+          if (form && $("ask").contains(form)) {
+            if (!form.reportValidity()) return;
+            value = values(form);
+          }
+          send("answer?v=" + encodeURIComponent(JSON.stringify(value)));
+          $("send").disabled = true;
+        };
         $("back").onclick = () => send("back");
         $("next").onclick = () => send("next");
         $("frame").onclick = () => { if (!asked) send("next"); };

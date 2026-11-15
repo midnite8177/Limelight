@@ -37,6 +37,8 @@ public class ShowQuestionTests : IDisposable
     private JsonElement State() =>
         JsonDocument.Parse(_client.GetStringAsync(_show.Server.LocalUrl + "state").GetAwaiter().GetResult()).RootElement;
 
+    private string TextOf(string address) => _client.GetStringAsync(address).GetAwaiter().GetResult();
+
     private HttpStatusCode PostTo(string address) => _client.PostAsync(address, null).GetAwaiter().GetResult().StatusCode;
 
     private HttpStatusCode Post(string path) => PostTo(_show.Server.LocalUrl + path);
@@ -182,5 +184,71 @@ public class ShowQuestionTests : IDisposable
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    private const string Form = """<label>Days <input name="days" type="number" min="1" max="30" required></label><label><input type="checkbox" name="tests"> With tests</label>""";
+
+    private Show Formed(StringWriter output) => new(ScriptHost.Record(
+        $$"""
+        presentation({ width: 400, height: 200, fps: 10 });
+        scene("plan", s => { s.wait(0.5); s.ask("plan", { prompt: "The plan", html: `{{Form}}` }); s.wait(0.5); });
+        """), output, port: 0);
+
+    [Fact]
+    public void A_question_with_a_form_gives_the_page_the_html_of_the_script()
+    {
+        using var show = Formed(new StringWriter());
+        for (var i = 0; i < 10; i++) show.Step(0.1);
+
+        var question = JsonDocument.Parse(TextOf(show.Server.LocalUrl + "state")).RootElement.GetProperty("question");
+
+        Assert.Equal(("plan", "html", Form), (question.GetProperty("name").GetString(), question.GetProperty("kind").GetString(), question.GetProperty("html").GetString()));
+        Assert.Equal("html", show.Question?.Kind);
+    }
+
+    [Fact]
+    public void The_answer_to_a_form_is_an_object_with_the_value_of_each_control()
+    {
+        var output = new StringWriter();
+        using var show = Formed(output);
+        for (var i = 0; i < 10; i++) show.Step(0.1);
+
+        Assert.Equal(HttpStatusCode.OK, PostTo(show.Server.LocalUrl + "answer?v=" + Uri.EscapeDataString("""{"days":12,"tests":true,"parts":["a","b"],"note":"Soon","empty":null}""")));
+        for (var i = 0; i < 3; i++) show.Step(0.1);
+
+        var answer = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement)
+            .Single(e => e.GetProperty("event").GetString() == "answer").GetProperty("value");
+        Assert.Equal(12, answer.GetProperty("days").GetDouble());
+        Assert.True(answer.GetProperty("tests").GetBoolean());
+        Assert.Equal(["a", "b"], answer.GetProperty("parts").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal("Soon", answer.GetProperty("note").GetString());
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("empty").ValueKind);
+        Assert.Null(show.Question);
+    }
+
+    [Theory]
+    [InlineData("\"12\"")]
+    [InlineData("{}")]
+    [InlineData("""{"days":{"deep":1}}""")]
+    [InlineData("""{"parts":[1,2]}""")]
+    public void An_answer_to_a_form_that_is_not_an_object_of_simple_values_is_not_an_answer(string json)
+    {
+        using var show = Formed(new StringWriter());
+        for (var i = 0; i < 10; i++) show.Step(0.1);
+
+        Assert.Equal(HttpStatusCode.OK, PostTo(show.Server.LocalUrl + "answer?v=" + Uri.EscapeDataString(json)));
+        for (var i = 0; i < 3; i++) show.Step(0.1);
+
+        Assert.Empty(show.Answers);
+    }
+
+    [Theory]
+    [InlineData("""s.ask("a", { html: "<b>No control</b>" });""", "name")]
+    [InlineData("""s.ask("a", { html: "<input name='x'>", text: true });""", "one kind")]
+    public void A_form_with_no_control_that_has_a_name_and_a_form_with_a_second_kind_are_errors(string call, string message)
+    {
+        var error = Assert.Throws<ScriptException>(() => ScriptHost.Record($"scene('s', s => {{ {call} s.wait(1); }});"));
+
+        Assert.Contains(message, error.Message);
     }
 }

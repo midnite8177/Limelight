@@ -85,7 +85,7 @@ public sealed record Note(string Text, double Start, double End, bool AfterWait 
 
 /// <summary>
 /// A question to the viewer of a presentation that plays for one person. The playback waits at its time, as at a
-/// hold mark. A question has one kind: a list of options, a scale of numbers, or a short text.
+/// hold mark. A question has one kind: a list of options, a scale of numbers, a short text, or a form in HTML.
 /// </summary>
 /// <param name="Name">The name of the question, which the answer has.</param>
 /// <param name="Time">The time of the hold mark of the question.</param>
@@ -94,10 +94,11 @@ public sealed record Note(string Text, double Start, double End, bool AfterWait 
 /// <param name="Many">True if the viewer can select more than one option.</param>
 /// <param name="Scale">The largest number of a scale that starts at 1, or zero.</param>
 /// <param name="Line">The line of the script that made the question, or zero.</param>
-public sealed record Question(string Name, double Time, string Prompt, IReadOnlyList<string> Options, bool Many = false, int Scale = 0, int Line = 0)
+/// <param name="Html">The HTML of a form that the script made for the question, or an empty text.</param>
+public sealed record Question(string Name, double Time, string Prompt, IReadOnlyList<string> Options, bool Many = false, int Scale = 0, int Line = 0, string Html = "")
 {
-    /// <summary>The kind of the answer: options, scale or text.</summary>
-    public string Kind => Options.Count > 0 ? "options" : Scale > 0 ? "scale" : "text";
+    /// <summary>The kind of the answer: options, scale, text, or html for a form of the script.</summary>
+    public string Kind => Html.Length > 0 ? "html" : Options.Count > 0 ? "options" : Scale > 0 ? "scale" : "text";
 }
 
 /// <summary>A shadow below a node: its offset and its blur in pixels, its color, and its opacity from 0 to 1.</summary>

@@ -57,6 +57,26 @@ public sealed class Show : IDisposable
                 return question.Options.Contains(value.GetString()!) ? value.GetString() : null;
             case "scale" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number):
                 return number >= 1 && number <= question.Scale ? number : null;
+            case "html" when value.ValueKind == JsonValueKind.Object:
+                // The value of each control of the form: a text, a number, true or false, a list of texts, or
+                // nothing for a number field with no number.
+                var fields = new Dictionary<string, object?>();
+                foreach (var field in value.EnumerateObject())
+                {
+                    if (field.Name.Length > 60) return null;
+                    switch (field.Value.ValueKind)
+                    {
+                        case JsonValueKind.String: fields[field.Name] = field.Value.GetString(); break;
+                        case JsonValueKind.Number: fields[field.Name] = field.Value.GetDouble(); break;
+                        case JsonValueKind.True or JsonValueKind.False: fields[field.Name] = field.Value.GetBoolean(); break;
+                        case JsonValueKind.Null: fields[field.Name] = null; break;
+                        case JsonValueKind.Array when field.Value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String):
+                            fields[field.Name] = field.Value.EnumerateArray().Select(item => item.GetString()!).ToArray();
+                            break;
+                        default: return null;
+                    }
+                }
+                return fields.Count > 0 ? fields : null;
             case "text" when value.ValueKind == JsonValueKind.String:
                 var text = value.GetString()!.Trim();
                 return text.Length > 500 ? text[..500] : text;
