@@ -62,6 +62,18 @@ public class McpServerTests : IDisposable
     }
 
     [Fact]
+    public void The_list_of_tools_and_the_instructions_are_small_for_the_context_of_an_llm()
+    {
+        var answers = Send(
+            new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18" } },
+            new { jsonrpc = "2.0", id = 2, method = "tools/list" });
+
+        // A client gives this text to the LLM in each session, also in a session that does not use Limelight.
+        Assert.True(answers[2].GetProperty("result").GetProperty("tools").GetRawText().Length < 4600);
+        Assert.True(answers[1].GetProperty("result").GetProperty("instructions").GetString()!.Length < 320);
+    }
+
+    [Fact]
     public void The_review_tool_gives_the_report_and_a_picture()
     {
         var content = Send(Call(1, "review", new { script = Script() }))[1].GetProperty("result").GetProperty("content").EnumerateArray().ToArray();
