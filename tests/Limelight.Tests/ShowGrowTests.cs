@@ -143,6 +143,52 @@ public class ShowGrowTests : IDisposable
     }
 
     [Fact]
+    public void The_page_offers_new_scenes_to_a_viewer_who_waits_and_a_command_goes_to_the_first_of_them()
+    {
+        // The viewer waits at a question in the last scene. The new scenes are before that scene, thus the
+        // viewer comes back to the question after them.
+        const string ask = """scene("ask", s => { s.wait(1); s.ask("next", { options: ["a", "b"] }); s.wait(1); });""" + "\n";
+        _script = Head + One + ask;
+        var show = Start();
+        Play(show);
+        Post("next");
+        Play(show);
+        Assert.Equal("next", show.Question?.Name);
+        Assert.Null(show.Added);
+
+        _script = Head + One + Two + Three + ask;
+        Assert.True(show.Reload());
+        Play(show, 0.2);
+
+        Assert.Equal((2, 1), show.Added);
+        Assert.Equal("next", show.Question?.Name);
+        var added = JsonDocument.Parse(Get("state")).RootElement.GetProperty("added");
+        Assert.Equal((2, 1), (added.GetProperty("count").GetInt32(), added.GetProperty("first").GetInt32()));
+        Assert.Equal(["two", "three"], Events("reloaded")[0].GetProperty("added").EnumerateArray().Select(s => s.GetString()));
+
+        Post("scene/1");
+        Play(show, 0.3);
+
+        Assert.Null(show.Added);
+        Assert.Null(show.Question);
+        Assert.Equal("two", Events("scene")[^1].GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(Get("state")).RootElement.GetProperty("added").ValueKind);
+    }
+
+    [Fact]
+    public void A_viewer_who_goes_into_the_new_scene_by_the_playback_gets_no_offer()
+    {
+        var show = Start();
+        Play(show);
+        Assert.True(show.Pending);
+
+        _script = Head + One + Two;
+        Assert.True(show.Reload());
+
+        Assert.Null(show.Added);
+    }
+
+    [Fact]
     public void A_script_with_an_error_gives_an_error_line_and_the_presentation_does_not_change()
     {
         var show = Start();

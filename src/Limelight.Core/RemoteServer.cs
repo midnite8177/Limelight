@@ -119,7 +119,8 @@ public sealed class RemoteServer : IDisposable
     /// <param name="ended">True if the playback is at the end of the presentation.</param>
     /// <param name="question">The question that the playback waits at, or null.</param>
     /// <param name="pending">True if the playback is at the end and the script told that more scenes come.</param>
-    public void Publish(RemoteState state, bool ended = false, Question? question = null, bool pending = false)
+    /// <param name="added">The count of the new scenes that the page offers to the viewer, and the index of the first of them, or null.</param>
+    public void Publish(RemoteState state, bool ended = false, Question? question = null, bool pending = false, (int Count, int First)? added = null)
     {
         var presenter = state.Presenter;
         _state = JsonSerializer.Serialize(new
@@ -137,6 +138,7 @@ public sealed class RemoteServer : IDisposable
             choices = state.Choices,
             ended,
             pending,
+            added = added is { } scenes ? new { count = scenes.Count, first = scenes.First } : null,
             question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale },
             frame = _version,
         });
@@ -406,7 +408,12 @@ public sealed class RemoteServer : IDisposable
           #ll button:disabled { opacity: 0.4; cursor: default; }
           #ll #next, #ll #done.end { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
           #ll #choices button { background: #ffb000; color: #1a1200; border-color: #ffb000; }
-          #ll #status { color: var(--muted-foreground, #8b97a8); font-size: 12.5px; margin-left: auto; }
+          #ll #status { margin-top: 8px; font-size: 13.5px; }
+          #ll #notice { display: none; margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #b7f04a; color: #10160a; font-weight: 600; align-items: center; gap: 10px; }
+          #ll #notice.busy { background: var(--secondary, #1c2433); color: var(--secondary-foreground, #e8eefc); border: 1px solid var(--border, #3a4660); }
+          #ll #notice button { margin-left: auto; background: #10160a; color: #b7f04a; border-color: #10160a; }
+          #ll #dot { width: 9px; height: 9px; border-radius: 50%; background: #ffb000; animation: llpulse 1s ease-in-out infinite alternate; }
+          @keyframes llpulse { from { opacity: 0.25; } to { opacity: 1; } }
           #ll #ask { display: none; margin-top: 10px; padding: 12px; border: 1px solid var(--border, #3a4660); border-radius: 8px; }
           #ll #prompt { font-weight: 600; margin-bottom: 8px; }
           #ll #ask button.on { background: #ffb000; color: #1a1200; border-color: #ffb000; }
@@ -418,9 +425,11 @@ public sealed class RemoteServer : IDisposable
         <body>
         <div id="ll">
         <img id="frame" alt="The current frame of the presentation">
+        <div id="status">Looking for Limelight on the computer...</div>
+        <div id="notice"><span id="dot"></span><span id="told"></span><button id="go">Show</button></div>
         <div class="row" id="choices"></div>
         <div id="ask"><div id="prompt"></div><div class="row" id="controls"></div><div class="row"><button id="send">Send</button></div></div>
-        <div class="row"><button id="back">Back</button><button id="next">Next</button><span id="status">Looking for Limelight on the computer...</span></div>
+        <div class="row"><button id="back">Back</button><button id="next">Next</button></div>
         <div class="row"><input id="words" maxlength="500" placeholder="Ask a question about this scene"><button id="question">Ask</button><button id="done">Done</button></div>
         </div>
         <script>
@@ -436,7 +445,7 @@ public sealed class RemoteServer : IDisposable
           setTimeout(() => stop.abort(), 4000);
           return fetch(address + "state", { signal: stop.signal }).then(r => { if (!r.ok) throw new Error(); return address; });
         }
-        let asked = "", value = null;
+        let asked = "", value = null, sent = 0;
         // Shows the controls of a question: a button for each option or each number, or a field for a text.
         function ask(question) {
           asked = question ? question.name : "";
@@ -475,12 +484,15 @@ public sealed class RemoteServer : IDisposable
         $("back").onclick = () => send("back");
         $("next").onclick = () => send("next");
         $("frame").onclick = () => { if (!asked) send("next"); };
+        let first = -1;
+        $("go").onclick = () => { if (first >= 0) send("scene/" + first); };
         $("question").onclick = () => {
           const words = $("words").value.trim();
           if (!words) return;
           send("question?v=" + encodeURIComponent(JSON.stringify(words)));
           $("words").value = "";
-          $("words").placeholder = "The question is with Limelight.";
+          $("words").placeholder = "Ask a question about this scene";
+          sent = Date.now();
         };
         $("done").onclick = () => {
           send("done");
@@ -504,6 +516,16 @@ public sealed class RemoteServer : IDisposable
             $("done").className = state.ended && !state.pending ? "end" : "";
             $("status").textContent = (state.scene >= 0 ? "Scene " + (state.scene + 1) + " of " + state.scenes.length : "")
               + (keys.length > 0 || state.question ? " · select an answer" : state.pending ? " · the next scene is not ready" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
+            // The notice tells that new scenes are ready, or that the next scene or an answer is on its way.
+            if (state.added) sent = 0;
+            first = state.added ? state.added.first : -1;
+            const busy = !state.added && (state.pending || Date.now() - sent < 120000);
+            $("notice").style.display = state.added || busy ? "flex" : "none";
+            $("notice").className = busy ? "busy" : "";
+            $("dot").style.display = busy ? "block" : "none";
+            $("go").style.display = state.added ? "block" : "none";
+            $("told").textContent = state.added ? (state.added.count === 1 ? "1 new scene is ready." : state.added.count + " new scenes are ready.")
+              : state.pending ? "The next scene is not ready. Wait a moment." : "Your question is with Claude. New scenes come here.";
             if ($("choices").dataset.keys !== keys.join(",")) {
               $("choices").dataset.keys = keys.join(",");
               $("choices").replaceChildren(...keys.map(key => {

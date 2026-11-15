@@ -74,6 +74,14 @@ public sealed class Show : IDisposable
     private double _drawn = -1;
     private bool _told;
     private DateTime _seen, _written;
+
+    // The count of the scenes that the last run of the script added and the index of the first of them, while
+    // the viewer did not go to a different scene.
+    private (int Count, int First)? _added;
+    private string? _addedIn;
+
+    /// <summary>The count of the new scenes that the page offers to the viewer, and the index of the first of them. Null if there is none.</summary>
+    public (int Count, int First)? Added => _added;
     private readonly string? _script;
 
     /// <summary>The time of the last change of the script file.</summary>
@@ -118,6 +126,7 @@ public sealed class Show : IDisposable
     public bool Reload()
     {
         var waited = Pending;
+        var before = _session.Timeline.Scenes.Select(s => s.Name).ToHashSet();
         if (!_session.Extend())
         {
             Write(new { @event = "error", message = _session.Error });
@@ -129,7 +138,11 @@ public sealed class Show : IDisposable
         Server.Shape = (timeline.Width, timeline.Height);
         (_drawn, _told) = (-1, false);
         if (waited && !Ended) _session.Continue();
-        Write(new { @event = "reloaded", scenes = timeline.Scenes.Select(s => s.Name), more = timeline.More });
+        // The page offers the new scenes to a viewer who is not on the way into them.
+        var added = timeline.Scenes.Index().Where(s => !before.Contains(s.Item.Name)).ToArray();
+        _added = added.Length > 0 && !_session.Playing ? (added.Length, added[0].Index) : null;
+        _addedIn = _session.Scene?.Name;
+        Write(new { @event = "reloaded", scenes = timeline.Scenes.Select(s => s.Name), added = added.Select(s => s.Item.Name), more = timeline.More });
         return true;
     }
 
@@ -215,6 +228,8 @@ public sealed class Show : IDisposable
         }
 
         var current = _session.Timeline.Scenes.Index().FirstOrDefault(s => ReferenceEquals(s.Item, _session.Scene), (Index: -1, Item: null!)).Index;
+        // The offer of the new scenes ends when the viewer goes to a different scene.
+        if (_added is not null && _session.Scene?.Name != _addedIn) _added = null;
         if (current != _scene && current >= 0)
         {
             _scene = current;
@@ -234,7 +249,7 @@ public sealed class Show : IDisposable
         _frames.Wait = _session.Wait;
         // The server does not take each frame. The still picture is complete only after the server took it.
         if (!same) _drawn = Server.PublishFrame(_frames.Render(_session.FrameTime, _session.Drift), _session.Timeline.Width, _session.Timeline.Height) && still ? _session.FrameTime : -1;
-        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question, Pending);
+        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question, Pending, _added);
         return true;
     }
 
