@@ -119,7 +119,11 @@ public class McpServerTests : IDisposable
         }
 
         requests.WriteLine(JsonSerializer.Serialize(Call(1, "show", new { script, minutes = 1 })));
-        var show = JsonDocument.Parse(Answer(1).GetProperty("content")[0].GetProperty("text").GetString()!).RootElement;
+        var shown = Answer(1).GetProperty("content")[0].GetProperty("text").GetString()!;
+        // The page in the result is HTML that a reader can read: no character of it is a code.
+        Assert.Contains("<iframe id=\\\"limelight\\\"", shown);
+        Assert.DoesNotContain("\\u003C", shown);
+        var show = JsonDocument.Parse(shown).RootElement;
         var address = show.GetProperty("address").GetString()!;
         Assert.Contains("<iframe", show.GetProperty("html").GetString());
         Assert.Matches(@"^http://127\.0\.0\.1:\d+/[0-9a-f]{12}/$", address);

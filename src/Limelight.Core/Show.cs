@@ -23,6 +23,8 @@ public sealed class Show : IDisposable
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        // A line is for a program or an LLM, not for a web page, thus HTML and other text stay as they are.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
     /// <summary>The question that the playback waits at, or null. A question that got its answer at this wait is not open.</summary>

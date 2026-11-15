@@ -50,6 +50,8 @@ public static class McpServer
     private static double Seconds(JsonObject arguments) =>
         arguments["seconds"] is JsonValue value && value.TryGetValue<double>(out var seconds) && seconds > 0 ? Math.Min(seconds, 600) : 45;
 
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     // The show that plays, and the signal that stops it. The server process plays it on a thread of its own.
     private static Show? _show;
     private static CancellationTokenSource? _stop;
@@ -105,7 +107,8 @@ public static class McpServer
                     }
             }
         }) { IsBackground = true, Name = "Limelight show" }.Start();
-        return JsonSerializer.Serialize(new { url = show.Server.Url, address = show.Server.LocalUrl, next = 1, html = show.Page });
+        // The page is HTML for a reader that is an LLM, thus its characters stay as they are and do not become codes.
+        return JsonSerializer.Serialize(new { url = show.Server.Url, address = show.Server.LocalUrl, next = 1, html = show.Page }, Plain);
     }
 
     /// <summary>Reads requests until the input ends, and writes one line for each response.</summary>
