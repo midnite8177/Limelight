@@ -15,6 +15,7 @@ public static class Cli
         connected, its tools do the same.
 
         - Before you write a script, read the guide: the `guide` tool, or `limelight guide`.
+        - For a first script from a Markdown outline, use the `outline` tool, or `limelight outline <file.md>`.
         - To explain a change of code, an architecture or a plan with options, show a short presentation with the
           `show` tool, or `limelight show <script>`. The guide has the procedure in its section "Show a
           presentation to a person".
