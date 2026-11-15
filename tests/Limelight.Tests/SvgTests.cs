@@ -51,7 +51,7 @@ public class SvgTests : IDisposable
         var timeline = Record("s.image('mark.svg', { x: 200, y: 100, width: 180 }); s.wait(1);");
 
         var node = Assert.Single(timeline.Scenes[0].Nodes);
-        using var picture = SkiaSharp.SKBitmap.Decode(node.Source);
+        using var picture = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(node.Source));
         // The PNG has two pixels for each pixel of the node.
         Assert.Equal((360, 360), (picture.Width, picture.Height));
         Assert.Equal(180, node.Value(Node.HeightTrack, 0));

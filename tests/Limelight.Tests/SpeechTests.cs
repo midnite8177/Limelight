@@ -109,7 +109,10 @@ public class SpeechTests : IDisposable
     public void A_speech_engine_gets_the_sentence_and_the_voice()
     {
         var copy = Path.Combine(_folder, "text.txt");
-        var engine = JsonSerializer.Serialize($"printf '%s|%s' \"$LIMELIGHT_TEXT\" \"$LIMELIGHT_VOICE\" > '{copy}'; ffmpeg -v error -y -f lavfi -i sine=duration=1 {{out}}");
+        // The engine writes the sentence and the voice to a file. Windows has no printf, thus PowerShell does it there.
+        var engine = JsonSerializer.Serialize(OperatingSystem.IsWindows()
+            ? $"powershell -NoProfile -Command \"[IO.File]::WriteAllText('{copy}', $env:LIMELIGHT_TEXT + '|' + $env:LIMELIGHT_VOICE); ffmpeg -v error -y -f lavfi -i sine=duration=1 '{{out}}'\""
+            : $"printf '%s|%s' \"$LIMELIGHT_TEXT\" \"$LIMELIGHT_VOICE\" > '{copy}'; ffmpeg -v error -y -f lavfi -i sine=duration=1 {{out}}");
 
         ScriptHost.Record($"presentation({{ speech: {engine}, voice: 'Ava' }}); scene('one', s => {{ s.say(\"It's a sentence with a quote.\"); }});");
 
@@ -161,7 +164,9 @@ public class SpeechTests : IDisposable
     [Fact]
     public void The_time_of_the_speech_engine_does_not_count_for_the_time_limit_of_the_script()
     {
-        var slow = JsonSerializer.Serialize("sleep 2.7; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=0.5 {out}");
+        var slow = JsonSerializer.Serialize(OperatingSystem.IsWindows()
+            ? "powershell -NoProfile -Command \"Start-Sleep -Milliseconds 2700; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=0.5 '{out}'\""
+            : "sleep 2.7; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=0.5 {out}");
         var unique = Guid.NewGuid().ToString("N");
 
         var timeline = Record(string.Join("\n", Enumerable.Range(1, 4).Select(i => $"s.say('Sentence {i} of {unique}.');")), slow);

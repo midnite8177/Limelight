@@ -155,7 +155,7 @@ public class NoteTests : IDisposable
 
         Assert.Equal(0, Cli.Run(["frame", script, "--at", "0.5", "--presenter", "-o", image], new StringWriter(), new StringWriter()));
 
-        using var bitmap = SKBitmap.Decode(image);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(image));
         Assert.Equal((PresenterView.Width, PresenterView.Height), (bitmap.Width, bitmap.Height));
     }
 }

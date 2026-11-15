@@ -91,7 +91,7 @@ public class ScriptDiffTests : IDisposable
 
         Assert.Contains("Scene \"two\" (line 3): changed.", output.ToString());
         Assert.Contains("1 of 3 scenes changed. The duration is 3 s.", output.ToString());
-        using var bitmap = SkiaSharp.SKBitmap.Decode(image);
+        using var bitmap = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(image));
         Assert.Equal(1316, bitmap.Width);
     }
 

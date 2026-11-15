@@ -108,7 +108,7 @@ public class SceneOverviewTests
             Assert.Equal(0, Cli.Run(["frame", script, "--overview", "-o", image], output, new StringWriter()));
 
             Assert.Contains("the overview of 2 scenes", output.ToString());
-            using var bitmap = SkiaSharp.SKBitmap.Decode(image);
+            using var bitmap = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(image));
             Assert.Equal((400, 200), (bitmap.Width, bitmap.Height));
         }
         finally

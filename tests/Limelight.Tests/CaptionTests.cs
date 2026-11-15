@@ -190,7 +190,7 @@ public class CaptionTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
         Assert.DoesNotContain("subtitle", Run("ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", video));
         var frame = Path.Combine(_folder, "frame.png");
         Run("ffmpeg", "-v", "error", "-ss", "0.5", "-i", video, "-frames:v", "1", frame);
-        using var bitmap = SkiaSharp.SKBitmap.Decode(frame);
+        using var bitmap = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(frame));
         var white = 0;
         for (var y = 150; y < 200; y++)
             for (var x = 0; x < 400; x++)

@@ -13,8 +13,10 @@ public class LanguageTests : IDisposable
     private string Log => Path.Combine(_folder, "voices.txt");
 
     /// <summary>A speech engine for tests: a tone whose length is the number of characters of the sentence, and the voice in a log.</summary>
-    private string Engine => JsonSerializer.Serialize(
-        $"echo \"$LIMELIGHT_VOICE\" >> '{Log}'; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=$(printf '%s' \"$LIMELIGHT_TEXT\" | wc -c | awk '{{print $1/10}}') {{out}}");
+    private string Engine => JsonSerializer.Serialize(OperatingSystem.IsWindows()
+        // Windows has no wc and no awk, thus PowerShell counts the bytes of the sentence there.
+        ? $"powershell -NoProfile -Command \"Add-Content -LiteralPath '{Log}' -Value $env:LIMELIGHT_VOICE; $seconds = [Text.Encoding]::UTF8.GetByteCount($env:LIMELIGHT_TEXT) / 10; ffmpeg -v error -y -f lavfi -i ('sine=frequency=300:duration=' + $seconds.ToString([Globalization.CultureInfo]::InvariantCulture)) '{{out}}'\""
+        : $"echo \"$LIMELIGHT_VOICE\" >> '{Log}'; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=$(printf '%s' \"$LIMELIGHT_TEXT\" | wc -c | awk '{{print $1/10}}') {{out}}");
 
     private string Deck(string settings = "") => $$"""
         presentation({ width: 400, height: 200, fps: 10, languages: ["en", "de"], speech: {{Engine}}{{settings}} });

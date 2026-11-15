@@ -247,7 +247,7 @@ public class ThumbnailTests : IDisposable
         var error = new StringWriter();
 
         Assert.Equal(0, Cli.Run(["thumbnail", script, "-o", picture], new StringWriter(), new StringWriter()));
-        using (var read = SkiaSharp.SKBitmap.Decode(picture)) Assert.Equal((1280, 640), (read.Width, read.Height));
+        using (var read = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(picture))) Assert.Equal((1280, 640), (read.Width, read.Height));
 
         File.WriteAllText(script, Deck(""));
         Assert.Equal(1, Cli.Run(["thumbnail", script], new StringWriter(), error));
@@ -264,7 +264,7 @@ public class ThumbnailTests : IDisposable
         Assert.Equal(0, Cli.Run(["render", script], output, new StringWriter()));
 
         Assert.Contains("deck.png: the thumbnail.", output.ToString());
-        using (var picture = SkiaSharp.SKBitmap.Decode(Path.Combine(_folder, "deck.png")))
+        using (var picture = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(Path.Combine(_folder, "deck.png"))))
             Assert.Equal((255, 0, 0), (picture.GetPixel(640, 320).Red, picture.GetPixel(640, 320).Green, picture.GetPixel(640, 320).Blue));
 
         using var probe = JsonDocument.Parse(Probe($"-v error -show_entries stream=codec_name,codec_type:stream_disposition=attached_pic:format_tags=comment -show_chapters -of json \"{video}\""));
@@ -389,7 +389,7 @@ public class ThumbnailTests : IDisposable
 
         ContactSheet.Write(timeline, [0.0], sheet, cellWidth: 200, thumbnail: true);
 
-        using var picture = SkiaSharp.SKBitmap.Decode(sheet);
+        using var picture = SkiaSharp.SKBitmap.Decode(File.ReadAllBytes(sheet));
         // The first cell is the red thumbnail, and the cell at its right is the blue first scene.
         Assert.Equal(new SkiaSharp.SKColor(255, 0, 0), picture.GetPixel(108, 58));
         Assert.Equal(new SkiaSharp.SKColor(0, 0, 255), picture.GetPixel(316, 58));

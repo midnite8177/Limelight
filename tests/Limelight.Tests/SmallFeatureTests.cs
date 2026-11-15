@@ -55,7 +55,7 @@ public class SmallFeatureTests(MediaFolder media) : IClassFixture<MediaFolder>, 
 
         Assert.Equal(0, Cli.Run(["sheet", Script(Header + "scene('one', s => { s.wait(6); });"), "--count", "12", "-o", image, .. options], new StringWriter(), new StringWriter()));
 
-        using var bitmap = SKBitmap.Decode(image);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(image));
         var cell = options.Contains("--cell") ? int.Parse(options[^1]) : 480;
         Assert.Equal(width, bitmap.Width);
         Assert.Equal(8 + rows * (cell / 2 + 28 + 8), bitmap.Height);
@@ -110,7 +110,7 @@ public class SmallFeatureTests(MediaFolder media) : IClassFixture<MediaFolder>, 
         var start = new ProcessStartInfo("ffmpeg") { UseShellExecute = false };
         foreach (var argument in (string[])["-v", "error", "-i", video, "-frames:v", "1", frame]) start.ArgumentList.Add(argument);
         using (var process = Process.Start(start)!) process.WaitForExit();
-        using var bitmap = SKBitmap.Decode(frame);
+        using var bitmap = SKBitmap.Decode(File.ReadAllBytes(frame));
         Assert.True(bitmap.GetPixel(50, 50).Red < 40);
         Assert.True(bitmap.GetPixel(150, 50).Blue > 200);
     }
@@ -122,10 +122,10 @@ public class SmallFeatureTests(MediaFolder media) : IClassFixture<MediaFolder>, 
         var image = Path.Combine(_folder, "frame.png");
 
         Cli.Run(["frame", script, "--at", "0", "-o", image], new StringWriter(), new StringWriter());
-        using (var bitmap = SKBitmap.Decode(image)) Assert.True(bitmap.GetPixel(50, 50).Red < 40);
+        using (var bitmap = SKBitmap.Decode(File.ReadAllBytes(image))) Assert.True(bitmap.GetPixel(50, 50).Red < 40);
 
         Cli.Run(["frame", script, "--at", "0", "--live", "-o", image], new StringWriter(), new StringWriter());
-        using (var bitmap = SKBitmap.Decode(image)) Assert.True(bitmap.GetPixel(50, 50).Red > 200);
+        using (var bitmap = SKBitmap.Decode(File.ReadAllBytes(image))) Assert.True(bitmap.GetPixel(50, 50).Red > 200);
     }
 
     [Fact]
