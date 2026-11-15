@@ -38,8 +38,9 @@ public sealed class RemoteServer : IDisposable
     /// <summary>The first port that the server tries. If a different program uses it, the system selects a port.</summary>
     public const int DefaultPort = 8765;
 
-    private const int FrameWidth = 640;
-    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(300);
+    private readonly int _frameWidth;
+    private readonly TimeSpan _frameInterval;
+    private readonly bool _viewer;
 
     private readonly TcpListener _listener;
     private readonly string _code;
@@ -52,8 +53,16 @@ public sealed class RemoteServer : IDisposable
     private ulong _lastHash;
     private volatile bool _closed;
 
-    public RemoteServer(int port = DefaultPort)
+    /// <param name="port">The port, or zero for a port that the system selects.</param>
+    /// <param name="viewer">
+    /// True for a person who looks at the presentation in a page, with no window. The frames are then larger and
+    /// more frequent, the page is the page of a viewer, and a page from a different address can use the server,
+    /// because the page in a chat has its own address. The code in each address stays the key.
+    /// </param>
+    public RemoteServer(int port = DefaultPort, bool viewer = false)
     {
+        _viewer = viewer;
+        (_frameWidth, _frameInterval) = viewer ? (1280, TimeSpan.FromMilliseconds(90)) : (640, TimeSpan.FromMilliseconds(300));
         _code = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
         try
         {
@@ -77,11 +86,38 @@ public sealed class RemoteServer : IDisposable
     /// <summary>The address of the remote page for this computer.</summary>
     public string LocalUrl => $"http://127.0.0.1:{Port}/{_code}/";
 
+    /// <summary>The size of the frame, for the shape of the picture in the page of a viewer.</summary>
+    public (int Width, int Height) Shape { get; set; } = (16, 9);
+
+    /// <summary>The path of each address, with the code.</summary>
+    public string Code => _code;
+
+    /// <summary>Each IPv4 address and the name of this computer on a network, for a page that looks for the server.</summary>
+    public static IReadOnlyList<string> Hosts()
+    {
+        var hosts = new List<string>();
+        try
+        {
+            hosts.AddRange(NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+                .Select(a => a.Address.ToString())
+                .Where(a => !a.StartsWith("169.254.", StringComparison.Ordinal)));
+        }
+        catch (NetworkInformationException)
+        {
+            // The page then tries its own address and the address of the computer itself.
+        }
+        return hosts;
+    }
+
     /// <summary>True after a phone asked for the page or sent a command.</summary>
     public bool Used { get; private set; }
 
     /// <summary>Gives the server the state that the page shows.</summary>
-    public void Publish(RemoteState state)
+    /// <param name="ended">True if the playback is at the end of the presentation.</param>
+    public void Publish(RemoteState state, bool ended = false)
     {
         var presenter = state.Presenter;
         _state = JsonSerializer.Serialize(new
@@ -97,6 +133,7 @@ public sealed class RemoteServer : IDisposable
             target = presenter.Target,
             late = presenter.Late,
             choices = state.Choices,
+            ended,
             frame = _version,
         });
     }
@@ -107,7 +144,7 @@ public sealed class RemoteServer : IDisposable
     /// </summary>
     public void PublishFrame(ReadOnlySpan<byte> rgba, int width, int height)
     {
-        if (_clock.Elapsed - _lastFrame < FrameInterval) return;
+        if (_clock.Elapsed - _lastFrame < _frameInterval) return;
         _lastFrame = _clock.Elapsed;
         // A sum of some pixels tells if the frame changed.
         ulong hash = 14695981039346656037;
@@ -117,8 +154,9 @@ public sealed class RemoteServer : IDisposable
 
         using var full = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         rgba.CopyTo(full.GetPixelSpan());
-        using var small = full.Resize(new SKImageInfo(FrameWidth, Math.Max(1, FrameWidth * height / width)), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
-        using var data = small.Encode(SKEncodedImageFormat.Jpeg, 70);
+        var target = _viewer ? Math.Min(_frameWidth, width) : _frameWidth;
+        using var small = full.Resize(new SKImageInfo(target, Math.Max(1, target * height / width)), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        using var data = small.Encode(SKEncodedImageFormat.Jpeg, _viewer ? 82 : 70);
         _frame = data.ToArray();
         Interlocked.Increment(ref _version);
     }
@@ -205,7 +243,8 @@ public sealed class RemoteServer : IDisposable
                 }
                 var first = Encoding.ASCII.GetString(buffer, 0, length).Split("\r\n")[0].Split(' ');
                 var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0]) : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
-                var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+                var open = _viewer ? "Access-Control-Allow-Origin: *\r\n" : "";
+                var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\n{open}Connection: close\r\n\r\n";
                 stream.Write(Encoding.ASCII.GetBytes(head));
                 stream.Write(body);
             }
@@ -224,8 +263,13 @@ public sealed class RemoteServer : IDisposable
         Used = true;
         switch (method, parts.Length > 1 ? parts[1] : "")
         {
+            case ("GET", "") when _viewer:
+                return ("200 OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(ViewerPage(Shape.Width, Shape.Height)));
             case ("GET", ""):
                 return ("200 OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page));
+            case ("POST", "done") when _viewer:
+                _commands.Enqueue(new RemoteCommand(parts[1]));
+                return ("200 OK", "text/plain", "ok"u8.ToArray());
             case ("GET", "state"):
                 return ("200 OK", "application/json", Encoding.UTF8.GetBytes(_state));
             case ("GET", "frame"):
@@ -246,6 +290,98 @@ public sealed class RemoteServer : IDisposable
         _closed = true;
         _listener.Stop();
     }
+
+    /// <summary>
+    /// The page of a viewer: the picture, and the buttons for back, next, each key of a choice, and the end. The
+    /// page has no address of its own in a chat, thus it tries its own host and each address of this computer, and
+    /// it uses the first that answers. It uses the colors of the page around it, if that page gives them.
+    /// </summary>
+    /// <param name="width">The width of the frame, for the shape of the picture.</param>
+    /// <param name="height">The height of the frame.</param>
+    public string ViewerPage(int width, int height) => ViewerTemplate
+        .Replace("__HOSTS__", JsonSerializer.Serialize(Hosts()))
+        .Replace("__PORT__", Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .Replace("__CODE__", _code)
+        .Replace("__SHAPE__", $"{width} / {height}");
+
+    private const string ViewerTemplate = """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Limelight</title>
+        <style>
+          #ll, #ll * { box-sizing: border-box; }
+          #ll { font: 14px var(--font-sans, -apple-system, system-ui, sans-serif); color: var(--foreground, #e8eefc); }
+          #ll img { width: 100%; aspect-ratio: __SHAPE__; border-radius: 8px; background: #000; display: block; cursor: pointer; }
+          #ll .row { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+          #ll button { border: 1px solid var(--border, #3a4660); background: var(--secondary, #1c2433); color: var(--secondary-foreground, #e8eefc); border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+          #ll button:disabled { opacity: 0.4; cursor: default; }
+          #ll #next, #ll #done.end { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
+          #ll #choices button { background: #ffb000; color: #1a1200; border-color: #ffb000; }
+          #ll #status { color: var(--muted-foreground, #8b97a8); font-size: 12.5px; margin-left: auto; }
+          #ll #done { margin-left: auto; }
+        </style>
+        </head>
+        <body>
+        <div id="ll">
+        <img id="frame" alt="The current frame of the presentation">
+        <div class="row" id="choices"></div>
+        <div class="row"><button id="back">Back</button><button id="next">Next</button><span id="status">Looking for Limelight on the computer...</span></div>
+        <div class="row"><button id="done">Done</button></div>
+        </div>
+        <script>
+        const $ = id => document.getElementById(id);
+        const hosts = [...new Set([location.hostname, ...__HOSTS__, "127.0.0.1"].filter(Boolean))];
+        let base = null, frame = -1, closed = false, lost = 0;
+        const send = path => base && fetch(base + path, { method: "POST" }).catch(() => {});
+        function reach(host) {
+          const address = "http://" + host + ":__PORT__/__CODE__/";
+          const stop = new AbortController();
+          setTimeout(() => stop.abort(), 4000);
+          return fetch(address + "state", { signal: stop.signal }).then(r => { if (!r.ok) throw new Error(); return address; });
+        }
+        $("back").onclick = () => send("back");
+        $("next").onclick = () => send("next");
+        $("frame").onclick = () => send("next");
+        $("done").onclick = () => {
+          send("done");
+          closed = true;
+          for (const button of document.querySelectorAll("#ll button")) button.disabled = true;
+          $("status").textContent = "The answers are with Limelight.";
+        };
+        async function update() {
+          if (closed) return;
+          try {
+            if (!base) base = await Promise.any(hosts.map(reach));
+            const state = await (await fetch(base + "state")).json();
+            lost = 0;
+            if (state.frame !== frame) { frame = state.frame; $("frame").src = base + "frame?v=" + frame; }
+            const keys = Object.keys(state.choices);
+            $("next").disabled = keys.length > 0 || state.ended;
+            $("done").className = state.ended ? "end" : "";
+            $("status").textContent = (state.scene >= 0 ? "Scene " + (state.scene + 1) + " of " + state.scenes.length : "")
+              + (keys.length > 0 ? " · select an answer" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
+            if ($("choices").dataset.keys !== keys.join(",")) {
+              $("choices").dataset.keys = keys.join(",");
+              $("choices").replaceChildren(...keys.map(key => {
+                const button = document.createElement("button");
+                button.textContent = key.toUpperCase();
+                button.onclick = () => send("choose/" + key);
+                return button;
+              }));
+            }
+          } catch {
+            if (++lost > 4) $("status").textContent = base ? "The presentation does not answer." : "This page cannot find Limelight on the computer.";
+          }
+        }
+        setInterval(update, 150);
+        update();
+        </script>
+        </body>
+        </html>
+        """;
 
     /// <summary>The page of the remote. It asks for the state some times in each second.</summary>
     private const string Page = """

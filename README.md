@@ -659,6 +659,24 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
 - `limelight chapters talk.js` prints one line for each scene with its start time and its title, such as `1:05 Why a script`. Put these lines into the description of a video on a video service.
 - `scene("why", { title: "Why a script" }, ...)` gives a scene a title for a person. The scene functions of the library of parts give their title to the scene. With no title, the chapters and the handout show the name of the scene.
 
+## A presentation for one viewer, with the answers as data
+
+`limelight show talk.js` plays the presentation with no window. A web page shows the picture and has the buttons for back, next and each key of a choice. The command prints one line of JSON for each event, thus a program that made the presentation, such as an LLM, knows what the viewer did.
+
+```
+{"event":"ready","url":"http://192.168.1.20:8766/3f0c.../","page":"/path/talk.show.html","scenes":["intro","question"]}
+{"event":"scene","index":1,"name":"question","line":12}
+{"event":"answer","scene":"question","line":12,"key":"b","goes":"details","state":{}}
+{"event":"done","answers":[{"scene":"question","line":12,"key":"b","goes":"details"}],"state":{}}
+```
+
+- The command writes the page to `talk.show.html`, or to the file of `--page`. A chat that shows HTML can show that file. A browser can open the address of the `ready` line.
+- The page looks for the computer at its own host and at each address of the computer, thus the same page works on that computer and on a phone on the same network.
+- A question is a choice mark: `s.choice({ a: "scene a", b: "scene b" })`. Show the meaning of each key in the scene.
+- The command ends when the viewer pushes Done, or after `--timeout` minutes (30 by default) with a `timeout` line.
+- The page gets about 10 pictures each second, and it has no sound.
+- Each address has a random code. A page from a different address can use the server, because a page in a chat has its own address, thus the code is the only key. Do not give the address to other persons.
+
 ## A thumbnail
 
 A thumbnail is one picture that stands for the presentation. The script makes it, thus it has the colors, the fonts and the functions of the scenes.

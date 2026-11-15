@@ -1,0 +1,160 @@
+using System.Net;
+using System.Text.Json;
+using Limelight.Core;
+
+namespace Limelight.Tests;
+
+public class ShowTests : IDisposable
+{
+    private readonly StringWriter _output = new();
+    private readonly Show _show;
+    private readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    public ShowTests()
+    {
+        // Port 0 lets the system select a port, thus two tests do not use the same port.
+        _show = new Show(ScriptHost.Record("""
+            presentation({ width: 400, height: 200, fps: 10, background: "#000000", state: { score: 0 } });
+            scene("ask", s => { s.rect({ x: 200, y: 100, width: 400, height: 200, fill: "#0000ff" }); s.wait(1); s.choice({ a: "red", b: "green" }); });
+            scene("red", s => { s.rect({ x: 200, y: 100, width: 400, height: 200, fill: "#ff0000" }); s.wait(1); s.goTo("end"); });
+            scene("green", s => { s.rect({ x: 200, y: 100, width: 400, height: 200, fill: "#00ff00" }); s.wait(1); });
+            scene("end", s => { s.wait(1); });
+            """), _output, port: 0);
+    }
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _show.Dispose();
+    }
+
+    private HttpResponseMessage Get(string path) => _client.GetAsync(_show.Server.LocalUrl + path).GetAwaiter().GetResult();
+
+    private void Post(string path) => Assert.Equal(HttpStatusCode.OK, _client.PostAsync(_show.Server.LocalUrl + path, null).GetAwaiter().GetResult().StatusCode);
+
+    private static string Text(HttpResponseMessage response) => response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+
+    private JsonElement[] Events() => [.. _output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement)];
+
+    private void Play(double seconds)
+    {
+        for (var i = 0; i < Math.Round(seconds * 10); i++) Assert.True(_show.Step(0.1));
+    }
+
+    [Fact]
+    public void The_playback_starts_with_no_command_and_waits_at_the_choice()
+    {
+        Play(2);
+
+        var state = JsonDocument.Parse(Text(Get("state"))).RootElement;
+        Assert.Equal(0, state.GetProperty("scene").GetInt32());
+        Assert.Equal(["a", "b"], state.GetProperty("choices").EnumerateObject().Select(c => c.Name));
+        Assert.False(state.GetProperty("ended").GetBoolean());
+        var first = Assert.Single(Events());
+        Assert.Equal(("scene", "ask"), (first.GetProperty("event").GetString(), first.GetProperty("name").GetString()));
+    }
+
+    [Fact]
+    public void An_answer_of_the_viewer_is_a_line_with_the_scene_the_key_and_the_scene_that_follows()
+    {
+        Play(2);
+        Post("choose/b");
+        Play(0.1);
+
+        var answer = Events().Single(e => e.GetProperty("event").GetString() == "answer");
+        Assert.Equal(("ask", "b", "green"), (answer.GetProperty("scene").GetString(), answer.GetProperty("key").GetString(), answer.GetProperty("goes").GetString()));
+        Assert.Equal(2, answer.GetProperty("line").GetInt32());
+        Assert.Equal(0, answer.GetProperty("state").GetProperty("score").GetDouble());
+        Assert.Equal(new ShowAnswer("ask", 2, "b", "green"), Assert.Single(_show.Answers));
+        Assert.Contains(Events(), e => e.GetProperty("event").GetString() == "scene" && e.GetProperty("name").GetString() == "green");
+    }
+
+    [Fact]
+    public void A_key_that_the_choice_does_not_have_is_not_an_answer()
+    {
+        Play(2);
+        Post("choose/z");
+        Play(0.2);
+
+        Assert.Empty(_show.Answers);
+    }
+
+    [Fact]
+    public void The_frame_of_the_viewer_is_a_jpeg_of_the_scene()
+    {
+        Play(0.5);
+
+        var response = Get("frame");
+
+        Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+        using var picture = SkiaSharp.SKBitmap.Decode(response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult());
+        Assert.Equal((400, 200), (picture.Width, picture.Height));
+        Assert.True(picture.GetPixel(200, 100).Blue > 200 && picture.GetPixel(200, 100).Red < 60);
+    }
+
+    [Fact]
+    public void The_state_tells_the_page_that_the_presentation_is_at_its_end()
+    {
+        Play(2);
+        Post("choose/a");
+        Play(4);
+
+        Assert.True(_show.Ended);
+        Assert.True(JsonDocument.Parse(Text(Get("state"))).RootElement.GetProperty("ended").GetBoolean());
+    }
+
+    [Fact]
+    public void The_done_command_ends_the_show_with_a_line_that_has_all_the_answers()
+    {
+        Play(2);
+        Post("choose/a");
+        Play(0.3);
+        Post("done");
+
+        Assert.False(_show.Step(0.1));
+
+        var done = Events()[^1];
+        Assert.Equal("done", done.GetProperty("event").GetString());
+        Assert.Equal("a", Assert.Single(done.GetProperty("answers").EnumerateArray()).GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public void A_page_from_a_different_address_can_use_the_server_of_a_viewer()
+    {
+        var response = Get("state");
+
+        Assert.Equal("*", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        using var remote = new RemoteServer(port: 0);
+        Assert.False(_client.GetAsync(remote.LocalUrl + "state").GetAwaiter().GetResult().Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public void The_page_has_the_port_and_the_code_of_the_server_and_the_shape_of_the_frame()
+    {
+        var page = _show.Page;
+
+        Assert.Contains($":{_show.Server.Port}/{_show.Server.Code}/", page);
+        Assert.Contains("aspect-ratio: 400 / 200", page);
+        Assert.DoesNotContain("__", page);
+        Assert.Equal(page, Text(Get("")));
+    }
+
+    [Fact]
+    public void The_ready_line_gives_the_address_and_the_file_of_the_page()
+    {
+        _show.Ready("/tmp/page.html");
+
+        var ready = Events()[0];
+        Assert.Equal(("ready", "/tmp/page.html"), (ready.GetProperty("event").GetString(), ready.GetProperty("page").GetString()));
+        Assert.Equal(_show.Server.LocalUrl, ready.GetProperty("localUrl").GetString());
+        Assert.Equal(["ask", "red", "green", "end"], ready.GetProperty("scenes").EnumerateArray().Select(s => s.GetString()));
+    }
+
+    [Fact]
+    public void The_run_function_stops_at_its_time_limit_with_a_timeout_line()
+    {
+        _show.Run(TimeSpan.FromSeconds(0.3));
+
+        Assert.Equal("timeout", Events()[^1].GetProperty("event").GetString());
+    }
+}

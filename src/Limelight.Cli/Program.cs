@@ -40,6 +40,11 @@ public static class Cli
               of that code shows the frame, the notes and the buttons of the presenter.
               With --record, write the record of the talk: each action of the presenter with its time, and the
               microphone in a WAV file beside it. The render command makes an MP4 from the record.
+          limelight show <source> [--page <file.html>] [--timeout <minutes>] [--port <port>]
+              Play the presentation for a viewer with no window. The command writes a page that shows the picture
+              and has the buttons for back, next and each key of a choice. A chat that shows HTML can show that
+              page, and a browser can open the address. The command prints one line of JSON for each event:
+              ready, scene, answer, and done when the viewer ends the presentation. The default limit is 30 minutes.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter] [--held <seconds>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
               With --held, --at is the time of a hold mark or a choice mark, and the PNG shows the live player
@@ -175,6 +180,17 @@ public static class Cli
                 PreviewWindow.Run(session, scriptPath, output, present: true, captions: showCaptions, presenter: args.Contains("--presenter"), remote: args.Contains("--remote"),
                     record: args.Contains("--record") ? Option(args, "--record") is { } named && !named.StartsWith("--", StringComparison.Ordinal) && named != scriptPath ? named : Path.ChangeExtension(scriptPath, ".talk.json") : null,
                     microphone: !args.Contains("--no-microphone"), thumbnail: !args.Contains("--no-thumbnail"));
+                return 0;
+            }
+
+            if (args[0] == "show")
+            {
+                using var show = new Show(Load(), output, int.TryParse(Option(args, "--port"), out var port) ? port : RemoteServer.DefaultPort + 1);
+                var page = Option(args, "--page") ?? Path.ChangeExtension(scriptPath, ".show.html");
+                File.WriteAllText(page, show.Page);
+                show.Ready(Path.GetFullPath(page));
+                var minutes = double.TryParse(Option(args, "--timeout"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var given) && given > 0 ? given : 30;
+                show.Run(TimeSpan.FromMinutes(minutes));
                 return 0;
             }
 
