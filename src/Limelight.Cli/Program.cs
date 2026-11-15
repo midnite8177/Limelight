@@ -185,7 +185,7 @@ public static class Cli
 
             if (args[0] == "show")
             {
-                using var show = new Show(Load(), output, int.TryParse(Option(args, "--port"), out var port) ? port : RemoteServer.DefaultPort + 1);
+                using var show = new Show(Load(), output, int.TryParse(Option(args, "--port"), out var port) ? port : RemoteServer.DefaultPort + 1) { WaitForViewer = true };
                 var page = Option(args, "--page") ?? Path.ChangeExtension(scriptPath, ".show.html");
                 File.WriteAllText(page, show.Page);
                 show.Ready(Path.GetFullPath(page));

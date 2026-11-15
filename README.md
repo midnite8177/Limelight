@@ -679,7 +679,7 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
   - `s.ask("why", { text: true })` gives a text of 500 characters or less.
   - The viewer can go on with no answer. In the window player and in the MP4, a question is a wait for an input.
 - The command ends when the viewer pushes Done, or after `--timeout` minutes (30 by default) with a `timeout` line.
-- The page gets about 10 pictures each second, and it has no sound.
+- The playback starts when the first page asks for it. The page gets the picture as a stream of JPEG pictures, at 30 pictures each second at most. It has no sound.
 - Each address has a random code. A page from a different address can use the server, because a page in a chat has its own address, thus the code is the only key. Do not give the address to other persons.
 
 ## A thumbnail

@@ -62,7 +62,7 @@ public sealed class RemoteServer : IDisposable
     public RemoteServer(int port = DefaultPort, bool viewer = false)
     {
         _viewer = viewer;
-        (_frameWidth, _frameInterval) = viewer ? (1280, TimeSpan.FromMilliseconds(90)) : (640, TimeSpan.FromMilliseconds(300));
+        (_frameWidth, _frameInterval) = viewer ? (1280, TimeSpan.FromMilliseconds(30)) : (640, TimeSpan.FromMilliseconds(300));
         _code = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
         try
         {
@@ -244,6 +244,11 @@ public sealed class RemoteServer : IDisposable
                     length += read;
                 }
                 var first = Encoding.ASCII.GetString(buffer, 0, length).Split("\r\n")[0].Split(' ');
+                if (_viewer && first.Length >= 2 && first[0] == "GET" && first[1].Split('?')[0] == $"/{_code}/stream")
+                {
+                    Stream(stream);
+                    return;
+                }
                 var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0], first[1].Contains('?') ? first[1][(first[1].IndexOf('?') + 1)..] : "") : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
                 var open = _viewer ? "Access-Control-Allow-Origin: *\r\n" : "";
                 var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\n{open}Connection: close\r\n\r\n";
@@ -254,6 +259,37 @@ public sealed class RemoteServer : IDisposable
         catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
         {
             // The phone closed the connection.
+        }
+    }
+
+    /// <summary>The text between two pictures of the stream.</summary>
+    private const string Boundary = "limelightframe";
+
+    /// <summary>
+    /// Sends each new frame on one connection, as a sequence of JPEG pictures that a browser shows in an image
+    /// element. The page thus gets each frame at the moment that the server has it, with no request for each one.
+    /// </summary>
+    private void Stream(NetworkStream stream)
+    {
+        Used = true;
+        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary={Boundary}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"));
+        var sent = -1;
+        var last = _clock.Elapsed;
+        while (!_closed)
+        {
+            var version = Volatile.Read(ref _version);
+            var frame = _frame;
+            // A picture that does not change goes again after a second, thus a connection that the browser closed ends.
+            if ((version == sent && _clock.Elapsed - last < TimeSpan.FromSeconds(1)) || frame.Length == 0)
+            {
+                Thread.Sleep(5);
+                continue;
+            }
+            (sent, last) = (version, _clock.Elapsed);
+            stream.Write(Encoding.ASCII.GetBytes($"--{Boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {frame.Length}\r\n\r\n"));
+            stream.Write(frame);
+            stream.Write("\r\n"u8);
+            stream.Flush();
         }
     }
 
@@ -349,7 +385,9 @@ public sealed class RemoteServer : IDisposable
         <script>
         const $ = id => document.getElementById(id);
         const hosts = [...new Set([location.hostname, ...__HOSTS__, "127.0.0.1"].filter(Boolean))];
-        let base = null, frame = -1, closed = false, lost = 0;
+        let base = null, frame = -1, closed = false, lost = 0, stream = 0;
+        // The picture is a stream. If the browser cannot show it, the page asks for each picture.
+        $("frame").onerror = () => { if (stream === 1) stream = 2; };
         const send = path => base && fetch(base + path, { method: "POST" }).catch(() => {});
         function reach(host) {
           const address = "http://" + host + ":__PORT__/__CODE__/";
@@ -399,6 +437,7 @@ public sealed class RemoteServer : IDisposable
         $("done").onclick = () => {
           send("done");
           closed = true;
+          // The last picture stays, and the connection of the stream ends.
           for (const button of document.querySelectorAll("#ll button")) button.disabled = true;
           $("status").textContent = "The answers are with Limelight.";
         };
@@ -408,7 +447,8 @@ public sealed class RemoteServer : IDisposable
             if (!base) base = await Promise.any(hosts.map(reach));
             const state = await (await fetch(base + "state")).json();
             lost = 0;
-            if (state.frame !== frame) { frame = state.frame; $("frame").src = base + "frame?v=" + frame; }
+            if (stream === 0) { stream = 1; $("frame").src = base + "stream"; }
+            if (stream === 2 && state.frame !== frame) { frame = state.frame; $("frame").src = base + "frame?v=" + frame; }
             const keys = Object.keys(state.choices);
             if ((state.question ? state.question.name : "") !== asked) ask(state.question);
             $("next").textContent = state.question ? "Skip" : "Next";

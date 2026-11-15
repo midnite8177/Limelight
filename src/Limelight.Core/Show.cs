@@ -67,6 +67,7 @@ public sealed class Show : IDisposable
     private readonly List<ShowAnswer> _answers = [];
     private double _elapsed;
     private int _scene = -1;
+    private double _drawn = -1;
 
     /// <param name="timeline">The presentation.</param>
     /// <param name="output">The place for the lines of JSON.</param>
@@ -81,6 +82,12 @@ public sealed class Show : IDisposable
     }
 
     public RemoteServer Server { get; }
+
+    /// <summary>
+    /// True to keep the playback at its start until a page asks the server for something. A viewer who opens the
+    /// page some time after the start of the program then sees the first scene from its start.
+    /// </summary>
+    public bool WaitForViewer { get; init; }
 
     /// <summary>The answers of the viewer until now.</summary>
     public IReadOnlyList<ShowAnswer> Answers => _answers;
@@ -131,8 +138,11 @@ public sealed class Show : IDisposable
                     break;
             }
         }
-        _session.Advance(seconds);
-        _elapsed += seconds;
+        if (!WaitForViewer || Server.Used)
+        {
+            _session.Advance(seconds);
+            _elapsed += seconds;
+        }
 
         var current = _session.Timeline.Scenes.Index().FirstOrDefault(s => ReferenceEquals(s.Item, _session.Scene), (Index: -1, Item: null!)).Index;
         if (current != _scene && current >= 0)
@@ -141,9 +151,13 @@ public sealed class Show : IDisposable
             Write(new { @event = "scene", index = current, name = _session.Scene!.Name, line = _session.Scene.Line });
         }
 
+        // A picture that is still needs no new frame: the playback waits, and no character moves in the wait.
+        var still = !_session.Playing && (_session.Wait is not { } wait || _session.Timeline.WaitAt(wait.Mark) is null);
+        var same = still && _drawn == _session.FrameTime;
+        _drawn = still ? _session.FrameTime : -1;
         _frames.State = _session.State;
         _frames.Wait = _session.Wait;
-        Server.PublishFrame(_frames.Render(_session.FrameTime, _session.Drift), _session.Timeline.Width, _session.Timeline.Height);
+        if (!same) Server.PublishFrame(_frames.Render(_session.FrameTime, _session.Drift), _session.Timeline.Width, _session.Timeline.Height);
         Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question);
         return true;
     }
@@ -156,8 +170,7 @@ public sealed class Show : IDisposable
     /// <param name="stop">Stops the playback.</param>
     public void Run(TimeSpan limit, CancellationToken stop = default)
     {
-        // The viewer goes through the scenes at the speed of a person, thus some frames each second are enough.
-        var step = 1.0 / Math.Min(_session.Timeline.Fps, 15);
+        var step = 1.0 / Math.Min(_session.Timeline.Fps, 30);
         var clock = Stopwatch.StartNew();
         var last = clock.Elapsed;
         while (!stop.IsCancellationRequested)

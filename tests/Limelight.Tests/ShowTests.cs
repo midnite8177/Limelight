@@ -97,6 +97,52 @@ public class ShowTests : IDisposable
     }
 
     [Fact]
+    public async Task The_stream_sends_each_new_frame_on_one_connection()
+    {
+        Play(0.2);
+        using var response = await _client.GetAsync(_show.Server.LocalUrl + "stream", HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal("multipart/x-mixed-replace", response.Content.Headers.ContentType?.MediaType);
+        await using var stream = await response.Content.ReadAsStreamAsync();
+        var data = new List<byte>();
+        var buffer = new byte[65536];
+
+        // The count of the pictures in the data: each JPEG starts with the same three bytes.
+        int Pictures() => Enumerable.Range(0, Math.Max(0, data.Count - 2)).Count(i => data[i] == 0xff && data[i + 1] == 0xd8 && data[i + 2] == 0xff);
+        async Task Read(int pictures)
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (Pictures() < pictures) data.AddRange(buffer.AsSpan(0, await stream.ReadAsync(buffer, limit.Token)).ToArray());
+        }
+
+        await Read(1);
+        // The scene that follows the choice has a different picture.
+        Play(2);
+        Post("choose/a");
+        Thread.Sleep(50);
+        Play(0.3);
+        await Read(2);
+
+        Assert.True(Pictures() >= 2);
+    }
+
+    [Fact]
+    public void A_show_that_waits_for_its_viewer_starts_the_playback_at_the_first_request()
+    {
+        using var show = new Show(ScriptHost.Record("""
+            presentation({ width: 400, height: 200, fps: 10 });
+            scene("one", s => { s.wait(1); });
+            scene("two", s => { s.wait(1); });
+            """), new StringWriter(), port: 0) { WaitForViewer = true };
+
+        for (var i = 0; i < 30; i++) show.Step(0.1);
+        Assert.False(show.Ended);
+
+        Fetch(show.Server.LocalUrl + "state");
+        for (var i = 0; i < 30; i++) show.Step(0.1);
+        Assert.True(show.Ended);
+    }
+
+    [Fact]
     public void The_state_tells_the_page_that_the_presentation_is_at_its_end()
     {
         Play(2);
