@@ -823,11 +823,20 @@ A script can be a `.ts` file. Each command accepts it in place of a `.js` file, 
 
 An LLM in a different project needs three things: the command, the tools, and one text that tells it to start with the guide. All that it must know after that comes from Limelight itself, through `limelight guide` and the descriptions of the tools. It needs no file of this repository.
 
-1. Run `scripts/install.sh` on macOS and Linux, or `scripts\install.ps1` in PowerShell on Windows. It publishes the command-line program to `~/.local/share/limelight` and writes the command `~/.local/bin/limelight` (`limelight.cmd` on Windows). The computer needs a copy of this repository, the .NET 10 SDK, and `ffmpeg` on the PATH for a render and for speech. Run the script again after a change to Limelight.
+1. Run `scripts/install.sh` on macOS and Linux, or `scripts\install.ps1` in PowerShell on Windows. It publishes the command-line program to `~/.local/share/limelight` and writes the command `~/.local/bin/limelight` (`limelight.cmd` on Windows). The computer needs a copy of this repository and the .NET 10 SDK. It needs no ffmpeg: the command-line program downloads its own, as the next part tells. Run the script again after a change to Limelight.
 2. Give the tools to Claude Code for each project of the user: `claude mcp add --scope user limelight -- ~/.local/bin/limelight mcp`. For one project, put the same command into its `.mcp.json`. A different client starts `limelight mcp` as an MCP server on the standard input and output.
 3. Run `limelight agents`, and put its text into the `CLAUDE.md` or the `AGENTS.md` of the project, or into the file of the user for all projects. An LLM with the MCP server connected gets the same pointer from the instructions of the server.
 
 The `package` command still needs this repository, because it builds the player program.
+
+### The ffmpeg that Limelight uses
+
+The command-line program downloads ffmpeg on its first use: version 8.1.3-2 of the jellyfin-ffmpeg project on GitHub, for macOS, Windows and Linux, each for Intel and ARM64. The download is 31 to 65 MB. The version and the SHA-256 hash of each archive are fixed in the code, thus each computer has the same ffmpeg, and Limelight refuses a file with a different hash. That build has the GPL license and the x264 encoder. Limelight runs it as a separate program and does not link it.
+
+- `LIMELIGHT_FFMPEG=system` uses the ffmpeg on the PATH.
+- `LIMELIGHT_FFMPEG=<folder>` uses the `ffmpeg` and the `ffprobe` of that folder.
+- A computer with no network, or a platform with no build, uses the ffmpeg on the PATH.
+- The player needs no ffmpeg and downloads none.
 
 **Caution: the install on Windows has no test yet.** The code of Limelight has no part that is only for macOS, and the speech program, the video decoder and the window library each have a Windows version. But no person ran Limelight or `install.ps1` on Windows.
 

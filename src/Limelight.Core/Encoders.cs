@@ -35,6 +35,18 @@ public static class Encoders
     public static IReadOnlyList<string> H264 => [.. H264Names.Where(Available.Value.Contains)];
 
     /// <summary>
+    /// The H.264 encoders for a video part of a bundle. The encoder of Windows is not one of them: it cannot make
+    /// the baseline profile that the decoder of the live player reads.
+    /// </summary>
+    private static readonly string[] BundleNames = [.. H264Names.Where(name => name != "h264_mf")];
+
+    /// <summary>The best encoder for a bundle from a set of encoder names, or null if the set has none.</summary>
+    public static string? SelectForBundle(IReadOnlySet<string> available) => BundleNames.FirstOrDefault(available.Contains);
+
+    /// <summary>The encoders of the ffmpeg on this computer that Limelight can use for a bundle.</summary>
+    public static IReadOnlyList<string> Bundle => [.. BundleNames.Where(Available.Value.Contains)];
+
+    /// <summary>
     /// The ffmpeg arguments that encode the video of the linear MP4. If the ffmpeg has no H.264 encoder, the MP4
     /// gets MPEG-4 video, which all ffmpeg builds have and most video players read.
     /// </summary>
@@ -55,8 +67,8 @@ public static class Encoders
     /// </summary>
     public static string[] ForBundle(int width, int height, int fps, string? encoder = null)
     {
-        encoder ??= SelectH264(Available.Value)
-            ?? throw new ScriptException("The ffmpeg on this computer has no H.264 encoder that Limelight can use for a bundle. Install an ffmpeg that has libx264, libopenh264, h264_videotoolbox or h264_mf.");
+        encoder ??= SelectForBundle(Available.Value)
+            ?? throw new ScriptException("The ffmpeg on this computer has no H.264 encoder that Limelight can use for a bundle. Use an ffmpeg that has libx264, libopenh264 or h264_videotoolbox. The ffmpeg that Limelight downloads has libx264.");
         var keyframes = Math.Max(1, fps / 2).ToString(CultureInfo.InvariantCulture);
         return encoder switch
         {

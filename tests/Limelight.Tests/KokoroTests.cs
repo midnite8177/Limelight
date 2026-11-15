@@ -48,9 +48,11 @@ public class KokoroTests
     [Fact]
     public void The_first_letter_of_a_voice_selects_how_the_program_says_its_language()
     {
-        Assert.Equal(["--kokoro-lexicon=/m/lexicon-us-en.txt"], Kokoro.LanguageArguments("af_heart", "/m"));
-        Assert.Equal(["--kokoro-lexicon=/m/lexicon-gb-en.txt"], Kokoro.LanguageArguments("bm_fable", "/m"));
-        Assert.Equal(["--kokoro-lexicon=/m/lexicon-us-en.txt,/m/lexicon-zh.txt"], Kokoro.LanguageArguments("zf_xiaobei", "/m"));
+        // The folder and the file have the separator of the system between them.
+        string File(string name) => Path.Combine("/m", name);
+        Assert.Equal([$"--kokoro-lexicon={File("lexicon-us-en.txt")}"], Kokoro.LanguageArguments("af_heart", "/m"));
+        Assert.Equal([$"--kokoro-lexicon={File("lexicon-gb-en.txt")}"], Kokoro.LanguageArguments("bm_fable", "/m"));
+        Assert.Equal([$"--kokoro-lexicon={File("lexicon-us-en.txt")},{File("lexicon-zh.txt")}"], Kokoro.LanguageArguments("zf_xiaobei", "/m"));
         Assert.Equal(["--kokoro-lang=es"], Kokoro.LanguageArguments("ef_dora", "/m"));
         Assert.Equal(["--kokoro-lang=pt-br"], Kokoro.LanguageArguments("pm_alex", "/m"));
     }

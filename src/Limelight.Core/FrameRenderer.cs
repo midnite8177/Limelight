@@ -885,7 +885,10 @@ public sealed class FrameRenderer : IDisposable, IDrawHost
     SKImage IDrawHost.Image(Node node)
     {
         if (_images.TryGetValue(node, out var image)) return image;
-        return _images[node] = SKImage.FromEncodedData(node.Source)
+        // The picture comes from a copy of the bytes of the file. A picture from a path keeps the file open, and
+        // Windows then does not let a different program write that file while a preview shows it.
+        using var data = File.Exists(node.Source) ? SKData.CreateCopy(File.ReadAllBytes(node.Source)) : null;
+        return _images[node] = (data is null ? null : SKImage.FromEncodedData(data))
             ?? throw new ScriptException($"Limelight cannot read the image \"{node.Source}\".");
     }
 

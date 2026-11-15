@@ -81,7 +81,7 @@ public static class Speech
                 + "if ($env:LIMELIGHT_RATE) { $s.Rate = [int]$env:LIMELIGHT_RATE }; "
                 + $"$s.SetOutputToWaveFile('{partial}'); $s.Speak($env:LIMELIGHT_TEXT); $s.Dispose()"]),
             _ when engine.Contains(OutputPlace) => OperatingSystem.IsWindows()
-                ? Program("cmd", ["/c", engine.Replace(OutputPlace, partial)])
+                ? Command(engine.Replace(OutputPlace, partial))
                 : Program("/bin/sh", ["-c", engine.Replace(OutputPlace, partial)]),
             _ => throw new ScriptException($"The speech engine \"{engine}\" is not valid. Use auto, none, piper, kokoro, recorded, or a command that has {OutputPlace} at the place of the audio file."),
         };
@@ -146,6 +146,14 @@ public static class Speech
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
     }
+
+    /// <summary>
+    /// A command for the command program of Windows. With /s and one pair of quotes around the full command, that
+    /// program keeps each quote of the command as it is. With no /s, it removes quotes by rules that break a
+    /// command with a path in quotes.
+    /// </summary>
+    private static ProcessStartInfo Command(string command) =>
+        new("cmd") { Arguments = $"/s /c \"{command}\"", RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false };
 
     private static string Number(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

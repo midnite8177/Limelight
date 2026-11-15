@@ -2,6 +2,8 @@
 using Limelight.Core;
 using Limelight.Preview;
 
+// The command-line program uses the ffmpeg that Limelight downloads. The tests call Cli.Run and use the ffmpeg on PATH.
+Tools.Provider = ManagedFfmpeg.Find;
 return Cli.Run(args, Console.Out, Console.Error);
 
 public static class Cli

@@ -248,7 +248,7 @@ public class ShowGrowTests : IDisposable
 
         Assert.Equal(0, Cli.Run(["events", show.Server.LocalUrl], output, new StringWriter()));
 
-        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var lines = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Contains(lines, line => line.Contains("\"event\":\"question\"") && line.Contains("Why?"));
         Assert.Equal($"{{\"next\":{JsonDocument.Parse(Get("events?after=0")).RootElement.GetProperty("next").GetInt32()}}}", lines[^1]);
     }
@@ -264,7 +264,7 @@ public class ShowGrowTests : IDisposable
 
         Assert.Equal(0, Cli.Run(["events", address, "--after", "3"], output, new StringWriter()));
 
-        Assert.Equal(["{\"event\":\"closed\"}", "{\"next\":3}"], output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(["{\"event\":\"closed\"}", "{\"next\":3}"], output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     [Fact]

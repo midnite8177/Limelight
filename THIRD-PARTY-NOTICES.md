@@ -28,7 +28,7 @@ Limelight has the MIT license. See `LICENSE`. This file lists the other parts th
 | Part | License | How Limelight uses it |
 | --- | --- | --- |
 | OpenH264 | BSD 2-Clause | Limelight downloads the library from Cisco and loads it to decode video. Cisco gives the binary with its own conditions: https://www.openh264.org/BINARY_LICENSE.txt |
-| ffmpeg and ffprobe | LGPL or GPL, as the user built them | The user installs them. Limelight runs them as separate processes. |
+| ffmpeg and ffprobe, the build of the jellyfin-ffmpeg project | GPL version 3, with the x264 encoder | The command-line program downloads the build from github.com/jellyfin/jellyfin-ffmpeg on its first use, or the user installs an ffmpeg. Limelight runs them as separate processes and does not link them. |
 | The sherpa-onnx speech program, which holds espeak-ng | Apache 2.0, and GPL version 3 for espeak-ng | For the speech engine "piper", Limelight downloads the program from the sherpa-onnx project and runs it as a separate process. |
 | The TypeScript compiler | Apache 2.0 | For a script in TypeScript, Limelight downloads the compiler from the npm registry and runs it inside its script engine. |
 | The MathJax library | Apache 2.0 | For a formula, Limelight downloads the library from the npm registry and runs it inside its script engine. |

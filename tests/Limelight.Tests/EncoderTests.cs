@@ -30,6 +30,8 @@ public class EncoderTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
 
     public static TheoryData<string> H264OnThisComputer() => [.. Encoders.H264];
 
+    public static TheoryData<string> BundleEncodersOnThisComputer() => [.. Encoders.Bundle];
+
     [Fact]
     public void The_encoder_list_of_ffmpeg_gives_the_encoder_names()
     {
@@ -44,6 +46,10 @@ public class EncoderTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
         Assert.Equal("libx264", Encoders.SelectH264(Encoders.Parse(GplBuild)));
         Assert.Equal("libopenh264", Encoders.SelectH264(Encoders.Parse(LgplBuild)));
         Assert.Null(Encoders.SelectH264(Encoders.Parse(" V.S..D mpeg4                MPEG-4 part 2")));
+        // The encoder of Windows is good for the MP4, but not for a bundle video.
+        Assert.Equal("h264_mf", Encoders.SelectH264(new HashSet<string> { "h264_mf", "mpeg4" }));
+        Assert.Null(Encoders.SelectForBundle(new HashSet<string> { "h264_mf", "mpeg4" }));
+        Assert.Equal("libx264", Encoders.SelectForBundle(new HashSet<string> { "h264_mf", "libx264" }));
     }
 
     [Fact]
@@ -53,7 +59,7 @@ public class EncoderTests(MediaFolder media) : IClassFixture<MediaFolder>, IDisp
     }
 
     [Theory]
-    [MemberData(nameof(H264OnThisComputer))]
+    [MemberData(nameof(BundleEncodersOnThisComputer))]
     public void Each_h264_encoder_of_this_computer_makes_a_bundle_video_that_the_live_player_reads(string encoder)
     {
         var timeline = ScriptHost.Record("""
