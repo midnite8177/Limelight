@@ -12,7 +12,11 @@ public class SpeechTests : IDisposable
     private string Log => Path.Combine(_folder, "calls.txt");
 
     /// <summary>A speech engine for tests: a command that writes a tone of 1.5 seconds and one line into a log.</summary>
-    private string Engine => JsonSerializer.Serialize($"echo call >> '{Log}'; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=1.5 {{out}}");
+    // The engine writes one line to a log for each call, then makes a tone. The command program of Windows has
+    // a different form for two commands in one line and for a path in quotes.
+    private string Engine => JsonSerializer.Serialize(OperatingSystem.IsWindows()
+        ? $"echo call >> \"{Log}\" & ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=1.5 \"{{out}}\""
+        : $"echo call >> '{Log}'; ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=1.5 {{out}}");
 
     private Timeline Record(string body, string? engine = null) => ScriptHost.Record(
         $"presentation({{ width: 400, height: 200, fps: 10, speech: {engine ?? Engine} }});\nscene('one', s => {{\n{body}\n}});");

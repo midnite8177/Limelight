@@ -9,7 +9,7 @@ scene("hello", { title: "An avatar" }, s => {
   // The avatar comes before the first sentence, because its mouth follows each sentence after it.
   const guide = avatar(s, { x: 420, y: 640, height: 520 });
   let cards;
-  s.column({ x: 1260, y: 600, gap: 40, align: "start" }, column => {
+  s.column({ x: 1260, y: 540, gap: 40, align: "start" }, column => {
     cards = [
       card(column, "The mouth", "It follows the loudness of the voice.", { opacity: 0, textWidth: 620 }),
       card(column, "The eyes", "They blink at times that look random.", { opacity: 0, color: theme.second, textWidth: 620 }),
