@@ -816,8 +816,18 @@ A script can be a `.ts` file. Each command accepts it in place of a `.js` file, 
 ## A guide and tools for an LLM
 
 - `limelight guide` prints how to write a script: the procedure, the rules for a good result, what each finding of the review means, and the usual faults. Give it to an LLM before it writes a script.
-- `limelight mcp` runs a Model Context Protocol server on the standard input and output. An LLM then uses these commands as tools: `guide`, `types`, `review`, `check`, `diff`, `frame`, `inspect`, `outline` and `render`. The `review`, `diff` and `frame` tools give their picture in the result, thus the LLM sees it with no file.
+- `limelight mcp` runs a Model Context Protocol server on the standard input and output. An LLM then uses these commands as tools: `guide`, `types`, `review`, `check`, `diff`, `frame`, `inspect`, `outline`, `render`, `show`, `show_events` and `show_stop`. The `review`, `diff` and `frame` tools give their picture in the result, thus the LLM sees it with no file.
 - `.mcp.json` in this repository starts that server for Claude Code. It needs `dotnet build` first. For a different client, use the command `limelight mcp`.
+
+## Limelight in a different project
+
+An LLM in a different project needs three things: the command, the tools, and one text that tells it to start with the guide. All that it must know after that comes from Limelight itself, through `limelight guide` and the descriptions of the tools. It needs no file of this repository.
+
+1. Run `scripts/install.sh`. It publishes the command-line program to `~/.local/share/limelight` and writes the command `~/.local/bin/limelight`. The computer needs the .NET 10 runtime, and `ffmpeg` for a render and for speech. Run the script again after a change to Limelight.
+2. Give the tools to Claude Code for each project of the user: `claude mcp add --scope user limelight -- ~/.local/bin/limelight mcp`. For one project, put the same command into its `.mcp.json`. A different client starts `limelight mcp` as an MCP server on the standard input and output.
+3. Run `limelight agents`, and put its text into the `CLAUDE.md` or the `AGENTS.md` of the project, or into the file of the user for all projects. An LLM with the MCP server connected gets the same pointer from the instructions of the server.
+
+The `package` command still needs this repository, because it builds the player program.
 
 ## How an LLM examines its work
 

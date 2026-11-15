@@ -6,8 +6,24 @@ return Cli.Run(args, Console.Out, Console.Error);
 
 public static class Cli
 {
+    /// <summary>The text that tells an LLM in a different project that Limelight is there, and how to start.</summary>
+    public const string Agents = """
+        ## Limelight
+
+        Limelight makes a presentation or a video from a JavaScript script, and it can show a presentation to the
+        user inside the chat and get the answers. The command is `limelight`. If the MCP server "limelight" is
+        connected, its tools do the same.
+
+        - Before you write a script, read the guide: the `guide` tool, or `limelight guide`.
+        - To explain a change of code, an architecture or a plan with options, show a short presentation with the
+          `show` tool, or `limelight show <script>`. The guide has the procedure in its section "Show a
+          presentation to a person".
+        - `limelight types` prints each function of the script API, and `limelight` with no argument prints each command.
+        """;
+
     private const string Usage = """
         Usage:
+          An LLM reads `limelight guide` first: how to write a script, and how to show it to a person in a chat.
           A <source> is a script file or a bundle file. A script file is JavaScript (.js) or TypeScript (.ts).
           Each command with a script accepts --size <width>x<height>, or --size wide, tall or square. That frame
           size replaces the size of the script, thus one script gives a wide video and a tall video.
@@ -44,13 +60,16 @@ public static class Cli
               Play the presentation for a viewer with no window. The command writes a page that shows the picture
               and has the buttons for back, next and each key of a choice. A chat that shows HTML can show that
               page, and a browser can open the address. The command prints one line of JSON for each event:
-              ready, scene, answer, and done when the viewer ends the presentation. The default limit is 30 minutes.
+              ready, scene, answer, and done when the viewer ends the presentation. The show stops by itself
+              --timeout minutes after its start (30 by default), with a timeout event.
               A script with more() at its end tells that more scenes come. Add scenes to the script while the
               command runs: it runs the script again, keeps the place of the viewer, and prints a reloaded line.
           limelight events <address> [--after <count>] [--timeout <minutes>]
-              Wait for the next event of the viewer of a show command, and print it. The address is the url of
-              the ready line. The last line is {"next": <count>}: give that count to --after of the next call.
-              The command ends at an answer, a question, a waiting, a reloaded, an error, a done or a timeout event.
+              Wait for the next events of the viewer of a show command, and print them. The address is the
+              localUrl or the url of the ready line. The last line is {"next": <count>}: give that count to
+              --after of the next call. The first count is 1, which is after the ready line.
+              The command ends when it has an answer, a question, a waiting, a reloaded, an error, a done or a
+              timeout event. After --timeout minutes with no such event (9 by default), it prints a quiet event.
           limelight frame <source> --at <seconds>[,<seconds>...] [-o <output.png>] [--presenter] [--held <seconds>]
               Write the frame at each time to a PNG file. More than one time adds the time to each file name.
               With --held, --at is the time of a hold mark or a choice mark, and the PNG shows the live player
@@ -67,6 +86,9 @@ public static class Cli
           limelight handout <source> [-o <file.pdf>] [--paper <letter|a4>] [--no-notes]
               Write a PDF with one picture for each scene and each wait, two on each page, with the title of the
               scene and the note of the presenter below each picture.
+          limelight agents
+              Print a short text for the CLAUDE.md or the AGENTS.md of a different project. It tells an LLM there
+              that Limelight is on the computer and how to start.
           limelight types [-o <limelight.d.ts>]
               Print the TypeScript declarations of the script API, or write them to a file.
           limelight guide
@@ -133,6 +155,11 @@ public static class Cli
             if (args is ["guide", ..])
             {
                 output.Write(ScriptHost.Guide());
+                return 0;
+            }
+            if (args is ["agents", ..])
+            {
+                output.WriteLine(Agents);
                 return 0;
             }
             if (args is ["mcp", ..]) return McpServer.Run(Console.In, output);

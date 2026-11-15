@@ -187,6 +187,31 @@ public class McpServerTests : IDisposable
     }
 
     [Fact]
+    public void The_script_for_a_show_in_the_guide_runs_and_has_a_question_and_no_fault()
+    {
+        var script = Regex.Matches(ScriptHost.Guide(), "```js\n(.*?)```", RegexOptions.Singleline)[1].Groups[1].Value;
+
+        var timeline = ScriptHost.Record(script);
+
+        Assert.Equal(["title", "designs", "question"], timeline.Scenes.Select(s => s.Name));
+        Assert.Equal(("design", "options"), (timeline.Questions[0].Name, timeline.Questions[0].Kind));
+        Assert.True(timeline.More);
+        Assert.Empty(Checker.Check(timeline));
+    }
+
+    [Fact]
+    public void The_agents_command_gives_the_text_that_points_an_llm_to_the_guide_and_to_the_show()
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(0, Cli.Run(["agents"], output, new StringWriter()));
+
+        Assert.Contains("limelight guide", output.ToString());
+        Assert.Contains("limelight show", output.ToString());
+        Assert.Contains("Show a presentation to a person", ScriptHost.Guide());
+    }
+
+    [Fact]
     public void The_script_in_the_guide_runs_and_has_no_fault()
     {
         var script = Regex.Match(ScriptHost.Guide(), "```js\n(.*?)```", RegexOptions.Singleline).Groups[1].Value;

@@ -74,9 +74,7 @@ scene("custom", s => {                    // a scene with your own nodes
 - **Show commands with `s.terminal(steps)`**, not with a picture of a terminal. A text that starts with `"$ "` is a command that the terminal types, and each other text is its output.
 - **Use a video clip that is longer than its scene.** A clip with `loop: true` starts again at its end, and the audience sees a jump if the last frame and the first frame are different. Run `limelight review` and compare the duration of the scene with the duration of the clip.
 - **Use `s.shader(code)` only for a background or a decoration**, not for content. Write a smooth shader, and run `limelight bench` to make sure that it has no late frame.
-- **Use `limelight show talk.js` to show a thing to one person and get an answer.** Write short scenes with no speech, one idea in each, and end each scene with `s.waitForInput()`. Ask with `s.ask("name", { options: [...] })`, `{ scale: 5 }` or `{ text: true }`. For a different control or more than one value, write a form: `{ html: '<label>Days <input name="days" type="range" min="1" max="30"></label>' }`, with a `label` around each control and a `name` on each control. Ask one thing in each scene, and show the question in the scene also. Do not make a presentation for a question that one sentence can ask.
-- **Show the page of a show in the chat.** The `show` tool and the `ready` line of `limelight show` give a small page as `html`. Show that page to the person exactly as it is, in a chat that shows HTML. Then wait with `show_events`, or with `limelight events <address>`. A script with speech or music has sound in the page.
-- **Let a presentation for one person grow.** End the script with `more();`, start `limelight show`, then run `limelight events <address>` to wait for an answer or a question of the viewer. Add as many scenes as the answer needs. Put them before the scene of the viewer if that scene has an open question, and after it if not. Keep the names of the scenes that exist, and run `limelight check` on a copy before you write the script file. Remove `more();` with the last scene.
+- **To show a thing to one person and get an answer**, read the section "Show a presentation to a person" below.
 - **Colors are hex values**, such as `"#3fa7d6"`. The theme has `theme.accent`, `theme.second`, `theme.text` and `theme.dim`.
 - **A path of an asset is relative to the script.**
 
@@ -101,3 +99,59 @@ scene("custom", s => {                    // a scene with your own nodes
 - All animations run at the same time, because they are in one `s.play` call. Use one call for each step.
 - A scene is very short, because it has no `s.wait`.
 - The script stops with an error. The message gives the line. Correct that line first, because the script records nothing after an error.
+
+## Show a presentation to a person
+
+Limelight can play a presentation for one person inside a chat, with no window. The person goes through it at their speed and answers questions in it, and you get each answer as one line of JSON. Use it to show a change of code, an architecture, or a plan with options. Do not use it for a question that one sentence can ask.
+
+### The procedure
+
+1. Write a script as the example below shows. Run `review` on it and correct each fault of its check. Ignore its pace notes: they are for an MP4, and a show waits for the person.
+2. Call the `show` tool with the script. With no tools, run `limelight show talk.js` as a background command and read its first line, the `ready` line. The show stops by itself 30 minutes after its start, or after `--timeout <minutes>`.
+3. The result has `html`: a small page. Show that page to the person exactly as it is, in a chat that shows HTML. If the chat cannot show HTML, give the person an address for a browser: `localUrl` for the same computer, or `url` for a different device on the same network. The command also writes the page to the file of `page`.
+4. Wait for the person with the `show_events` tool, or with `limelight events <address> --after <count>`. The address is the `address` of the tool, or the `localUrl` of the `ready` line. The first count is the `next` of that result, which is 1. Each result ends with `{"next": <count>}`: give that count to the next call. A call waits 9 minutes at most, or `--timeout <minutes>`, and then gives a `quiet` event.
+5. Act on the events, tell the person in the chat what you did, and wait again. One result can have more than one event, and a `scene` event only tells where the person is. The events are:
+   - `answer`: an answer to `s.ask()` (`name` and `value`) or to `s.choice()` (`key` and `goes`).
+   - `question`: the person wrote a question. It has the `scene` and the `text`.
+   - `waiting`: the person is at the end of a script with `more();` and sees that the next scene is not ready. It comes directly after an `answer` at the end of the script: act on the answer, and the new scene ends the wait.
+   - `reloaded` or `error`: the result of your change of the script. An `error` has the message, and the presentation did not change.
+   - `done` or `timeout`: the show ended. The line has all the answers. The show stays for a short time after it, thus one more call for the events is safe.
+   - `quiet`: no event in the time of the wait. Call again.
+
+If your chat shows a page only when your turn ends, do not wait in the turn. Run `limelight events` as a background command, and end the turn. The command ends at the next event, and that starts a new turn for you.
+
+### A script for a show
+
+```js
+import { start, titleScene, diagramScene, heading, theme } from "limelight/parts";
+
+start();
+
+titleScene("title", "Two designs for the cache", "A short look, then one question.");
+
+diagramScene("designs", "The two designs", [
+  { id: "memory", title: "A: memory", text: "Fast. Lost at a restart." },
+  { id: "disk", title: "B: disk", text: "Slow. Stays." },
+]);
+
+scene("question", s => {
+  heading(s, "Which design do you want?");
+  const line = s.text("A is fast. B is safe.", { x: s.width / 2, y: s.height / 2, size: 64, bold: true, fill: theme.text, opacity: 0 });
+  s.play(line.to({ opacity: 1 }, 0.4));
+  s.ask("design", { prompt: "Select one design.", options: ["A: memory", "B: disk"] });
+});
+
+more();                                   // more scenes come after the answer
+```
+
+### Rules for a show
+
+- **Write short scenes, with one idea in each.** End each scene with `s.waitForInput()` or with a question. The scene functions of the library of parts end with a wait.
+- **Ask with `s.ask(name, options)`.** `options: [...]` gives one option, and with `many: true` a list. `scale: 5` gives a number. `text: true` gives a text. `html: '<label>Days <input name="days" type="range" min="1" max="30"></label>'` is a form of your own: put a `label` around each control and a `name` on each control, and the answer is an object with the value of each name. Show the question in the scene also.
+- **Use `s.choice({ a: "scene a", b: "scene b" })`** only if the answer selects the scene that follows.
+- **Let the presentation grow.** End the script with `more();`. When an answer or a question comes, write the scenes that answer it into the script file. The show runs the script again, keeps the person in the same scene, and gives a `reloaded` event. Write as many scenes as the answer needs. With `more();`, the person at the end sees that the next scene is not ready. With no `more();`, the person sees the end. Thus keep `more();` while a question follows, and remove it with the last scene.
+- **Put new scenes at the correct place.** If the scene of the person has an open question, put the new scenes before it: the page offers them, and the person comes back to the question after them. If not, put them after the scene of the person. A question that has its answer is not open, thus the scenes for an answer go after the scene of the question. A person who waits at the end goes into the new scene with no action.
+- **Keep the names of the scenes that exist.** The show finds the scene of the person by its name. Give each question its own name.
+- **Check a new part before the person sees it.** Write the changed script to a copy, run `check` on the copy, then replace the script file. The `diff` command is not necessary here. To look at a new scene, run `frame` on the copy. A script with an error does not change the presentation, but a layout fault shows to the person.
+- **A voice is an option.** With `speech` in `start()` and `s.say()` in a scene, the page has sound, and it starts with a button, because a browser plays sound only after an action of the person. Speech adds about two seconds for each sentence to the time of a new scene. With no speech, put the words on the screen.
+- **Tell the person what you do.** After each event, write a short text in the chat. The person then has the presentation and a text record.
