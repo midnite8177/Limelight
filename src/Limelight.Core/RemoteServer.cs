@@ -120,7 +120,9 @@ public sealed class RemoteServer : IDisposable
     /// <param name="question">The question that the playback waits at, or null.</param>
     /// <param name="pending">True if the playback is at the end and the script told that more scenes come.</param>
     /// <param name="added">The count of the new scenes that the page offers to the viewer, and the index of the first of them, or null.</param>
-    public void Publish(RemoteState state, bool ended = false, Question? question = null, bool pending = false, (int Count, int First)? added = null)
+    /// <param name="sound">True if the presentation has audio that the page can play.</param>
+    /// <param name="ready">True if the playback waits for the start command of the page.</param>
+    public void Publish(RemoteState state, bool ended = false, Question? question = null, bool pending = false, (int Count, int First)? added = null, bool sound = false, bool ready = false)
     {
         var presenter = state.Presenter;
         _state = JsonSerializer.Serialize(new
@@ -138,6 +140,8 @@ public sealed class RemoteServer : IDisposable
             choices = state.Choices,
             ended,
             pending,
+            sound,
+            ready,
             added = added is { } scenes ? new { count = scenes.Count, first = scenes.First } : null,
             question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale, html = question.Html.Length > 0 ? question.Html : null },
             frame = _version,
@@ -167,6 +171,89 @@ public sealed class RemoteServer : IDisposable
         _frame = data.ToArray();
         Interlocked.Increment(ref _version);
         return true;
+    }
+
+    /// <summary>The sample rate of the audio for a page. It is half of the rate of the mix, thus the stream is small.</summary>
+    public const int PageSampleRate = AudioMix.SampleRate / 2;
+
+    // The audio that each page did not get yet. A page that does not read loses the oldest audio.
+    private readonly List<BlockingCollection<byte[]>> _listeners = [];
+    private short _left, _right;
+    private bool _half;
+
+    /// <summary>True if a page plays the audio now. The show mixes the audio only then.</summary>
+    public bool Listening
+    {
+        get { lock (_listeners) return _listeners.Count > 0; }
+    }
+
+    /// <summary>
+    /// Gives the audio of the presentation to each page that plays it: stereo samples at the rate of the mix. The
+    /// server sends them at half of that rate, as signed 16 bits, little endian. It does not send silence, and the
+    /// page fills that time with silence.
+    /// </summary>
+    public void PublishAudio(ReadOnlySpan<short> samples)
+    {
+        var bytes = new byte[(samples.Length / 2 + 1) / 2 * 4 + 4];
+        var length = 0;
+        var sound = false;
+        for (var i = 0; i + 1 < samples.Length; i += 2)
+        {
+            // Two frames of the mix become one frame for the page.
+            if (!_half)
+            {
+                (_left, _right, _half) = (samples[i], samples[i + 1], true);
+                continue;
+            }
+            short left = (short)((_left + samples[i]) / 2), right = (short)((_right + samples[i + 1]) / 2);
+            _half = false;
+            sound |= left != 0 || right != 0;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(length), left);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(length + 2), right);
+            length += 4;
+        }
+        if (!sound) return;
+        var part = bytes.AsSpan(0, length).ToArray();
+        lock (_listeners)
+            foreach (var listener in _listeners)
+            {
+                while (listener.Count > 60) listener.TryTake(out _);
+                listener.Add(part);
+            }
+    }
+
+    /// <summary>Sends the audio to one page on one connection, until the page or the server closes it.</summary>
+    private void Audio(NetworkStream stream)
+    {
+        Used = true;
+        using var mine = new BlockingCollection<byte[]>();
+        lock (_listeners) _listeners.Add(mine);
+        try
+        {
+            stream.Write(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"));
+            stream.Flush();
+            var quiet = 0;
+            while (!_closed)
+            {
+                if (mine.TryTake(out var part, 250))
+                {
+                    stream.Write(part);
+                    stream.Flush();
+                    quiet = 0;
+                }
+                // Some silence from time to time tells the server if the page closed the connection.
+                else if (++quiet >= 8)
+                {
+                    stream.Write(new byte[4]);
+                    stream.Flush();
+                    quiet = 0;
+                }
+            }
+        }
+        finally
+        {
+            lock (_listeners) _listeners.Remove(mine);
+        }
     }
 
     private readonly List<string> _events = [];
@@ -285,6 +372,16 @@ public sealed class RemoteServer : IDisposable
                     Stream(stream);
                     return;
                 }
+                if (_viewer && first.Length >= 2 && first[0] == "GET" && first[1].Split('?')[0] == $"/{_code}/next")
+                {
+                    Next(stream, int.TryParse(Query(first[1].Contains('?') ? first[1][(first[1].IndexOf('?') + 1)..] : "", "after"), out var seen) ? seen : -1);
+                    return;
+                }
+                if (_viewer && first.Length >= 2 && first[0] == "GET" && first[1].Split('?')[0] == $"/{_code}/audio")
+                {
+                    Audio(stream);
+                    return;
+                }
                 var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0], first[1].Contains('?') ? first[1][(first[1].IndexOf('?') + 1)..] : "") : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
                 // A chat shows its pages in a frame with no origin, and a frame inside that frame has no origin
                 // also. Thus each request of the page of a viewer is a request from a different address for the
@@ -299,6 +396,25 @@ public sealed class RemoteServer : IDisposable
         {
             // The phone closed the connection.
         }
+    }
+
+    /// <summary>
+    /// Sends the frame that follows a frame number, with its number in a header. If there is no such frame yet, the
+    /// answer waits for it. A page asks for the next frame only after it showed the frame before, thus no frame
+    /// waits in the network, and the picture stays in step with the sound.
+    /// </summary>
+    private void Next(NetworkStream stream, int after)
+    {
+        Used = true;
+        var end = _clock.Elapsed + TimeSpan.FromSeconds(10);
+        while (!_closed && (Volatile.Read(ref _version) <= after || _frame.Length == 0) && _clock.Elapsed < end) Thread.Sleep(2);
+        var version = Volatile.Read(ref _version);
+        var frame = _frame;
+        var none = version <= after || frame.Length == 0;
+        stream.Write(Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 {(none ? "204 No Content" : "200 OK")}\r\nContent-Type: image/jpeg\r\nContent-Length: {(none ? 0 : frame.Length)}\r\nX-Frame: {version}\r\n"
+            + "Access-Control-Expose-Headers: X-Frame\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n"));
+        if (!none) stream.Write(frame);
     }
 
     /// <summary>The text between two pictures of the stream.</summary>
@@ -360,6 +476,9 @@ public sealed class RemoteServer : IDisposable
                     double.TryParse(Query(query, "wait"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wait) ? wait : 0)));
             case ("GET", "ping") when _viewer:
                 return ("200 OK", "text/plain", "limelight"u8.ToArray());
+            case ("POST", "start") when _viewer:
+                _commands.Enqueue(new RemoteCommand(parts[1]));
+                return ("200 OK", "text/plain", "ok"u8.ToArray());
             case ("POST", "done") when _viewer:
                 _commands.Enqueue(new RemoteCommand(parts[1]));
                 return ("200 OK", "text/plain", "ok"u8.ToArray());
@@ -391,7 +510,9 @@ public sealed class RemoteServer : IDisposable
     /// </summary>
     /// <param name="width">The width of the frame, for the shape of the picture.</param>
     /// <param name="height">The height of the frame.</param>
-    public string ViewerPage(int width, int height) => ViewerTemplate.Replace("__SHAPE__", $"{width} / {height}");
+    public string ViewerPage(int width, int height) => ViewerTemplate
+        .Replace("__SHAPE__", $"{width} / {height}")
+        .Replace("__RATE__", PageSampleRate.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>
     /// A small page for a chat that shows HTML. It has no address of its own there, thus it tries its own host and
@@ -436,6 +557,17 @@ public sealed class RemoteServer : IDisposable
           const value = style.getPropertyValue("--" + name).trim();
           if (value) theme[name] = value;
         }
+        // The scheme tells the browser if the controls of a form are dark or light. A chat with light text is dark.
+        function bright(color) {
+          const numbers = (color.match(/[\d.]+/g) || []).map(Number);
+          if (numbers.length < 3) return null;
+          if (color.startsWith("rgb")) return (numbers[0] + numbers[1] + numbers[2]) / 765;
+          if (color.startsWith("color(")) return (numbers[0] + numbers[1] + numbers[2]) / 3;
+          return /^(lab|lch)/.test(color) ? numbers[0] / 100 : numbers[0];
+        }
+        const text = bright(getComputedStyle(document.body).color);
+        theme.scheme = text === null ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : text > 0.5 ? "dark" : "light";
+        frame.style.colorScheme = theme.scheme;
         addEventListener("message", event => {
           if (event.source === frame.contentWindow && event.data && event.data.limelightHeight > 0) {
             frame.style.height = Math.ceil(event.data.limelightHeight) + "px";
@@ -458,10 +590,12 @@ public sealed class RemoteServer : IDisposable
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Limelight</title>
         <style>
-          html, body { margin: 0; background: transparent; }
+          /* A browser draws a white area behind a frame whose color scheme is not the scheme of the page around
+             it. Thus the page has the background and the scheme of the chat, which come in its address. */
+          html, body { margin: 0; background: var(--background, transparent); }
           #ll, #ll * { box-sizing: border-box; }
           #ll { font: 14px var(--font-sans, -apple-system, system-ui, sans-serif); color: var(--foreground, #e8eefc); }
-          #ll img { width: 100%; aspect-ratio: __SHAPE__; border-radius: 8px; background: #000; display: block; cursor: pointer; }
+          #ll canvas { width: 100%; aspect-ratio: __SHAPE__; border-radius: 8px; background: #000; display: block; cursor: pointer; }
           #ll .row { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
           #ll button { border: 1px solid var(--border, #3a4660); background: var(--secondary, #1c2433); color: var(--secondary-foreground, #e8eefc); border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
           #ll button:disabled { opacity: 0.4; cursor: default; }
@@ -486,35 +620,62 @@ public sealed class RemoteServer : IDisposable
           #ll #form input[type=checkbox], #ll #form input[type=radio] { width: 20px; height: 20px; }
           #ll #form output { font-weight: 600; }
           #ll #form fieldset { border: 1px solid var(--border, #3a4660); border-radius: 8px; display: grid; gap: 6px; }
+          #ll #sound { display: none; }
+          #ll #view { position: relative; }
+          #ll #start { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; background: rgba(8, 12, 22, 0.72); border-radius: 8px; }
+          #ll #start button { font-size: 17px; padding: 14px 22px; }
+          #ll #loud { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
           #ll #words { flex: 1; min-width: 120px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 9px 10px; font: inherit; background: var(--background, #0e1116); color: inherit; }
         </style>
         </head>
         <body>
         <div id="ll">
-        <img id="frame" alt="The current frame of the presentation">
+        <div id="view">
+        <canvas id="frame" role="img" aria-label="The current frame of the presentation"></canvas>
+        <div id="start"><button id="loud">Start with sound</button><button id="silent">Start with no sound</button></div>
+        </div>
         <div id="status">Looking for Limelight on the computer...</div>
         <div id="notice"><span id="dot"></span><span id="told"></span><button id="go">Show</button></div>
         <div class="row" id="choices"></div>
         <div id="ask"><div id="prompt"></div><div class="row" id="controls"></div><div class="row"><button id="send">Send</button></div></div>
-        <div class="row"><button id="back">Back</button><button id="next">Next</button></div>
+        <div class="row"><button id="back">Back</button><button id="next">Next</button><button id="sound">Turn the sound on</button></div>
         <div class="row"><input id="words" maxlength="500" placeholder="Ask a question about this scene"><button id="question">Ask</button><button id="done">Done</button></div>
         </div>
         <script>
         const $ = id => document.getElementById(id);
         // The server sends this page, thus each address is relative to the address of the page.
         const base = location.pathname.replace(/[^/]*$/, "");
-        let frame = -1, closed = false, lost = 0, stream = 0, tall = 0;
+        let closed = false, lost = 0, tall = 0;
         // A page that shows this page in a frame gives its colors, and gets the height of the content.
         try {
           const theme = JSON.parse(new URLSearchParams(location.search).get("theme") || "{}");
           for (const name in theme) if (/^[a-z-]+$/.test(name)) document.documentElement.style.setProperty("--" + name, String(theme[name]));
+          if (theme.scheme) document.documentElement.style.colorScheme = String(theme.scheme);
         } catch {}
         function size() {
           const height = document.documentElement.scrollHeight;
           if (height !== tall && parent !== window) { tall = height; parent.postMessage({ limelightHeight: height }, "*"); }
         }
-        // The picture is a stream. If the browser cannot show it, the page asks for each picture.
-        $("frame").onerror = () => { if (stream === 1) stream = 2; };
+        // The page asks for the next frame only after it drew the frame before. Thus no frame waits in the
+        // network, and the picture is not later than the sound.
+        async function pictures() {
+          const canvas = $("frame"), draw = canvas.getContext("2d");
+          let after = -1;
+          while (!closed) {
+            try {
+              const answer = await fetch(base + "next?after=" + after);
+              if (answer.status !== 200) { if (!answer.ok) await new Promise(wait => setTimeout(wait, 300)); continue; }
+              after = Number(answer.headers.get("X-Frame"));
+              const picture = await createImageBitmap(await answer.blob());
+              if (canvas.width !== picture.width || canvas.height !== picture.height) { canvas.width = picture.width; canvas.height = picture.height; }
+              draw.drawImage(picture, 0, 0);
+              picture.close();
+            } catch {
+              await new Promise(wait => setTimeout(wait, 500));
+            }
+          }
+        }
+        pictures();
         const send = path => fetch(base + path, { method: "POST" }).catch(() => {});
         let asked = "", value = null, sent = 0;
         // Shows the controls of a question: a button for each option or each number, or a field for a text.
@@ -605,6 +766,47 @@ public sealed class RemoteServer : IDisposable
         $("back").onclick = () => send("back");
         $("next").onclick = () => send("next");
         $("frame").onclick = () => { if (!asked) send("next"); };
+        // The sound is a stream of samples. The page puts each part directly after the part before it. A browser
+        // plays sound only after an action of the person, thus a button or a tap starts it.
+        let audio = null, wanted = false;
+        async function sound() {
+          if (audio || !wanted) return;
+          const Context = window.AudioContext || window.webkitAudioContext;
+          if (!Context) return;
+          audio = new Context();
+          $("sound").style.display = "none";
+          try {
+            await audio.resume();
+            const reader = (await fetch(base + "audio")).body.getReader();
+            let next = 0, rest = new Uint8Array(0);
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done || closed) break;
+              const data = new Uint8Array(rest.length + value.length);
+              data.set(rest);
+              data.set(value, rest.length);
+              const count = data.length >> 2;
+              rest = data.slice(count * 4);
+              if (count === 0) continue;
+              const buffer = audio.createBuffer(2, count, __RATE__), view = new DataView(data.buffer, 0, count * 4);
+              const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+              for (let i = 0; i < count; i++) { left[i] = view.getInt16(i * 4, true) / 32768; right[i] = view.getInt16(i * 4 + 2, true) / 32768; }
+              const now = audio.currentTime;
+              // A part that is late starts a short time from now. Sound that is far ahead of the picture is lost.
+              if (next > now + 0.5) continue;
+              if (next < now + 0.02) next = now + 0.1;
+              const source = audio.createBufferSource();
+              source.buffer = buffer;
+              source.connect(audio.destination);
+              source.start(next);
+              next += count / __RATE__;
+            }
+          } catch {}
+        }
+        $("sound").onclick = sound;
+        // A presentation with sound waits for one of the two start buttons.
+        $("loud").onclick = () => { sound(); send("start"); };
+        $("silent").onclick = () => send("start");
         let first = -1;
         $("go").onclick = () => { if (first >= 0) send("scene/" + first); };
         $("question").onclick = () => {
@@ -618,7 +820,6 @@ public sealed class RemoteServer : IDisposable
         $("done").onclick = () => {
           send("done");
           closed = true;
-          // The last picture stays, and the connection of the stream ends.
           for (const button of document.querySelectorAll("#ll button")) button.disabled = true;
           $("status").textContent = "The answers are with Limelight.";
         };
@@ -627,8 +828,6 @@ public sealed class RemoteServer : IDisposable
           try {
             const state = await (await fetch(base + "state")).json();
             lost = 0;
-            if (stream === 0) { stream = 1; $("frame").src = base + "stream"; }
-            if (stream === 2 && state.frame !== frame) { frame = state.frame; $("frame").src = base + "frame?v=" + frame; }
             const keys = Object.keys(state.choices);
             if ((state.question ? state.question.name : "") !== asked) ask(state.question);
             $("next").textContent = state.question ? "Skip" : "Next";
@@ -636,6 +835,9 @@ public sealed class RemoteServer : IDisposable
             $("done").className = state.ended && !state.pending ? "end" : "";
             $("status").textContent = (state.scene >= 0 ? "Scene " + (state.scene + 1) + " of " + state.scenes.length : "")
               + (keys.length > 0 || state.question ? " · select an answer" : state.pending ? " · the next scene is not ready" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
+            wanted = state.sound;
+            $("start").style.display = state.ready ? "flex" : "none";
+            $("sound").style.display = state.sound && !audio && !state.ready ? "block" : "none";
             // The notice tells that new scenes are ready, or that the next scene or an answer is on its way.
             if (state.added) sent = 0;
             first = state.added ? state.added.first : -1;

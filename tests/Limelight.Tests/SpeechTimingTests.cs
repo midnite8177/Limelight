@@ -59,6 +59,22 @@ public class SpeechTimingTests
     }
 
     [Fact]
+    public void A_fast_list_with_short_silences_and_a_weak_noise_after_the_speech_has_each_word_at_its_sound()
+    {
+        // The voice says the first part, then three numbers with only short silences between them. After the
+        // last number, the sound has a weak noise that is not speech.
+        var samples = Sound(3.8, (0.1, 2.44), (2.52, 2.74), (2.80, 2.9), (2.96, 3.06));
+        for (var i = 3060; i < 3700; i++) samples[i] = (short)(i % 2 == 0 ? 600 : -600);
+
+        var starts = SpeechTiming.WordStarts("Each box comes in when I say its number: one, two, three.", samples, 1000, 1);
+
+        Assert.Equal(2.52, starts[9], 2);
+        Assert.Equal(2.80, starts[10], 2);
+        Assert.Equal(2.96, starts[11], 2);
+        Assert.True(starts.Zip(starts.Skip(1)).All(pair => pair.First < pair.Second));
+    }
+
+    [Fact]
     public void A_sentence_with_no_sound_gives_each_word_a_part_of_its_duration()
     {
         var starts = SpeechTiming.WordStarts("One two three four", 4);

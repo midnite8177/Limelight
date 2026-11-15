@@ -18,8 +18,21 @@ public static partial class SpeechTiming
     /// <summary>The shortest silence that is a pause between two parts of a sentence, in seconds.</summary>
     private const double ShortestPause = 0.12;
 
+    /// <summary>
+    /// The shortest silence that can be the border between two parts of a sentence that a voice says with no clear
+    /// pause, such as the numbers of a fast list, in seconds.
+    /// </summary>
+    private const double ShortestGap = 0.05;
+
     /// <summary>The loudness, as a part of the largest loudness, below which the sound is silence.</summary>
     private const double SilenceLevel = 0.05;
+
+    /// <summary>
+    /// The loudness, as a part of the largest loudness, of the first sound and the last sound of the speech. A
+    /// speech program can put a weak noise after the last word. That noise is louder than silence, but it is not
+    /// speech, and words that get a part of its time are too late.
+    /// </summary>
+    private const double SpeechLevel = 0.1;
 
     /// <summary>
     /// Divides the text of a say call into the sentence to speak and its cues. A cue is {word}, or {name|words} if
@@ -62,19 +75,21 @@ public static partial class SpeechTiming
             foreach (var sample in samples.Slice(i * size, size)) sum += (double)sample * sample;
             loud[i] = Math.Sqrt(sum / size);
         }
-        var limit = loud.DefaultIfEmpty(0).Max() * SilenceLevel;
-        int first = Array.FindIndex(loud, l => l > limit), end = Array.FindLastIndex(loud, l => l > limit) + 1;
+        double limit = loud.DefaultIfEmpty(0).Max() * SilenceLevel, speech = loud.DefaultIfEmpty(0).Max() * SpeechLevel;
+        int first = Array.FindIndex(loud, l => l > speech), end = Array.FindLastIndex(loud, l => l > speech) + 1;
         if (first < 0) return WordStarts(sentence, samples.Length / (double)channels / sampleRate);
 
-        // The silences in the speech, each with its start and its end as an index of a loudness value.
-        var silences = new List<(int Start, int End)>();
+        // The silences in the speech, each with its start and its end as an index of a loudness value. A gap is
+        // a short silence, and a pause is a long silence.
+        var gaps = new List<(int Start, int End)>();
         for (var i = first; i < end; i++)
         {
             if (loud[i] > limit) continue;
             var start = i;
             while (i < end && loud[i] <= limit) i++;
-            if ((i - start) * Window >= ShortestPause) silences.Add((start, i));
+            if ((i - start) * Window >= ShortestGap - 1e-9) gaps.Add((start, i));
         }
+        var silences = gaps.Where(gap => (gap.End - gap.Start) * Window >= ShortestPause).ToList();
 
         // The parts of the sentence between its punctuation marks. A part is a number of words.
         var parts = new List<int> { 0 };
@@ -87,8 +102,37 @@ public static partial class SpeechTiming
         var starts = new double[words.Length];
         if (silences.Count < parts.Count - 1)
         {
-            // The speech has less pauses than the sentence has punctuation marks, thus the pauses do not tell the parts.
-            Spread(words, first * Window, end * Window, pauses: true).CopyTo(starts, 0);
+            // The speech has less pauses than the sentence has punctuation marks: the voice said some parts with
+            // no pause. Each silence, from the longest to the shortest, becomes the border at the punctuation
+            // mark whose estimated time is nearest to it. A mark with no silence near it has no border.
+            var marks = new List<(int Word, double Strength)>();
+            for (var i = 0; i < words.Length - 1; i++)
+                // A voice makes a longer pause at the end of a clause than at a comma.
+                if (EndsPart().IsMatch(words[i])) marks.Add((i + 1, words[i].EndsWith(',') ? 1 : 1.6));
+            var borders = new SortedDictionary<int, (int Start, int End)>();
+            foreach (var gap in gaps.OrderByDescending(g => g.End - g.Start))
+            {
+                // The part of the speech between the borders on the two sides of the silence.
+                var before = borders.Where(b => b.Value.End <= gap.Start).Select(b => ((int Word, (int Start, int End) Silence)?)(b.Key, b.Value)).LastOrDefault();
+                var after = borders.Where(b => b.Value.Start >= gap.End).Select(b => ((int Word, (int Start, int End) Silence)?)(b.Key, b.Value)).FirstOrDefault();
+                int fromWord = before?.Word ?? 0, toWord = after?.Word ?? words.Length;
+                double from = (before?.Silence.End ?? first) * Window, to = (after?.Silence.Start ?? end) * Window;
+                var estimate = Spread(words[fromWord..toWord], from, to, pauses: false);
+                var center = (gap.Start + gap.End) / 2.0 * Window;
+                var near = marks.Where(m => m.Word > fromWord && m.Word < toWord)
+                    .Select(m => (m.Word, Distance: Math.Abs(center - estimate[m.Word - fromWord]), m.Strength))
+                    .OrderBy(m => m.Distance / m.Strength).Cast<(int Word, double Distance, double Strength)?>().FirstOrDefault();
+                if (near is { } mark && mark.Distance <= Math.Max(0.15, 0.3 * (to - from))) borders[mark.Word] = gap;
+            }
+
+            int next = 0;
+            double time = first * Window;
+            foreach (var (border, silence) in borders)
+            {
+                Spread(words[next..border], time, silence.Start * Window, pauses: false).CopyTo(starts, next);
+                (next, time) = (border, silence.End * Window);
+            }
+            Spread(words[next..], time, end * Window, pauses: false).CopyTo(starts, next);
             return starts;
         }
 

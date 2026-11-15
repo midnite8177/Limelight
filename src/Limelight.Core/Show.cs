@@ -93,6 +93,45 @@ public sealed class Show : IDisposable
     private int _scene = -1;
     private double _drawn = -1;
     private bool _told;
+    private AudioMixer? _mixer;
+    // The time of the elapsed clock to which the audio is complete, or a negative number if the audio must start again.
+    private double _audioAt = -1;
+
+    /// <summary>Reads the audio clips of the presentation. A presentation with no audio, or with audio that Limelight cannot read, has no sound.</summary>
+    private void LoadAudio()
+    {
+        (_mixer, _audioAt) = (null, -1);
+        if (_session.Timeline.Audio.Count == 0) return;
+        try
+        {
+            _mixer = new AudioMixer(_session.Timeline);
+            _mixer.Seek(_session.Drift);
+        }
+        catch (ScriptException)
+        {
+            _mixer = null;
+        }
+    }
+
+    /// <summary>Mixes the audio for the time of one step and gives it to the server, while a page plays the audio.</summary>
+    private void Sound(double seconds)
+    {
+        if (_mixer is null || !Server.Listening || !_session.Presenting || _session.Poster)
+        {
+            _audioAt = -1;
+            return;
+        }
+        _mixer.Track(_session.Time, _session.Drift);
+        var elapsed = _session.Time + _session.Drift;
+        // After a jump, the audio starts again at the new time.
+        if (_audioAt < 0 || Math.Abs(_audioAt - elapsed) > 0.15) _audioAt = elapsed;
+        var frames = Math.Min((int)Math.Round((elapsed + seconds - _audioAt) * AudioMix.SampleRate), AudioMix.SampleRate);
+        if (frames <= 0) return;
+        var samples = new short[frames * AudioMix.Channels];
+        _mixer.Mix(_audioAt, _session.Drift, samples);
+        _audioAt += (double)frames / AudioMix.SampleRate;
+        Server.PublishAudio(samples);
+    }
     private DateTime _seen, _written;
 
     // The count of the scenes that the last run of the script added and the index of the first of them, while
@@ -129,6 +168,10 @@ public sealed class Show : IDisposable
         _frames = new FrameRenderer(_session.Timeline) { Live = true, FastVideo = true };
         _output = output;
         Server = new RemoteServer(port, viewer: true) { Shape = (_session.Timeline.Width, _session.Timeline.Height) };
+        _session.Jumped += () => { _mixer?.Seek(_session.Drift); _audioAt = -1; };
+        _session.Wrapped += loopStart => _mixer?.Wrap(loopStart, _session.Drift);
+        _session.Moved += (from, to) => _mixer?.Jump(from, to, _session.Drift);
+        LoadAudio();
         _session.Continue();
     }
 
@@ -157,6 +200,7 @@ public sealed class Show : IDisposable
         _frames = new FrameRenderer(timeline) { Live = true, FastVideo = true };
         Server.Shape = (timeline.Width, timeline.Height);
         (_drawn, _told) = (-1, false);
+        LoadAudio();
         if (waited && !Ended) _session.Continue();
         // The page offers the new scenes to a viewer who is not on the way into them.
         var added = timeline.Scenes.Index().Where(s => !before.Contains(s.Item.Name)).ToArray();
@@ -198,6 +242,9 @@ public sealed class Show : IDisposable
                 case "done":
                     Write(new { @event = "done", answers = _answers, state = _session.State });
                     return false;
+                case "start":
+                    _go = true;
+                    break;
                 case "next":
                     Talk.Apply(_session, "continue");
                     break;
@@ -241,8 +288,9 @@ public sealed class Show : IDisposable
                     break;
             }
         }
-        if (!WaitForViewer || Server.Used)
+        if (Started)
         {
+            Sound(seconds);
             _session.Advance(seconds);
             _elapsed += seconds;
         }
@@ -269,9 +317,18 @@ public sealed class Show : IDisposable
         _frames.Wait = _session.Wait;
         // The server does not take each frame. The still picture is complete only after the server took it.
         if (!same) _drawn = Server.PublishFrame(_frames.Render(_session.FrameTime, _session.Drift), _session.Timeline.Width, _session.Timeline.Height) && still ? _session.FrameTime : -1;
-        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question, Pending, _added);
+        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question, Pending, _added, _mixer is not null, !Started);
         return true;
     }
+
+    private bool _go;
+
+    /// <summary>
+    /// True after the playback started. A show that waits for its viewer starts at the first request of a page. If
+    /// the presentation has audio, it starts at the start command of the page, because a browser plays sound only
+    /// after an action of the person, and the person must not lose the first sentence.
+    /// </summary>
+    public bool Started => !WaitForViewer || (_mixer is null ? Server.Used : _go);
 
     /// <summary>True if the playback is at the end of the presentation.</summary>
     public bool Ended => !_session.Playing && _session.Time >= _session.Timeline.Duration - 1e-6;

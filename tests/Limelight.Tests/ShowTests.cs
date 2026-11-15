@@ -143,6 +143,30 @@ public class ShowTests : IDisposable
     }
 
     [Fact]
+    public async Task The_next_frame_has_its_number_and_a_request_for_a_later_frame_waits_for_it()
+    {
+        Play(0.2);
+        var first = await _client.GetAsync(_show.Server.LocalUrl + "next?after=-1");
+        Assert.Equal("image/jpeg", first.Content.Headers.ContentType?.MediaType);
+        var number = int.Parse(Assert.Single(first.Headers.GetValues("X-Frame")));
+        Assert.Contains("X-Frame", Assert.Single(first.Headers.GetValues("Access-Control-Expose-Headers")));
+        using (var picture = SkiaSharp.SKBitmap.Decode(await first.Content.ReadAsByteArrayAsync())) Assert.Equal(400, picture.Width);
+
+        // The scene that follows the choice has a different picture, which is the next frame.
+        var waits = _client.GetAsync(_show.Server.LocalUrl + $"next?after={number}");
+        await Task.Delay(300);
+        Assert.False(waits.IsCompleted);
+        Play(2);
+        Post("choose/a");
+        await Task.Delay(60);
+        Play(0.3);
+        var second = await waits.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(int.Parse(Assert.Single(second.Headers.GetValues("X-Frame"))) > number);
+        Assert.True((await second.Content.ReadAsByteArrayAsync()).Length > 100);
+    }
+
+    [Fact]
     public void The_state_tells_the_page_that_the_presentation_is_at_its_end()
     {
         Play(2);
