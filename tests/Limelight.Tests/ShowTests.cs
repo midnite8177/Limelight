@@ -32,6 +32,10 @@ public class ShowTests : IDisposable
 
     private void Post(string path) => Assert.Equal(HttpStatusCode.OK, _client.PostAsync(_show.Server.LocalUrl + path, null).GetAwaiter().GetResult().StatusCode);
 
+    private HttpResponseMessage Fetch(string address) => _client.GetAsync(address).GetAwaiter().GetResult();
+
+    private static byte[] Bytes(HttpResponseMessage response) => response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+
     private static string Text(HttpResponseMessage response) => response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
     private JsonElement[] Events() => [.. _output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement)];
@@ -87,7 +91,7 @@ public class ShowTests : IDisposable
         var response = Get("frame");
 
         Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
-        using var picture = SkiaSharp.SKBitmap.Decode(response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult());
+        using var picture = SkiaSharp.SKBitmap.Decode(Bytes(response));
         Assert.Equal((400, 200), (picture.Width, picture.Height));
         Assert.True(picture.GetPixel(200, 100).Blue > 200 && picture.GetPixel(200, 100).Red < 60);
     }
@@ -125,7 +129,7 @@ public class ShowTests : IDisposable
 
         Assert.Equal("*", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
         using var remote = new RemoteServer(port: 0);
-        Assert.False(_client.GetAsync(remote.LocalUrl + "state").GetAwaiter().GetResult().Headers.Contains("Access-Control-Allow-Origin"));
+        Assert.False(Fetch(remote.LocalUrl + "state").Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]

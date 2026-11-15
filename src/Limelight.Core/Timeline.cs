@@ -83,6 +83,23 @@ public sealed record Mark(
 /// </param>
 public sealed record Note(string Text, double Start, double End, bool AfterWait = false);
 
+/// <summary>
+/// A question to the viewer of a presentation that plays for one person. The playback waits at its time, as at a
+/// hold mark. A question has one kind: a list of options, a scale of numbers, or a short text.
+/// </summary>
+/// <param name="Name">The name of the question, which the answer has.</param>
+/// <param name="Time">The time of the hold mark of the question.</param>
+/// <param name="Prompt">The text of the question for the viewer.</param>
+/// <param name="Options">The options, or an empty list.</param>
+/// <param name="Many">True if the viewer can select more than one option.</param>
+/// <param name="Scale">The largest number of a scale that starts at 1, or zero.</param>
+/// <param name="Line">The line of the script that made the question, or zero.</param>
+public sealed record Question(string Name, double Time, string Prompt, IReadOnlyList<string> Options, bool Many = false, int Scale = 0, int Line = 0)
+{
+    /// <summary>The kind of the answer: options, scale or text.</summary>
+    public string Kind => Options.Count > 0 ? "options" : Scale > 0 ? "scale" : "text";
+}
+
 /// <summary>A shadow below a node: its offset and its blur in pixels, its color, and its opacity from 0 to 1.</summary>
 public sealed record Shadow(double X, double Y, double Blur, string Color, double Opacity);
 
@@ -541,6 +558,12 @@ public sealed record Timeline(
     /// <summary>The notes for the presenter in the sequence of their start times. Only one note shows at a time.</summary>
     public IReadOnlyList<Note> Notes { get; init; } = [];
 
+    /// <summary>The questions to the viewer. Each one is at a hold mark.</summary>
+    public IReadOnlyList<Question> Questions { get; init; } = [];
+
+    /// <summary>The question at the time of a hold mark, or null.</summary>
+    public Question? QuestionAt(double time) => Questions.FirstOrDefault(q => Math.Abs(q.Time - time) < 1e-6);
+
     /// <summary>The note at a time.</summary>
     /// <param name="waiting">True if the playback waits at a hold mark or a choice mark at that time.</param>
     public Note? NoteAt(double time, bool waiting = false) => waiting && Notes.Any(n => n.Start == time && n.AfterWait)
@@ -567,6 +590,7 @@ public sealed record Timeline(
             Marks = [.. Marks.Select(m => m with { Time = m.Time + lead, LoopStart = m.LoopStart + lead })],
             Captions = [.. Captions.Select(c => c with { Start = c.Start + lead, End = c.End + lead })],
             Notes = [.. Notes.Select(n => n with { Start = n.Start + lead, End = n.End + lead })],
+            Questions = [.. Questions.Select(q => q with { Time = q.Time + lead })],
             Audio = [.. Audio.Select(a => a with { Time = a.Time + lead })],
         };
     }

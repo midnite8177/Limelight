@@ -117,7 +117,8 @@ public sealed class RemoteServer : IDisposable
 
     /// <summary>Gives the server the state that the page shows.</summary>
     /// <param name="ended">True if the playback is at the end of the presentation.</param>
-    public void Publish(RemoteState state, bool ended = false)
+    /// <param name="question">The question that the playback waits at, or null.</param>
+    public void Publish(RemoteState state, bool ended = false, Question? question = null)
     {
         var presenter = state.Presenter;
         _state = JsonSerializer.Serialize(new
@@ -134,6 +135,7 @@ public sealed class RemoteServer : IDisposable
             late = presenter.Late,
             choices = state.Choices,
             ended,
+            question = question is null ? null : new { name = question.Name, prompt = question.Prompt, kind = question.Kind, options = question.Options, many = question.Many, scale = question.Scale },
             frame = _version,
         });
     }
@@ -242,7 +244,7 @@ public sealed class RemoteServer : IDisposable
                     length += read;
                 }
                 var first = Encoding.ASCII.GetString(buffer, 0, length).Split("\r\n")[0].Split(' ');
-                var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0]) : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
+                var (status, type, body) = first.Length >= 2 ? Answer(first[0], first[1].Split('?')[0], first[1].Contains('?') ? first[1][(first[1].IndexOf('?') + 1)..] : "") : ("400 Bad Request", "text/plain", "Not a request."u8.ToArray());
                 var open = _viewer ? "Access-Control-Allow-Origin: *\r\n" : "";
                 var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-store\r\n{open}Connection: close\r\n\r\n";
                 stream.Write(Encoding.ASCII.GetBytes(head));
@@ -255,7 +257,10 @@ public sealed class RemoteServer : IDisposable
         }
     }
 
-    private (string Status, string Type, byte[] Body) Answer(string method, string path)
+    /// <summary>The longest answer to a question, in characters of the address.</summary>
+    private const int LongestAnswer = 3000;
+
+    private (string Status, string Type, byte[] Body) Answer(string method, string path, string query)
     {
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0 || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(parts[0]), Encoding.ASCII.GetBytes(_code)))
@@ -267,6 +272,10 @@ public sealed class RemoteServer : IDisposable
                 return ("200 OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(ViewerPage(Shape.Width, Shape.Height)));
             case ("GET", ""):
                 return ("200 OK", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(Page));
+            // The answer to a question is JSON in the address, because the server reads only the first line of a request.
+            case ("POST", "answer") when _viewer && query.StartsWith("v=", StringComparison.Ordinal) && query.Length <= LongestAnswer:
+                _commands.Enqueue(new RemoteCommand(parts[1], Uri.UnescapeDataString(query[2..])));
+                return ("200 OK", "text/plain", "ok"u8.ToArray());
             case ("POST", "done") when _viewer:
                 _commands.Enqueue(new RemoteCommand(parts[1]));
                 return ("200 OK", "text/plain", "ok"u8.ToArray());
@@ -322,12 +331,18 @@ public sealed class RemoteServer : IDisposable
           #ll #choices button { background: #ffb000; color: #1a1200; border-color: #ffb000; }
           #ll #status { color: var(--muted-foreground, #8b97a8); font-size: 12.5px; margin-left: auto; }
           #ll #done { margin-left: auto; }
+          #ll #ask { display: none; margin-top: 10px; padding: 12px; border: 1px solid var(--border, #3a4660); border-radius: 8px; }
+          #ll #prompt { font-weight: 600; margin-bottom: 8px; }
+          #ll #ask button.on { background: #ffb000; color: #1a1200; border-color: #ffb000; }
+          #ll #ask textarea { width: 100%; min-height: 70px; border: 1px solid var(--border, #3a4660); border-radius: 8px; padding: 8px; font: inherit; background: var(--background, #0e1116); color: inherit; }
+          #ll #send { background: #b7f04a; color: #10160a; border-color: #b7f04a; }
         </style>
         </head>
         <body>
         <div id="ll">
         <img id="frame" alt="The current frame of the presentation">
         <div class="row" id="choices"></div>
+        <div id="ask"><div id="prompt"></div><div class="row" id="controls"></div><div class="row"><button id="send">Send</button></div></div>
         <div class="row"><button id="back">Back</button><button id="next">Next</button><span id="status">Looking for Limelight on the computer...</span></div>
         <div class="row"><button id="done">Done</button></div>
         </div>
@@ -342,9 +357,45 @@ public sealed class RemoteServer : IDisposable
           setTimeout(() => stop.abort(), 4000);
           return fetch(address + "state", { signal: stop.signal }).then(r => { if (!r.ok) throw new Error(); return address; });
         }
+        let asked = "", value = null;
+        // Shows the controls of a question: a button for each option or each number, or a field for a text.
+        function ask(question) {
+          asked = question ? question.name : "";
+          $("ask").style.display = question ? "block" : "none";
+          if (!question) return;
+          $("prompt").textContent = question.prompt;
+          $("prompt").style.display = question.prompt ? "block" : "none";
+          value = question.many ? [] : null;
+          $("send").disabled = question.kind !== "text";
+          if (question.kind === "text") {
+            const field = document.createElement("textarea");
+            field.maxLength = 500;
+            field.oninput = () => { value = field.value; };
+            value = "";
+            $("controls").replaceChildren(field);
+            return;
+          }
+          const items = question.kind === "scale" ? Array.from({ length: question.scale }, (_, i) => i + 1) : question.options;
+          $("controls").replaceChildren(...items.map(item => {
+            const button = document.createElement("button");
+            button.textContent = item;
+            button.onclick = () => {
+              if (question.many) {
+                value = value.includes(item) ? value.filter(v => v !== item) : [...value, item];
+                button.classList.toggle("on");
+              } else {
+                value = item;
+                for (const other of $("controls").children) other.classList.toggle("on", other === button);
+              }
+              $("send").disabled = question.many && value.length === 0;
+            };
+            return button;
+          }));
+        }
+        $("send").onclick = () => { send("answer?v=" + encodeURIComponent(JSON.stringify(value))); $("send").disabled = true; };
         $("back").onclick = () => send("back");
         $("next").onclick = () => send("next");
-        $("frame").onclick = () => send("next");
+        $("frame").onclick = () => { if (!asked) send("next"); };
         $("done").onclick = () => {
           send("done");
           closed = true;
@@ -359,10 +410,12 @@ public sealed class RemoteServer : IDisposable
             lost = 0;
             if (state.frame !== frame) { frame = state.frame; $("frame").src = base + "frame?v=" + frame; }
             const keys = Object.keys(state.choices);
+            if ((state.question ? state.question.name : "") !== asked) ask(state.question);
+            $("next").textContent = state.question ? "Skip" : "Next";
             $("next").disabled = keys.length > 0 || state.ended;
             $("done").className = state.ended ? "end" : "";
             $("status").textContent = (state.scene >= 0 ? "Scene " + (state.scene + 1) + " of " + state.scenes.length : "")
-              + (keys.length > 0 ? " · select an answer" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
+              + (keys.length > 0 || state.question ? " · select an answer" : state.ended ? " · the end" : state.waits ? " · Next continues" : "");
             if ($("choices").dataset.keys !== keys.join(",")) {
               $("choices").dataset.keys = keys.join(",");
               $("choices").replaceChildren(...keys.map(key => {

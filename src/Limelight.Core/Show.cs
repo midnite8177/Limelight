@@ -3,12 +3,14 @@ using System.Text.Json;
 
 namespace Limelight.Core;
 
-/// <summary>One answer of a viewer: the key of a choice, with the scene of the question.</summary>
-/// <param name="Scene">The name of the scene with the choice mark.</param>
-/// <param name="Line">The line of the script where that scene starts, or zero.</param>
-/// <param name="Key">The key that the viewer selected.</param>
-/// <param name="Goes">The scene that the playback went to.</param>
-public sealed record ShowAnswer(string Scene, int Line, string Key, string Goes);
+/// <summary>One answer of a viewer: the key of a choice, or the value of a question, with its scene.</summary>
+/// <param name="Scene">The name of the scene with the choice mark or the question.</param>
+/// <param name="Line">The line of the script of the question, or the line where the scene of the choice starts, or zero.</param>
+/// <param name="Key">The key of a choice that the viewer selected, or null for a question.</param>
+/// <param name="Goes">The scene that the playback went to after a choice, or null for a question.</param>
+/// <param name="Name">The name of the question, or null for a choice.</param>
+/// <param name="Value">The answer to a question: an option, a list of options, a number or a text. Null for a choice.</param>
+public sealed record ShowAnswer(string Scene, int Line, string? Key = null, string? Goes = null, string? Name = null, object? Value = null);
 
 /// <summary>
 /// Plays a presentation for a viewer with no window. A web page shows the picture and has the buttons, and the
@@ -17,7 +19,47 @@ public sealed record ShowAnswer(string Scene, int Line, string Key, string Goes)
 /// </summary>
 public sealed class Show : IDisposable
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>The question that the playback waits at, or null.</summary>
+    public Question? Question => _session.Holding ? _session.Timeline.QuestionAt(_session.Time) : null;
+
+    /// <summary>
+    /// The value of an answer, if it fits the question: an option, a list of options, a number of the scale, or a
+    /// text. Null if it does not fit.
+    /// </summary>
+    private static object? Value(Question question, string json)
+    {
+        JsonElement value;
+        try
+        {
+            value = JsonDocument.Parse(json).RootElement;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        switch (question.Kind)
+        {
+            case "options" when question.Many && value.ValueKind == JsonValueKind.Array:
+                var items = value.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString()! : "").ToArray();
+                // The answer has the sequence of the options of the question.
+                return items.Length > 0 && items.All(question.Options.Contains) ? question.Options.Where(items.Contains).ToArray() : null;
+            case "options" when !question.Many && value.ValueKind == JsonValueKind.String:
+                return question.Options.Contains(value.GetString()!) ? value.GetString() : null;
+            case "scale" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number):
+                return number >= 1 && number <= question.Scale ? number : null;
+            case "text" when value.ValueKind == JsonValueKind.String:
+                var text = value.GetString()!.Trim();
+                return text.Length > 500 ? text[..500] : text;
+            default:
+                return null;
+        }
+    }
 
     private readonly PreviewSession _session;
     private readonly FrameRenderer _frames;
@@ -67,6 +109,14 @@ public sealed class Show : IDisposable
                 case "next":
                     Talk.Apply(_session, "continue");
                     break;
+                case "answer":
+                    if (Question is not { } question || Value(question, command.Argument) is not { } value) break;
+                    var given = new ShowAnswer(_session.Scene?.Name ?? "", question.Line, Name: question.Name, Value: value);
+                    _answers.RemoveAll(a => a.Name == question.Name);
+                    _answers.Add(given);
+                    Write(new { @event = "answer", given.Scene, given.Line, given.Name, given.Value, state = _session.State });
+                    Talk.Apply(_session, "continue");
+                    break;
                 case "choose":
                     var scene = _session.Scene;
                     // The scene of the key comes from the mark, because the session shows the new scene only after its next frame.
@@ -94,7 +144,7 @@ public sealed class Show : IDisposable
         _frames.State = _session.State;
         _frames.Wait = _session.Wait;
         Server.PublishFrame(_frames.Render(_session.FrameTime, _session.Drift), _session.Timeline.Width, _session.Timeline.Height);
-        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended);
+        Server.Publish(RemoteState.From(_session, TimeSpan.FromSeconds(_elapsed), DateTime.Now), Ended, Question);
         return true;
     }
 

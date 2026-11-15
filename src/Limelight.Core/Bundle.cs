@@ -40,7 +40,7 @@ public static class Bundle
         bool Speech = false, double Duck = 1);
     private sealed record TimelineData(
         int Version, int Width, int Height, int Fps, string Background, string[]? BackgroundGradient, double BackgroundAngle, double Perspective,
-        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null, double Loudness = 0, Dictionary<string, double>? State = null, string? Thumbnail = null, List<WaitLoop>? Waits = null);
+        List<SceneData> Scenes, List<Mark>? Marks, List<ClipData>? Audio, List<Caption>? Captions, List<Note>? Notes = null, double Loudness = 0, Dictionary<string, double>? State = null, string? Thumbnail = null, List<WaitLoop>? Waits = null, List<Question>? Questions = null);
 
     private const string ThumbnailFile = "thumbnail.png";
 
@@ -207,7 +207,8 @@ public static class Bundle
             timeline.Loudness,
             timeline.State.Count > 0 ? new Dictionary<string, double>(timeline.State) : null,
             thumbnail,
-            timeline.Waits.Count > 0 ? [.. timeline.Waits] : null);
+            timeline.Waits.Count > 0 ? [.. timeline.Waits] : null,
+            timeline.Questions.Count > 0 ? [.. timeline.Questions] : null);
         File.WriteAllText(Path.Combine(folder, TimelineFile), JsonSerializer.Serialize(data, Options));
     }
 
@@ -318,6 +319,7 @@ public static class Bundle
             Notes = data.Notes ?? [],
             Perspective = data.Perspective,
             Waits = data.Waits ?? [],
+            Questions = data.Questions ?? [],
             Thumbnail = data.Thumbnail is null ? null : new Thumbnail(null, 0, Source(data.Thumbnail)),
             Loudness = data.Loudness,
             State = data.State ?? [],

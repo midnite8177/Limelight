@@ -668,6 +668,16 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
 
     public void AddMark(Mark mark) => _marks.Add(mark);
 
+    private readonly List<Question> _questions = [];
+
+    /// <summary>Adds a question to the viewer. Each question has its own name.</summary>
+    public void AddQuestion(Question question)
+    {
+        if (_questions.Any(q => q.Name == question.Name))
+            throw new ScriptException($"The presentation has two questions with the name \"{question.Name}\". Give each question its own name.");
+        _questions.Add(question);
+    }
+
     private readonly List<WaitLoop> _waits = [];
 
     /// <summary>The times of the hold marks and the choice marks from a time to a time, in their sequence.</summary>
@@ -718,6 +728,7 @@ internal sealed class Recorder(string baseDirectory, (int Width, int Height)? si
         Audio = [.. _audio.Select(clip => Limit(clip, _cursor)).Where(clip => clip.Duration > 0).OrderBy(clip => clip.Time)],
         Captions = Captions(),
         Notes = [.. _notes.Where(n => n.End > n.Start)],
+        Questions = [.. _questions],
         BackgroundGradient = _backgroundGradient,
         BackgroundAngle = _backgroundAngle,
         Perspective = _perspective,
@@ -1709,6 +1720,31 @@ public sealed class SceneRecorder
     private void Advance(double seconds) => Cursor = Math.Round(Cursor + seconds, 6);
 
     public void WaitForInput() => _recorder.AddMark(new Mark(MarkKind.Hold, Cursor));
+
+    /// <summary>
+    /// Asks the viewer a question and sets a hold mark. The show command gives the answer to the program that
+    /// reads its output. The window player and the MP4 have no answer: the mark is a wait for an input there.
+    /// </summary>
+    public void Ask(string name, JsValue? options = null)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name.Length > 40 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            throw new ScriptException("ask() needs a name of 1 to 40 letters, digits, \"-\" or \"_\", such as ask(\"layout\", { options: [\"Rows\", \"Grid\"] }).");
+        var list = options is not null && options.IsObject() && options.AsObject().Get("options") is { } given && given.IsArray()
+            ? given.AsArray().Select(o => o.ToString().Trim()).ToArray()
+            : [];
+        var scale = (int)ScriptHost.Number(options, "scale", 0);
+        var text = ScriptHost.Flag(options, "text", false);
+        if ((list.Length > 0 ? 1 : 0) + (scale != 0 ? 1 : 0) + (text ? 1 : 0) != 1)
+            throw new ScriptException("ask() needs one kind of answer: options: [\"Rows\", \"Grid\"], scale: 5, or text: true.");
+        if (list.Length is 1 or > 8 || list.Any(o => o.Length == 0) || list.Distinct().Count() != list.Length)
+            throw new ScriptException("The options of ask() must be 2 to 8 different texts.");
+        if (scale is not 0 and (< 2 or > 10)) throw new ScriptException("The scale of ask() must be from 2 to 10.");
+        var many = ScriptHost.Flag(options, "many", false);
+        if (many && list.Length == 0) throw new ScriptException("The many option of ask() is only for a question with options.");
+        _recorder.AddQuestion(new Question(name, Cursor, ScriptHost.Text(options, "prompt", "").Trim(), list, many, scale, _recorder.Location().Line));
+        WaitForInput();
+    }
 
     /// <summary>
     /// Says a sentence. The call makes the speech, adds it as an audio clip at the cursor, shows the sentence as a

@@ -672,7 +672,12 @@ limelight render talk.js --talk talk.talk.json -o talk-recorded.mp4
 
 - The command writes the page to `talk.show.html`, or to the file of `--page`. A chat that shows HTML can show that file. A browser can open the address of the `ready` line.
 - The page looks for the computer at its own host and at each address of the computer, thus the same page works on that computer and on a phone on the same network.
-- A question is a choice mark: `s.choice({ a: "scene a", b: "scene b" })`. Show the meaning of each key in the scene.
+- A choice mark is a question that selects the scene that follows: `s.choice({ a: "scene a", b: "scene b" })`. Show the meaning of each key in the scene.
+- `s.ask(name, options)` is a question with a value as its answer. The page shows the controls below the picture, and the `answer` line has the name and the value:
+  - `s.ask("parts", { prompt: "Which parts?", options: ["Rows", "Grid", "Table"], many: true })` gives a list of options. With no `many`, the viewer selects one option.
+  - `s.ask("sure", { scale: 5 })` gives a number from 1 to 5.
+  - `s.ask("why", { text: true })` gives a text of 500 characters or less.
+  - The viewer can go on with no answer. In the window player and in the MP4, a question is a wait for an input.
 - The command ends when the viewer pushes Done, or after `--timeout` minutes (30 by default) with a `timeout` line.
 - The page gets about 10 pictures each second, and it has no sound.
 - Each address has a random code. A page from a different address can use the server, because a page in a chat has its own address, thus the code is the only key. Do not give the address to other persons.

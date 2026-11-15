@@ -608,6 +608,8 @@ interface Scene {
   wait(seconds: number): void;
   /** Sets a hold mark: the playback stops here until the presenter gives an input. Audio and ambient videos continue. */
   waitForInput(): void;
+  /** Asks the viewer a question and sets a hold mark. Use it in a presentation for the show command, which gives the answer to the program that reads its output, such as an LLM. Give one kind of answer: options (2 to 8 texts; with many: true the viewer can select more than one), scale (the largest number of a scale from 1, such as 5), or text: true for a short text. The name is the name of the answer. The prompt is the text above the controls; show the question in the scene also. The window player and the MP4 have no answer: the mark is a wait for an input there. */
+  ask(name: string, options: { prompt?: string; options?: string[]; many?: boolean; scale?: number; text?: boolean }): void;
   /** Says a sentence: it makes the speech, shows the sentence as a caption while it sounds, and moves the cursor to the end of the speech plus a pause. The body runs at the start of the sentence, thus its animations run while the sentence sounds. */
   say(text: string, body?: () => void): void;
   /** Says a sentence with options. The pause is the silence after the sentence in seconds, with a default of 0.3. A cue in the sentence starts a function when the voice says a word: s.say("First the {box} comes in.", { box: () => s.play(box.to({ opacity: 1 }, 0.4)) }). The cue {name|some words} has a name that is not its word. The time of a word is an estimate from the sound, with an error of about 0.1 seconds. */
