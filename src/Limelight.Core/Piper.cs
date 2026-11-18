@@ -133,7 +133,7 @@ public static partial class Piper
     /// <summary>Runs the speech program with the arguments of a model, and writes the audio of a sentence to a WAV file.</summary>
     internal static void Run(string program, string[] model, string voice, string text, SpeechSettings settings, string output)
     {
-        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(program);
         foreach (var argument in (string[])[
             .. model, $"--output-filename={output}",
             $"--num-threads={Math.Clamp(Environment.ProcessorCount / 2, 1, 4)}",
@@ -149,12 +149,11 @@ public static partial class Piper
 
         try
         {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
-                throw new ScriptException($"The voice {voice} made no speech for \"{text}\": {errors.GetAwaiter().GetResult().Trim()}");
+            // The speech program loads a large model for each sentence, thus only some run at one time on the computer.
+            using var slot = SpeechSlots.Take();
+            var (exit, _, errors) = Tools.Run(start);
+            if (exit != 0 || !File.Exists(output) || new FileInfo(output).Length == 0)
+                throw new ScriptException($"The voice {voice} made no speech for \"{text}\": {errors.Trim()}");
         }
         catch (System.ComponentModel.Win32Exception e)
         {

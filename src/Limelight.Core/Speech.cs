@@ -28,6 +28,46 @@ public static class Speech
     public const string VoiceVariable = "LIMELIGHT_VOICE";
 
     /// <summary>
+    /// The folder that keeps the speech of each sentence. It is not in the temporary folder of the system, because
+    /// a restart of the computer empties that folder, and the speech of a long talk needs much time to make again.
+    /// </summary>
+    public static string CacheFolder => Path.Combine(Piper.Cache, "speech");
+
+    /// <summary>
+    /// Puts a complete speech file into the cache folder. The file shows there only when it is complete: it comes
+    /// as a copy with a different name, and a change of the name is one step for the system.
+    /// </summary>
+    private static void Keep(string file, string path, bool delete)
+    {
+        var copy = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}.{Guid.NewGuid():N}.wav");
+        File.Copy(file, copy);
+        File.Move(copy, path, overwrite: true);
+        if (delete) File.Delete(file);
+    }
+
+    private static readonly HashSet<string> Cleaned = [];
+
+    /// <summary>
+    /// Deletes the files that a run of Limelight left when a person or a program stopped it in the middle of a
+    /// sentence. It does this one time for a folder in each run, and only for files of more than one day.
+    /// </summary>
+    private static void RemoveOldParts(string folder)
+    {
+        lock (Cleaned)
+            if (!Cleaned.Add(folder)) return;
+        try
+        {
+            // The file of a sentence in work has the key, a point and 32 more characters before its extension.
+            foreach (var file in Directory.EnumerateFiles(folder, "*.*.wav"))
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1)) File.Delete(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A second run deletes the same files at the same time.
+        }
+    }
+
+    /// <summary>
     /// Returns the path of an audio file with the sentence, or null if the settings ask for no speech or the
     /// computer has no speech program.
     /// </summary>
@@ -42,12 +82,24 @@ public static class Speech
         if (engine is null or "none") return null;
 
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{engine}|{settings.Voice}|{settings.Rate.ToString(CultureInfo.InvariantCulture)}|{text}")))[..24];
-        var folder = Path.Combine(Path.GetTempPath(), "limelight", "speech");
+        var folder = CacheFolder;
         var path = Path.Combine(folder, key + ".wav");
         if (File.Exists(path)) return path;
 
+        // The engine writes the file in work into the temporary folder of the system. A command of a user has
+        // that path with no quotes, and the path of the temporary folder has no space.
+        var work = Path.Combine(Path.GetTempPath(), "limelight", "speech");
         Directory.CreateDirectory(folder);
-        var partial = Path.Combine(folder, $"{key}.{Guid.NewGuid():N}.wav");
+        Directory.CreateDirectory(work);
+        RemoveOldParts(work);
+        RemoveOldParts(folder);
+        // The speech of an earlier version of Limelight is in the temporary folder.
+        if (File.Exists(Path.Combine(work, key + ".wav")))
+        {
+            Keep(Path.Combine(work, key + ".wav"), path, delete: false);
+            return path;
+        }
+        var partial = Path.Combine(work, $"{key}.{Guid.NewGuid():N}.wav");
         if (engine is Piper.Engine or Kokoro.Engine)
         {
             try
@@ -61,7 +113,7 @@ public static class Speech
                 Console.Error.WriteLine($"{e.Message} Limelight uses {program} for the speech.");
                 return Say(text, settings with { Engine = program });
             }
-            File.Move(partial, path, overwrite: true);
+            Keep(partial, path, delete: true);
             return path;
         }
 
@@ -93,19 +145,8 @@ public static class Speech
 
         try
         {
-            using var process = Process.Start(start)!;
-            try
-            {
-                process.StandardInput.Write(text);
-                process.StandardInput.Close();
-            }
-            catch (IOException)
-            {
-                // The engine does not read its standard input, or it stopped. Its exit code gives the result.
-            }
-            var errors = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0)
+            var (exit, _, errors) = Tools.Run(start, text);
+            if (exit != 0 || !File.Exists(partial) || new FileInfo(partial).Length == 0)
                 throw new ScriptException($"say() cannot make the speech for \"{Short(text)}\". The speech engine failed: {errors.Trim()}");
         }
         catch (System.ComponentModel.Win32Exception e)
@@ -113,7 +154,7 @@ public static class Speech
             throw new ScriptException($"say() cannot start the speech engine \"{start.FileName}\": {e.Message}", e);
         }
 
-        File.Move(partial, path, overwrite: true);
+        Keep(partial, path, delete: true);
         return path;
     }
 

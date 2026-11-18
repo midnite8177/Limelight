@@ -1785,29 +1785,41 @@ public sealed class SceneRecorder
         var start = Cursor;
         double duration;
         string? audio;
-        // The speech engine can need many seconds, and a first use can download a voice.
-        using (_recorder.TimeLimit.Pause()) audio = Speech.Say(text, settings);
         double[] words = [];
-        if (audio is not null)
+        // The sound of the speech file. A WAV file is the usual case, and Limelight reads it with no other program.
+        WavFile.Sound Sound() => WavFile.Read(audio!)
+            ?? new WavFile.Sound(AudioMixer.Decode(new AudioClip(audio!, start, 0, duration, duration, false, 1, 0, 0, Speech: true)), AudioMix.SampleRate, AudioMix.Channels);
+        // The speech engine can need many seconds, and a first use can download a voice. The work on the speech
+        // file is not the time of the script also: a talk has hundreds of sentences.
+        using (_recorder.TimeLimit.Pause())
         {
-            duration = Math.Round(MediaProbe.Audio(audio), 3);
-            var clip = new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0, Speech: true);
-            _recorder.AddAudio(clip);
-            if (cues.Count > 0) words = SpeechTiming.WordStarts(text, AudioMixer.Decode(clip), AudioMix.SampleRate, AudioMix.Channels);
-        }
-        else
-        {
-            duration = Speech.Estimate(text);
-            if (cues.Count > 0) words = SpeechTiming.WordStarts(text, duration);
+            audio = Speech.Say(text, settings);
+            if (audio is not null)
+            {
+                var wav = WavFile.Read(audio);
+                duration = Math.Round(wav?.Duration ?? MediaProbe.Audio(audio), 3);
+                _recorder.AddAudio(new AudioClip(audio, start, 0, duration, duration, false, volume, 0, 0, Speech: true));
+                if (cues.Count > 0)
+                {
+                    wav ??= Sound();
+                    words = SpeechTiming.WordStarts(text, wav.Samples, wav.SampleRate, wav.Channels);
+                }
+            }
+            else
+            {
+                duration = Speech.Estimate(text);
+                if (cues.Count > 0) words = SpeechTiming.WordStarts(text, duration);
+            }
         }
         Captions.Add(new Caption(text, start, start + duration));
-        // The loudness and the word times of the sentence, for the mouth of a character. The audio decodes only if a script asks.
-        var sound = audio is null ? null : new Lazy<short[]>(() => AudioMixer.Decode(new AudioClip(audio, start, 0, duration, duration, false, 1, 0, 0, Speech: true)));
+        // The loudness and the word times of the sentence, for the mouth of a character. Limelight reads the sound
+        // again only if a script asks, thus a talk does not keep the sound of each sentence in memory.
+        var sound = audio is null ? null : new Lazy<WavFile.Sound>(Sound);
         var levels = new Lazy<double[]>(() => sound is not null
-            ? SpeechLevels.Of(sound.Value, AudioMix.SampleRate, AudioMix.Channels, _recorder.Fps)
+            ? SpeechLevels.Of(sound.Value.Samples, sound.Value.SampleRate, sound.Value.Channels, _recorder.Fps)
             : SpeechLevels.Of(text, duration, _recorder.Fps));
         var wordStarts = new Lazy<double[]>(() => sound is not null
-            ? SpeechTiming.WordStarts(text, sound.Value, AudioMix.SampleRate, AudioMix.Channels)
+            ? SpeechTiming.WordStarts(text, sound.Value.Samples, sound.Value.SampleRate, sound.Value.Channels)
             : SpeechTiming.WordStarts(text, duration));
         _spoken.Add((text, start, start + duration, levels, wordStarts,
             new Lazy<(double[] Open, double[] Round)>(() => SpeechLevels.Shapes(text, wordStarts.Value, levels.Value, _recorder.Fps))));

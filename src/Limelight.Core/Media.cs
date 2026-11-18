@@ -53,19 +53,16 @@ public static class MediaProbe
 
     private static JsonDocument Probe(string path, string stream, string entries)
     {
-        var start = new ProcessStartInfo(Tools.Ffprobe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffprobe);
         foreach (var argument in (string[])["-v", "error", "-select_streams", stream, "-show_entries", entries, "-of", "json", path])
             start.ArgumentList.Add(argument);
 
         string text;
         try
         {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new ScriptException($"Limelight cannot read the file \"{path}\": {errors.Result.Trim()}");
+            var (exit, output, errors) = Tools.Run(start);
+            if (exit != 0) throw new ScriptException($"Limelight cannot read the file \"{path}\": {errors.Trim()}");
+            text = System.Text.Encoding.UTF8.GetString(output);
         }
         catch (System.ComponentModel.Win32Exception e)
         {

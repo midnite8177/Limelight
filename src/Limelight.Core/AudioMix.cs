@@ -157,7 +157,7 @@ public sealed class AudioMixer
         if (clip.SourceStart == 0 && ReadOpus(clip.Source) is { } opus)
             return opus.AsSpan(0, Math.Min(opus.Length, (int)Math.Round(clip.SourceEnd * AudioMix.SampleRate) * AudioMix.Channels)).ToArray();
 
-        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffmpeg);
         string[] arguments =
         [
             "-v", "error", "-nostdin",
@@ -168,14 +168,9 @@ public sealed class AudioMixer
 
         try
         {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            using var bytes = new MemoryStream();
-            process.StandardOutput.BaseStream.CopyTo(bytes);
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new ScriptException($"ffmpeg failed to read the audio of \"{clip.Source}\":\n{errors.Result.Trim()}");
-            return MemoryMarshal.Cast<byte, short>(bytes.GetBuffer().AsSpan(0, (int)bytes.Length / 4 * 4)).ToArray();
+            var (exit, bytes, errors) = Tools.Run(start);
+            if (exit != 0) throw new ScriptException($"ffmpeg failed to read the audio of \"{clip.Source}\":\n{errors.Trim()}");
+            return MemoryMarshal.Cast<byte, short>(bytes.AsSpan(0, bytes.Length / 4 * 4)).ToArray();
         }
         catch (System.ComponentModel.Win32Exception e)
         {

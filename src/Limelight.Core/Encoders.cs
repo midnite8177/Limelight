@@ -97,16 +97,12 @@ public static class Encoders
 
     private static string List()
     {
-        var start = new ProcessStartInfo(Tools.Ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Tools.Ffmpeg);
         start.ArgumentList.Add("-hide_banner");
         start.ArgumentList.Add("-encoders");
         try
         {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEndAsync();
-            var text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return text;
+            return System.Text.Encoding.UTF8.GetString(Tools.Run(start).Output);
         }
         catch (System.ComponentModel.Win32Exception e)
         {

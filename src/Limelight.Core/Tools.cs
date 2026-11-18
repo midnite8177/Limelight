@@ -41,19 +41,66 @@ public static class Tools
     /// <summary>Runs ffmpeg to make a file, and waits for it. An ffmpeg failure becomes an error with the ffmpeg text.</summary>
     public static void RunFfmpeg(params string[] arguments)
     {
-        var start = new ProcessStartInfo(Ffmpeg) { RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(Ffmpeg);
         foreach (var argument in (string[])["-v", "error", "-nostdin", "-y", .. arguments]) start.ArgumentList.Add(argument);
         try
         {
-            using var process = Process.Start(start)!;
-            var errors = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            if (process.ExitCode != 0)
-                throw new ScriptException($"ffmpeg failed to prepare an asset:\n{errors.Trim()}");
+            var (exit, _, errors) = Run(start);
+            if (exit != 0) throw new ScriptException($"ffmpeg failed to prepare an asset:\n{errors.Trim()}");
         }
         catch (System.ComponentModel.Win32Exception e)
         {
             throw new ScriptException(Missing("ffmpeg"), e);
+        }
+    }
+
+    /// <summary>
+    /// Runs a program to its end, and returns its exit code, its output and its error text. It closes each pipe
+    /// to the program before it returns. A process object closes its pipes only when the memory manager
+    /// collects it, and a talk with hundreds of sentences then has thousands of open pipes.
+    /// </summary>
+    /// <param name="input">The text for the standard input of the program, or null for none.</param>
+    public static (int Exit, byte[] Output, string Errors) Run(ProcessStartInfo start, string? input = null)
+    {
+        start.RedirectStandardOutput = start.RedirectStandardError = true;
+        start.RedirectStandardInput = input is not null;
+        start.UseShellExecute = false;
+        using var process = Process.Start(start)!;
+        try
+        {
+            var errors = process.StandardError.ReadToEndAsync();
+            if (input is not null)
+            {
+                try
+                {
+                    process.StandardInput.Write(input);
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                    // The program does not read its standard input, or it stopped. Its exit code gives the result.
+                }
+            }
+            using var output = new MemoryStream();
+            process.StandardOutput.BaseStream.CopyTo(output);
+            process.WaitForExit();
+            return (process.ExitCode, output.ToArray(), errors.GetAwaiter().GetResult());
+        }
+        finally
+        {
+            process.StandardOutput.Dispose();
+            process.StandardError.Dispose();
+            if (input is not null)
+            {
+                try
+                {
+                    process.StandardInput.Dispose();
+                }
+                catch (IOException)
+                {
+                    // The program stopped before it read all of its input, and the pipe has text that cannot go out.
+                }
+            }
         }
     }
 
